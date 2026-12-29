@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, join, openPage, signUp, test, uniqueEmail } from './fixtures';
+import { axeViolations, expect, join, openPage, signUp, test, uniqueEmail } from './fixtures';
 
 /**
  * A team labels together: one person drops every kind of file and opens a room, teammates join from browsers of their
@@ -85,6 +85,7 @@ test('three people label the same picture together, talk, and settle it', async 
   await noa.getByRole('button', { name: 'Send' }).click();
   await expect(omer.locator('.label-rules')).toContainText('The largest thing wins');
   await owner.screenshot({ path: info.outputPath('talk.png') });
+  expect(await axeViolations(owner)).toEqual([]);
   await omer.keyboard.press('1');
   for (const page of people) await expect(page.getByRole('heading', { name: 'You agree!' })).toBeVisible();
 
@@ -122,6 +123,7 @@ test('every kind of file can be marked, each in its own way', async ({ page }, i
   await page.keyboard.press('1');
   await expect(marks).toContainText('Vehicle');
   await page.screenshot({ path: info.outputPath('image.png') });
+  expect(await axeViolations(page)).toEqual([]);
   await page.keyboard.press('Enter');
 
   // Drawing: a click takes the shape itself, and one press widens it to the whole house.
@@ -131,6 +133,7 @@ test('every kind of file can be marked, each in its own way', async ({ page }, i
   await expect(marks).toHaveCount(1);
   await page.getByRole('button', { name: 'Take the whole group' }).click();
   await page.screenshot({ path: info.outputPath('drawing.png') });
+  expect(await axeViolations(page)).toEqual([]);
   await done.click();
 
   // Video: a key starts a mark and ends it, and a box marks one moment.
@@ -146,6 +149,7 @@ test('every kind of file can be marked, each in its own way', async ({ page }, i
   await page.mouse.move(frame.x + frame.width * 0.6, frame.y + frame.height * 0.8, { steps: 5 }); await page.mouse.up();
   await expect(marks).toHaveCount(2);
   await page.screenshot({ path: info.outputPath('video.png') });
+  expect(await axeViolations(page)).toEqual([]);
   await done.click();
 
   // Sound: the same keys, over a picture of the sound.
@@ -156,6 +160,7 @@ test('every kind of file can be marked, each in its own way', async ({ page }, i
   await page.keyboard.press('2');
   await expect(marks).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('sound.png') });
+  expect(await axeViolations(page)).toEqual([]);
   await done.click();
 
   // Text: choose words with the mouse.
@@ -166,6 +171,7 @@ test('every kind of file can be marked, each in its own way', async ({ page }, i
   await choice(page, 'Vehicle').click();
   await expect(marks).toContainText('red car');
   await page.screenshot({ path: info.outputPath('text.png') });
+  expect(await axeViolations(page)).toEqual([]);
   await done.click();
 
   await expect(page.getByText('Everything is settled')).toBeVisible();

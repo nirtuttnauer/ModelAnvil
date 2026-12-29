@@ -27,8 +27,8 @@
 
   .label-tile { display: grid; grid-template-rows: minmax(0, 1fr) auto; place-content: stretch; place-items: stretch; inline-size: 100%; block-size: 11rem; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: inherit; font: inherit; text-align: start; white-space: normal; cursor: pointer; }
   .label-tile:focus-visible, .label-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  .label-tile :is(img, video) { inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: cover; background: var(--surface-subtle); }
-  .label-tile img[data-kind="svg"] { padding: var(--space-8); object-fit: contain; background: white; }
+  .label-tile-media { inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: cover; background: var(--surface-subtle); }
+  .label-tile-media[data-kind="svg"] { padding: var(--space-8); object-fit: contain; background: var(--paper); }
   .label-tile-text { min-block-size: 0; padding: var(--space-12); overflow: hidden; }
   .label-tile-icon { display: grid; place-items: center; background: var(--surface-subtle); color: var(--text-secondary); }
   .label-tile-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-8); font-size: var(--type-12); }
@@ -62,7 +62,7 @@
   .label-frame[data-zoomed] { max-inline-size: none; }
   .label-frame[data-zoomed] img { inline-size: 100%; max-block-size: none; }
   /* Drawings are made for white paper, so the paper stays white in the dark theme too. */
-  .label-drawing { position: relative; max-block-size: var(--label-tallest); aspect-ratio: 5 / 3; border: 1px solid var(--border); border-radius: var(--radius-panel); background: white; }
+  .label-drawing { position: relative; max-block-size: var(--label-tallest); aspect-ratio: 5 / 3; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--paper); }
   .label-drawing[data-active] { cursor: pointer; }
   .label-drawing-host { position: absolute; inset: var(--space-12); }
   .label-drawing .label-boxes { inset: var(--space-12); }
@@ -87,8 +87,10 @@
   .label-wave { inline-size: 100%; block-size: 72px; }
   .label-wave path { stroke: var(--text-secondary); stroke-width: .6; }
   .label-stretches { position: relative; block-size: 24px; border-radius: var(--radius-xs); background: var(--surface-subtle); }
-  .label-stretch { position: absolute; inset-block: 2px; min-inline-size: 2px; min-block-size: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--live); opacity: .75; cursor: pointer; }
+  .label-stretch { position: absolute; inset-block: 0; min-inline-size: 2px; min-block-size: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--live); opacity: .75; cursor: pointer; }
   .label-stretch[data-selected] { opacity: 1; outline: 2px solid var(--text-primary); }
+  /* One moment is a thin line inside a target that is wide enough to hit. */
+  .label-stretch[data-moment] { inline-size: 24px; margin-inline-start: -12px; background: linear-gradient(var(--live) 0 0) center / 6px 100% no-repeat; opacity: 1; }
   .label-stretch[data-running] { opacity: .45; }
 
   .label-choices { display: grid; gap: var(--space-8); }
@@ -96,8 +98,7 @@
   .label-choice:hover { background: color-mix(in srgb, var(--live) 8%, var(--surface)); }
   .label-choice[aria-pressed="true"] { border-color: var(--live); background: color-mix(in srgb, var(--live) 16%, var(--surface)); box-shadow: inset 0 0 0 1px var(--live); }
   .label-choice:focus-visible, .label-mark:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
-  .label-choice > span[dir] { flex: 1; min-inline-size: 0; }
-  :root[dir="rtl"] .label-choice > span[dir] { text-align: right; }
+  .label-choice-key { margin-inline-start: auto; }
   .label-choice kbd { padding: 1px var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text-secondary); font-size: var(--type-12); }
   .label-dot { flex-shrink: 0; inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--live); }
   .label-marks, .label-present, .label-lines, .label-others ul, .label-comments ul, .label-rules ul { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }

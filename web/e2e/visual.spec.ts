@@ -14,6 +14,7 @@ const screens: { slug: string; title: string | RegExp; name: string }[] = [
   { slug: 'get-started', title: 'Build your first model', name: 'get-started' },
   { slug: 'overview', title: 'Home', name: 'overview' },
   { slug: 'datasets', title: 'Data', name: 'data-lab' },
+  { slug: 'label', title: 'Label', name: 'label' },
   { slug: 'models', title: 'Models', name: 'models' },
   { slug: 'training', title: 'Fine-tune', name: 'fine-tune' },
   { slug: 'evaluation', title: 'Evaluate', name: 'evaluate' },

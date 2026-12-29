@@ -149,7 +149,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-09 Roles are enforced everywhere
 **As a** workspace admin, **I want** read-only teammates to stay read-only **so that** a viewer can never change data, models or settings by accident.
-- Viewers are refused on every API write. Reviewers can only add labels, accept or reject decisions, and check and approve a blind test. A test walks every API route to keep this true.
+- Viewers are refused on every API write. Reviewers can only add labels, answer and settle items in labeling rooms, accept or reject decisions, and check and approve a blind test. A test walks every API route to keep this true.
 - Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
 - When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
 
@@ -172,7 +172,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-12 A short menu
 **As a** model builder, **I want** a menu with only the everyday pages **so that** I find what I need without learning the whole app.
-- The menu is Home, Models, Data, Playground and Inbox, and marks where I am. A page that is not in the menu marks the everyday page about the same thing.
+- The menu is Home, Models, Data, Label, Playground and Inbox, and marks where I am. A page that is not in the menu marks the everyday page about the same thing.
 - Every page keeps its address, so old links open. The map from each page to its place is in `docs/engineering/frontend-workspace.md`.
 - A browser test opens every page address as every role.
 
@@ -800,6 +800,33 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Many invitations can be pending at once. Inviting the same email again replaces its code. Members and pending invitations are listed with their roles.
 - I can change a member's role or remove them. I cannot change or remove someone above my own role, and the last owner always stays.
 - **Limit:** a workspace holds at most 50 members plus pending invitations by default (`MODELANVIL_WORKSPACE_MEMBER_LIMIT`, 0 for no limit). An email that already has an account elsewhere cannot be invited yet.
+
+### LA-07 Open a labeling room for any kind of file
+**As a** team member, **I want** to drop files and ask one question about them **so that** the team can start labeling in a minute.
+- Where: Label (`#label`), in the main menu. I drop, choose or paste images, SVG drawings, video, audio, or text in CSV, JSON, JSONL and TXT files. Kinds can be mixed in one room.
+- I write the question, pick how to answer (choose a label, mark parts, or write) and add labels. Everything else has a default.
+- The room says how many items came in, which were already there, and which files were left out and why.
+- An SVG is cleaned of scripts and outside addresses before anyone sees it.
+
+### LA-08 Label fast, on my own part
+**As a** team member, **I want** each item to come to me with my hands on the keyboard **so that** labeling is quick and nobody does the same item twice by accident.
+- Number keys answer, 0 is "Can't tell", Enter finishes and the arrows skip and go back. In Hebrew the arrows follow the reading direction.
+- An image takes boxes, a drawing takes its own shapes and groups, video and audio take a start and an end, video also takes a box on a frame, and text takes a selection. Marks can be made and changed without a mouse, except for choosing words in a text.
+- When a room asks for more than one answer for each item, I do not see what teammates answered until I have answered. The same answers settle the item, and different ones wait under "to talk about".
+
+### LA-09 Label together
+**As a** team, **we want** to look at the same item at the same moment **so that** we agree on what the labels mean.
+- "Label together" brings everyone who joins to the same item. We see who has answered, and the answers open when all of us are done, or when one of us presses "Show answers now".
+- The same answer settles the item. When we differ, we see who said what, change our answers, or use one of them.
+- A remark can become a rule for the whole room, and every screen shows it at once.
+- A browser test runs three separate browsers through this.
+
+### LA-10 See where we disagree, and use the labels
+**As a** data curator, **I want** results and a file **so that** the labels are useful outside the room.
+- Results show how often two people gave the same first answer, which labels the team mixes up, and each person's answers.
+- Settled items download as JSONL or CSV, and boxes on images as COCO.
+- A room of texts with one label each becomes an example set that a build can start from. Other rooms say that models built here can't learn from them yet.
+- Viewers can look at everything and change nothing. Reviewers can answer, settle and comment. Opening, changing and deleting a room needs an engineer or above.
 
 ---
 

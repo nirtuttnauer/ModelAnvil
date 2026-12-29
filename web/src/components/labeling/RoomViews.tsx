@@ -26,7 +26,7 @@ export function ItemsView({ token, room, show, onShow, tick, onOpen }: { token: 
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {rows?.length === 0 && <EmptyState kind="annotations" title={t(`label.none.${show}`)} />}
     <ul className="label-grid">{rows?.map(row => { const Icon = ICONS[row.kind]; return <li key={row.item_id}><button type="button" className="label-tile" onClick={() => onOpen(row)}>
-      {row.media && row.kind === 'video' ? <video src={`${row.media}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" /> : row.media ? <img src={row.media} alt="" loading="lazy" data-kind={row.kind} /> : row.kind === 'text' ? <span className="label-tile-text" dir="auto">{row.text}</span> : <span className="label-tile-icon"><Icon size={28} aria-hidden="true" /></span>}
+      {row.media && row.kind === 'video' ? <video className="label-tile-media" src={`${row.media}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" /> : row.media ? <img className="label-tile-media" src={row.media} alt="" loading="lazy" data-kind={row.kind} /> : row.kind === 'text' ? <span className="label-tile-text" dir="auto">{row.text}</span> : <span className="label-tile-icon"><Icon size={28} aria-hidden="true" /></span>}
       <span className="label-tile-foot"><span>{row.number}{row.kind !== 'text' && row.name ? ` · ${row.name}` : ''}</span><Badge tone={TONES[row.state]}>{t(`label.state.${row.state}`)}</Badge></span></button></li>; })}</ul>
     {rows && rows.length < count && <Button type="button" onClick={() => setPages(value => value + 1)}>{t('label.more', { count: count - rows.length })}</Button>}
   </div>;

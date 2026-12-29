@@ -238,8 +238,8 @@ function TimeStage({ item, labels, label, marks, selected, readOnly, marking, on
           <path d={wave.map((value, index) => `M${index + 0.5} ${20 - value * 19}V${20 + value * 19}`).join('')} /></svg>}
         <input type="range" min={0} max={length || 1} step={0.01} value={now} aria-label={t('label.position')} aria-valuetext={clock(now)} onChange={event => seek(Number(event.target.value))} />
         <div className="label-stretches">
-          {marks.map((one, index) => <button key={index} type="button" className="label-stretch" data-slot={slotOf(labels, one.label)} data-selected={index === selected || undefined}
-            style={{ insetInlineStart: share(one.from!), inlineSize: `max(8px, ${share(one.to! - one.from!)})` }} aria-label={`${one.label}, ${clock(one.from!)} – ${clock(one.to!)}`}
+          {marks.map((one, index) => <button key={index} type="button" className="label-stretch" data-slot={slotOf(labels, one.label)} data-selected={index === selected || undefined} data-moment={one.from === one.to || undefined}
+            style={{ insetInlineStart: share(one.from!), inlineSize: one.from === one.to ? undefined : `max(24px, ${share(one.to! - one.from!)})` }} aria-label={`${one.label}, ${clock(one.from!)} – ${clock(one.to!)}`}
             onClick={() => { onSelect(index); seek(one.from!); }} />)}
           {started && <span className="label-stretch" data-running data-slot={slotOf(labels, started.label)} style={{ insetInlineStart: share(Math.min(started.from, now)), inlineSize: share(Math.abs(now - started.from)) }} />}
         </div>

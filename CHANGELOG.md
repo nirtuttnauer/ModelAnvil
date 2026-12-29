@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Label is a new page where a team labels together: images, SVG drawings, video, audio and text, in one room. Drop files, ask one question and add labels. Answer from the keyboard, or press "Label together" so everyone sees the same item and the answers open once all have answered. Items the team sees differently wait to be talked about, a remark can become a rule for everyone, and settled labels download as JSONL, CSV or COCO, or become examples for a model. (421)
 - Delete examples from Data and a whole project from Settings, with all their files. You see the list first. Examples that models learned from ask whether the models may stay without them, examples that are still needed name what needs them, and a project asks an owner to type its name. Other projects never change. (406)
 - Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (405)
 - Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
@@ -16,6 +17,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The menu has a sixth page, Label. Reviewers and viewers have it too. (421)
 - In Hebrew, Spanish and German, the build plan, the steps and notes of a build, the check of your own examples, the Playground's tools and the windows for registering a tokenizer or a model version no longer mix in English. (413)
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
 - Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay, and the answer names what uses them. Deleting a draft version of examples removes its upload too. Unpairing a home computer removes its work files, and old ones go while it runs. (406, 410)

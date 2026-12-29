@@ -35,7 +35,7 @@ export function AnswerPanel({ room, item, draft, label, selected, disabled, onPi
       {room.labels.map((name, index) => <button key={name} type="button" className="label-choice" data-slot={index % 8} data-answer aria-pressed={on(name)} disabled={disabled}
         // Keeps the text a person has selected, so the label lands on it.
         onPointerDown={event => event.preventDefault()} onClick={() => onPick(name)}>
-        <span className="label-dot" aria-hidden="true" /><span dir="auto">{name}</span>{index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}</button>)}
+        <span className="label-dot" aria-hidden="true" /><span dir="auto">{name}</span>{index < 9 && <span className="label-choice-key" aria-hidden="true"><kbd>{index + 1}</kbd></span>}</button>)}
     </div>
     {room.tool === 'mark' && (marks.length ? <ul className="label-marks" aria-label={t('label.marks')}>{marks.map((mark, index) => <li key={index} data-selected={selected === index || undefined}>
       <button type="button" className="label-mark" data-slot={slotOf(room.labels, mark.label)} aria-pressed={selected === index} onClick={() => onSelect(selected === index ? -1 : index)}>
