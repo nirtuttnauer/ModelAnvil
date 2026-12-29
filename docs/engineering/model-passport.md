@@ -55,7 +55,7 @@ Version 2 added `build_test`. Version 1 passports still verify; they have no `bu
 
 ## Signing
 
-The body (everything except `digest` and `signature`) is serialised as canonical JSON (sorted keys, no spaces, UTF-8), hashed with SHA-256 and signed with Ed25519. The key comes from `MODELANVIL_PASSPORT_SIGNING_KEY` (base64 of a 32-byte seed) or, when unset, is derived from `DJANGO_SECRET_KEY` with HKDF, so it is stable without a database row. Rotating either changes the key id; old passports still verify as unchanged but no longer count as issued here.
+The body (everything except `digest` and `signature`) is serialised as canonical JSON (sorted keys, no spaces, UTF-8), hashed with SHA-256 and signed with Ed25519. The key comes from `MODELANVIL_PASSPORT_SIGNING_KEY` (base64 of a 32-byte seed) or, when unset, is derived from `DJANGO_SECRET_KEY` with HKDF, so it is stable without a database row. [Changing the main secret](changing-keys.md#model-passports) keeps this key. Changing the signing key on purpose changes the key id: old passports still verify as unchanged, and show that they were signed here with an earlier key.
 
 ## API
 

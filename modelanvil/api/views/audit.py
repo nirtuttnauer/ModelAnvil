@@ -9,14 +9,10 @@ from django.utils import timezone
 from datetime import datetime, time, timedelta, timezone as utc
 from rest_framework.permissions import IsAuthenticated
 from modelanvil.core.audit_actors import AGENT, KEY, PERSON, WORKER, WORKER_KINDS, person_fields
-from modelanvil.core.models import AuditEvent
+from modelanvil.core.models import WORKSPACE_EVENTS, AuditEvent
 from modelanvil.core.tenancy import get_active_tenant, get_active_project
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import ApiKey, Role, User, role_at_least
-
-#: Workspace-wide events that only administrators see beside a project's own: who may do what, and the installation's keys.
-ACCESS = ('api_key', 'membership', 'team_membership', 'project_membership', 'project_grant', 'invitation',
-          'installation_key', 'passport_identity', 'audit_history')
 
 
 def known_actors(events, *, with_email):
@@ -85,13 +81,17 @@ class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
         form.is_valid(raise_exception=True); filters = form.validated_data
         tenant = get_active_tenant(); project = get_active_project()
         qs = self.queryset.filter(tenant_id=tenant) if tenant else self.queryset.none()
+        # By kind and not by project: events saved before this rule can carry the project that was open at the time.
+        administrator = role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN) and not getattr(request.user, 'project_id', None)
+        if not administrator:
+            qs = qs.exclude(resource_type__in=WORKSPACE_EVENTS)
         scope = filters.get('scope', 'project' if project else 'tenant')
         if scope == 'tenant' and getattr(request.user, 'project_id', None):
             raise PermissionDenied('This key can investigate its project audit only.')
         if scope == 'project' and project:
             shown = Q(project_id=project) | Q(project_id__isnull=True, resource_type__in=['budget_policy','worker_pool','worker','runner_manifest','expired_data'])
-            if role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN) and not getattr(request.user, 'project_id', None):
-                shown |= Q(project_id__isnull=True, resource_type__in=ACCESS)  # changed outside any project; administrators see it here too
+            if administrator:
+                shown |= Q(resource_type__in=WORKSPACE_EVENTS)
             qs = qs.filter(shown)
         if filters.get('project'):
             if scope == 'project' and project and filters['project'] != project:

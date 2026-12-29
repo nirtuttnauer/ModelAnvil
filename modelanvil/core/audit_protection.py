@@ -19,6 +19,7 @@ FIXED = 'Events in the history cannot be changed or removed.'
 #: Retention never reaches the last month, so a mistake or a break-in cannot be cleared away on the same day.
 KEEP_AT_LEAST = timedelta(days=30)
 RESOURCE, ACTION = 'audit_history', 'audit_history.retention'
+KEPT = (RESOURCE, 'passport_identity')
 
 
 class HistoryProtected(Exception):
@@ -133,7 +134,8 @@ def _open_window(using):
 def remove_before(before, *, reason, tenant_id=None, apply=False):
     """Remove events older than ``before``, in one workspace or all. Returns ``{tenant id: how many}``.
 
-    Each workspace that loses events gets one new event that says how many, up to when and why. Those events are never removed.
+    Each workspace that loses events gets one new event that says how many, up to when and why. Those events are never removed,
+    and neither is the record of a new passport identity: older passports are explained by it.
     Without ``apply`` nothing changes.
     """
     from modelanvil.core.models import AuditEvent, record_system_audit
@@ -141,7 +143,7 @@ def remove_before(before, *, reason, tenant_id=None, apply=False):
         raise ValueError(f'The last {KEEP_AT_LEAST.days} days of the history always stay. Choose an earlier date.')
     using = router.db_for_write(AuditEvent)
     with _open_window(using) if apply else nullcontext():
-        old = models.QuerySet(AuditEvent, using=using).filter(created_at__lt=before).exclude(resource_type=RESOURCE)
+        old = models.QuerySet(AuditEvent, using=using).filter(created_at__lt=before).exclude(resource_type__in=KEPT)
         if tenant_id is not None:
             old = old.filter(tenant_id=tenant_id)
         counts = {row['tenant_id']: row['count'] for row in old.order_by().values('tenant_id').annotate(count=models.Count('pk'))}

@@ -25,7 +25,7 @@ FORMAT, VERSION = 'modelanvil.workspace-backup', 1
 DATABASE = 'database.sqlite3'
 WORK = '.backup-'
 # Small files that open saved sign-ins. They are copied only into a protected backup.
-SECRET_FILES = {'secret-key': 'secret-key', 'opencode-sealing-key': 'storage/opencode-sealing-key'}
+SECRET_FILES = {'secret-key': 'secret-key', 'installation-keys': 'installation-keys', 'opencode-sealing-key': 'storage/opencode-sealing-key'}
 ACTIVE_JOBS = ('queued', 'running', 'interrupted')
 ACTIVE_BUILDS = ('queued', 'running', 'waiting')
 # Sign-ins that are encrypted with the workspace's secret key: what they are, the table, the encrypted column, a name.
@@ -141,6 +141,8 @@ def create_in_store(open_store: Callable[[], Store], *, home: Path | None = None
                     progress: Callable[[str, int, int], None] = lambda stage, done, total: None,
                     stop: Callable[[], bool] = lambda: False) -> dict:
     from django.conf import settings
+
+    from modelanvil.core import change_key
     home = Path(home or settings.MODELANVIL_HOME)
     source_uri = database_source()
     store = open_store()
@@ -151,10 +153,13 @@ def create_in_store(open_store: Callable[[], Store], *, home: Path | None = None
         # A file deleted between copying the database and reading that file: take a newer copy of the database.
         for _attempt in range(3):
             try:
-                return _create(store, home, source_uri, progress, stop)
+                with change_key.alone():
+                    return _create(store, home, source_uri, progress, stop)
             except _DeletedMeanwhile:
                 continue
         raise BackupError('Files kept being deleted while the backup ran. Try again when ModelAnvil is quiet.')
+    except change_key.ChangeRunning as error:
+        raise BackupError(str(error)) from None
     except OSError as error:
         raise BackupError(f'The backup stopped: {error.strerror or type(error).__name__}'
                           f'{f" ({error.filename})" if error.filename else ""}.') from error

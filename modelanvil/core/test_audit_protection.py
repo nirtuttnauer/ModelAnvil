@@ -171,8 +171,8 @@ class RetentionTests(HistoryCase, TestCase):
         self.assertEqual(AuditEvent.all_objects.filter(tenant_id=self.tenant.pk).count(), 3)
 
     def test_the_events_about_retention_and_the_last_month_stay(self):
-        AuditEvent.all_objects.create(tenant_id=self.tenant.pk, action='audit_history.retention', resource_type='audit_history',
-                                      created_at=timezone.now() - timedelta(days=900))
+        for action, resource in (('audit_history.retention', 'audit_history'), ('passport.identity_change', 'passport_identity')):
+            AuditEvent.all_objects.create(tenant_id=self.tenant.pk, action=action, resource_type=resource, created_at=timezone.now() - timedelta(days=900))
         self.assertEqual(remove_before(self.year_ago, reason='Again'), {self.tenant.pk: 1, self.other: 1})
         with self.assertRaisesMessage(ValueError, 'The last 30 days of the history always stay.'):
             remove_before(timezone.now() - timedelta(days=29), reason='Too soon', apply=True)

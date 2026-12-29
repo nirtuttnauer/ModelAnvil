@@ -162,3 +162,45 @@ class DesktopBackup(APIView):
                      actor_kind='user' if person else request.modelanvil_actor_kind,
                      input_snapshot={'operation': action, **details,
                                      **({'password_protected': bool(data.get('password'))} if action == 'backup' else {})})
+
+
+class DesktopKey(APIView):
+    """Change the key that protects this computer's saved connections. Keys and saved values are never part of an answer."""
+
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.OWNER
+
+    def initial(self, request, *args, **kwargs):
+        if not settings.MODELANVIL_DESKTOP:
+            raise Http404()
+        super().initial(request, *args, **kwargs)
+        if getattr(request.auth, 'project_id', None):
+            raise PermissionDenied('This key is limited to one project, and saved connections belong to the whole workspace.')
+
+    def get(self, request):
+        from modelanvil.core import change_key
+        return Response({'can_change': change_key.own_keys(), 'under_way': change_key.under_way(), 'restart_needed': change_key.restart_needed(),
+                         'connections': change_key.change(dry_run=True).connections})
+
+    def post(self, request):
+        from modelanvil import desktop_backups
+        from modelanvil.core import change_key
+        from modelanvil.core.models import AuditEvent, record_audit
+        data = request.data if isinstance(request.data, dict) else {}
+        action, identity = data.get('action'), data.get('new_passport_identity', False)
+        if action == 'restart':
+            desktop_backups.start_again()
+            return Response({'restarting': True}, status=202)
+        if action != 'change' or not isinstance(identity, bool):
+            raise serializers.ValidationError('action is change or restart, and new_passport_identity is true or false.')
+        if not change_key.own_keys():
+            raise serializers.ValidationError('The key of this installation comes from its settings. Change it there.')
+        try:
+            report = change_key.change(identity=identity)
+        except change_key.ChangeRunning as error:
+            return Response({'detail': str(error)}, status=409)
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from None
+        record_audit(AuditEvent.Action.UPDATE, 'installation_key', input_snapshot={
+            'finished': report.finished, 'moved': report.count(change_key.MOVED), 'failed': report.count(change_key.FAILED), 'new_passport_identity': identity})
+        return Response(report.as_json())

@@ -171,11 +171,17 @@ class AuditEvent(TenantContextModel):
         raise HistoryProtected()
 
 
+#: Events about the whole workspace: who may do what, the installation's keys, its backups and the history itself. They belong to no
+#: project, whichever one was open, and only administrators see them (api/views/audit.py).
+WORKSPACE_EVENTS = ("api_key", "membership", "team_membership", "project_membership", "project_grant", "invitation",
+                    "installation_key", "passport_identity", "audit_history", "workspace_backup")
+
+
 def _write_audit(actor, action, resource_type, resource_id, *, input_snapshot, result, tenant_id, system_reason=""):
     from modelanvil.core.tenancy import get_active_project
     event = AuditEvent(
         tenant_id=tenant_id or get_active_tenant() or uuid7(),
-        project_id=get_active_project(),
+        project_id=None if resource_type in WORKSPACE_EVENTS else get_active_project(),
         actor_id=actor.id,
         actor_kind=actor.kind,
         actor_type=actor.type,

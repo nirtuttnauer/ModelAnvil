@@ -158,8 +158,8 @@ A project administrator can save an OpenCode API key under Settings > Privacy an
 
 A server with production settings refuses keys until its operator sets `MODELANVIL_OPENCODE_KEYS=1`, because a saved key lets a project send its prompts and examples to OpenCode. The desktop app and a development install allow them; `MODELANVIL_OPENCODE_KEYS=0` turns that off, and saved keys then stay unused.
 
-- The key is checked once with OpenCode's usage address before it is saved. It is encrypted with a key derived from `MODELANVIL_SECRETS_KEY` (or `DJANGO_SECRET_KEY`) and the project, so it opens for no other project. Someone who can read both the database and that secret can read the key.
-- No API response, audit entry, log line or workspace archive holds the key; the page shows its last four characters. Changing the installation's secret means adding the key again, except when `manage.py replace_example_secret` moves it off a published example secret.
+- The key is checked once with OpenCode's usage address before it is saved. It is encrypted with a key derived from this installation's [key for saved connections](changing-keys.md) and the project, so it opens for no other project. Someone who can read both the database and that key can read it.
+- No API response, audit entry, log line or workspace archive holds the key; the page shows its last four characters. [Changing the installation's key](changing-keys.md) moves it to the new one.
 - It is sent only to `https://opencode.ai/inference`, and never follows a redirect. Refusals name the reason by HTTP status, without the provider's own words.
 - Offline mode stops both the models and the key check. Removing the key deletes it here; delete it in OpenCode to stop it working elsewhere.
 - OpenCode describes its Go plan as meant for coding agents, so use pay-as-you-go models for builds that write many examples. Thinking models get up to 4,096 more output tokens than `max_tokens`, because thinking counts towards the limit.

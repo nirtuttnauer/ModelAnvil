@@ -68,6 +68,21 @@ def _remember(**changes) -> dict:
         return state
 
 
+def sealed_key() -> str:
+    """The sealed key of the weekly backup, for core/change_key.py."""
+    return _state().get('sealed_key') or ''
+
+
+def replace_sealed_key(old: str, new: str) -> bool:
+    with _state_lock:
+        state = _state()
+        if state.get('sealed_key') != old:
+            return False
+        _write(_file('state.json'), {**state, 'sealed_key': new})
+        os.chmod(_file('state.json'), 0o600)
+        return True
+
+
 def store_folder(chosen: str | Path, protected: bool) -> Path:
     """Where backups go for the folder the person picked. Picking a backup folder itself also works."""
     chosen = Path(chosen)
@@ -356,6 +371,11 @@ def restart() -> None:
     """Ask the shell to start the backend again, which switches to the restored workspace."""
     if not desktop_restore.pending(home()):
         raise BackupError('There is no restored workspace to switch to.')
+    start_again()
+
+
+def start_again() -> None:
+    """Ask the shell to start the backend again."""
     _write(_file('request.json'), {'action': 'restart', 'at': int(time.time())})
 
 

@@ -16,7 +16,9 @@ from modelanvil.compute.remote_gpu import (
 
 
 def checkpoint_private_key() -> bytes:
-    configured = getattr(settings, "MODELANVIL_CHECKPOINT_SIGNING_KEY", "") or ""
+    from modelanvil.core import installation_keys
+
+    configured = getattr(settings, "MODELANVIL_CHECKPOINT_SIGNING_KEY", "") or installation_keys.read().get("checkpoint", "")
     if not configured:
         return derive_checkpoint_key(settings.SECRET_KEY.encode())
     try:

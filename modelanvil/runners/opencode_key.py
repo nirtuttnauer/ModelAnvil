@@ -4,7 +4,6 @@ The key goes to one address, ``BASE``, never through a redirect, and no part of 
 program, so it also works on a shared server. The free models refuse every client but OpenCode itself; those still come
 from the installed program (``opencode.py``).
 """
-import base64
 import hashlib
 import json
 import logging
@@ -14,7 +13,7 @@ import urllib.request
 from django.conf import settings
 from django.utils import timezone
 
-from modelanvil.core.installation_secrets import sealing_material
+from modelanvil.core import sealing
 from modelanvil.runners import model_terms, opencode
 
 log = logging.getLogger(__name__)
@@ -46,19 +45,9 @@ def _open(path, key=None, *, body=None, headers=None, timeout=30):
 # -- Keeping the key ----------------------------------------------------------
 
 
-def _box(tenant, project, material=None):
-    from cryptography.fernet import Fernet
-    # The project is part of the key, so one project's sealed text opens for no other.
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(f'modelanvil.opencode-key.v1:{tenant}:{project}:{material or sealing_material()}'.encode()).digest()))
-
-
 def _unseal(credential):
-    """The saved key, or None when this installation's secret changed since it was saved."""
-    from cryptography.fernet import InvalidToken
-    try:
-        return _box(credential.tenant_id, credential.project_id).decrypt(credential.key_ciphertext.encode()).decode()
-    except (InvalidToken, ValueError, OSError):
-        return None
+    """The saved key, or None when no key of this installation opens it."""
+    return sealing.unseal(sealing.OPENCODE_KEY, credential.key_ciphertext, (credential.tenant_id, credential.project_id))
 
 
 def _credential(tenant, project):
@@ -95,7 +84,7 @@ def check(key):
 def save(tenant, project, key, *, covers_go, actor):
     from modelanvil.runners.models import OpenCodeCredential
     return OpenCodeCredential.all_objects.update_or_create(tenant_id=tenant, project_id=project, defaults={
-        'key_ciphertext': _box(tenant, project).encrypt(key.encode()).decode(), 'key_hint': key[-4:], 'covers_go': covers_go,
+        'key_ciphertext': sealing.seal(sealing.OPENCODE_KEY, key, (tenant, project)), 'key_hint': key[-4:], 'covers_go': covers_go,
         'connected_by': str(actor or '')[:200], 'verified_at': timezone.now()})[0]
 
 
