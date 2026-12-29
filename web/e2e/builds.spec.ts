@@ -15,7 +15,8 @@ async function openBuild(page: Page, id: string) {
   await expect(page.getByRole('heading', { name: 'Check the blind test' })).toBeVisible();
 }
 
-test.describe.configure({ mode: 'serial' }); // a project runs three builds at most
+// A project runs three builds at most, and one runner writes for every build of the suite, so a test may wait for others.
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 test('a person repairs the blind test and the changes survive a reload', async ({ page }) => {
   const build = await waitingBuild(page);
@@ -63,7 +64,6 @@ test('a person repairs the blind test and the changes survive a reload', async (
 });
 
 test('100 cases can be reviewed with the keyboard alone', async ({ page }) => {
-  test.setTimeout(120_000);
   const build = await waitingBuild(page, 100);
   await openBuild(page, build.build_id);
   const rows = page.getByRole('list', { name: 'Blind test cases' }).getByRole('listitem');

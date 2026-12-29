@@ -33,7 +33,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 21 seconds instead of 32. Streamed answers are still checked at every word. (403)
+- Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
 - The audit history shows what the clean-up service removed as soon as it opens, without changing its filters. Opening the Inbox no longer removes expired failures without an entry; it hides them, and the clean-up service removes them and writes it down. (389)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)
 - On the sign-in screen, choosing "Join your team" or "Sign in" quickly no longer jumps back to creating an account. (386)
