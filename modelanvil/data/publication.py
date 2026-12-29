@@ -78,6 +78,13 @@ def _read_verified_input(artifact, backend):
     return bytes(raw)
 
 
+def _keep_rows_for_training(prepared):
+    """Chance can send every group of a small source to a held-out split. Then all of it goes to training instead."""
+    if prepared["rows"] and not prepared["split_manifest"]["train"]:
+        prepared["split_manifest"] = {"train": [row["sample_id"] for row in prepared["rows"]], "validation": [], "test": []}
+        prepared["recipe"]["too_small_to_divide"] = "all_train"
+
+
 def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=10,
                    detect=None, dedup=None, protected=None, near_threshold=3, min_text_chars=None,
                    source_format="jsonl", text_field="text", group_field=None, chunk_characters=None, source_mapping=None):
@@ -95,7 +102,7 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
         from modelanvil.data.training_import import training_records, allocate_training_splits, training_mapping
         mapping = training_mapping(source_mapping)
         documents = training_records(raw, mapping) if source_format == "training" else _documents(raw) if source_format == "jsonl" else extract_source(raw,
-            source_format=source_format, text_field=text_field, group_field=group_field)
+            source_format=source_format, text_field=text_field, group_field=group_field, split_records=True)
         prepared = prepare_envelopes(documents, split_seed=split_seed,
             validation_percent=validation_percent, test_percent=test_percent, max_rows=MAX_ROWS,
             detect=detect, dedup=dedup, protected=protected,
@@ -116,14 +123,18 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
             if "report" in sources:
                 prepared["source_preparation_report"] = sources["report"]
                 prepared["source_dropped"] = sources["dropped"]
+        if source_format != "training":
+            _keep_rows_for_training(prepared)
         if source_format != "jsonl":
             prepared["recipe"]["extraction"] = {"version": "modelanvil.training-records.v1" if source_format == "training" else VERSION, "source_format": source_format,
                 "input_sha256": hashlib.sha256(raw).hexdigest(), "text_field": text_field, "group_field": group_field}
             if mapping:
                 prepared['recipe']['extraction']['source_mapping'] = mapping
+            if source_format in ("csv", "json") and group_field is None:
+                prepared["recipe"]["extraction"]["grouping"] = "record_text"
             if source_format == "pdf":
                 prepared["recipe"]["extraction"]["pdf_parser"] = f"pypdf=={PDF_VERSION}"
-        if source_format != "jsonl" or chunk_characters is not None:
+        if source_format != "jsonl" or chunk_characters is not None or "too_small_to_divide" in prepared["recipe"]:
             prepared["recipe_digest"] = hashlib.sha256(json.dumps(prepared["recipe"], sort_keys=True,
                 separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
         row_sources.settle(prepared["rows"])
