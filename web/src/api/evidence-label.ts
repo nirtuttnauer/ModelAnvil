@@ -6,10 +6,11 @@ const LEVELS: Record<string, MessageKey> = {
   fixture: 'evidence.simulation',
   integrated_execution: 'evidence.integrated_execution',
   hardware_qualified: 'evidence.hardware_qualified',
+  unknown: 'evidence.unknown',
 };
 
 export function evidenceTitle(level?: string) {
-  return t(LEVELS[level || ''] ?? 'evidence.unknown');
+  return t(LEVELS[level || ''] ?? LEVELS.unknown);
 }
 
 export function productionTitle(qualified?: boolean) {
