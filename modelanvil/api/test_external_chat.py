@@ -12,6 +12,7 @@ from django.conf import settings
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
+from modelanvil.api.views import model_workspace
 from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.core.models import ProjectPrivacyPolicy
@@ -129,6 +130,47 @@ class ExternalChatTests(TransactionTestCase):
         with override_settings(MODELANVIL_OFFLINE=True), patch('socket.socket.connect') as connect:
             self.assertEqual(self.client.post('/api/v1/inference/chat/completions', self.body, format='json').status_code, 404)
             connect.assert_not_called()
+
+    def test_a_whole_answer_checks_access_once_when_it_is_complete_and_now_and_then_while_it_is_written(self):
+        self.enable()
+        words = [{'text': f'word{n} '} for n in range(40)] + [{'finish_reason': 'stop', 'usage': None, 'elapsed_seconds': 1.0, 'provider_model': None}]
+        written, checks = [], []
+
+        def parts(*args, **kwargs):
+            for part in words:
+                written.append(part)
+                yield part
+
+        real = external_inference.resolve
+
+        def resolve(*args):
+            checks.append(len(written))
+            return real(*args)
+
+        with patch.object(external_inference, 'parts', parts), patch.object(external_inference, 'resolve', resolve):
+            self.complete()
+            self.assertEqual(checks[-1], len(words))  # the last look comes after the last word, before anything leaves
+            self.assertLess(len(checks), 6)
+            written.clear(), checks.clear()
+            with patch.object(model_workspace, 'RECHECK_SECONDS', 0):  # as if every word took that long
+                self.complete()
+            self.assertGreater(len(checks), 40)
+
+            def revoke_after(count):
+                def later(*args):
+                    if len(written) >= count:
+                        raise ValueError('No longer allowed.')
+                    return real(*args)
+                return later
+
+            # Revoked during the last words: the finished answer is withheld. Revoked early in a slow answer: the writing stops.
+            for seconds, count, most in ((60, 40, 41), (0, 5, 6)):
+                written.clear()
+                with patch.object(external_inference, 'resolve', revoke_after(count)), patch.object(model_workspace, 'RECHECK_SECONDS', seconds):
+                    response = self.client.post('/api/v1/inference/chat/completions', self.body, format='json')
+                self.assertEqual(response.status_code, 400)
+                self.assertNotIn('word1', response.content.decode())
+                self.assertLessEqual(len(written), most)
 
     def test_fields_hosted_providers_add_are_ignored_but_tool_calls_are_not(self):
         self.enable(); self.mode = 'hosted'
