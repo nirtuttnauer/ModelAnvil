@@ -17,7 +17,7 @@ Numbers in parentheses are pull requests.
 ### Changed
 
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
-- Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay. Unpairing a home computer removes its work files, and old ones go while it runs. (406)
+- Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay, and the answer names what uses them. Deleting a draft version of examples removes its upload too. Unpairing a home computer removes its work files, and old ones go while it runs. (406, 410)
 - Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (400)
 - Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (400)
 - The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (400)
