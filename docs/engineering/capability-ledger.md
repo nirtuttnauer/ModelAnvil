@@ -22,7 +22,7 @@ CPU sequence tokens: 512
 
 Generated tokens: 48
 
-Guided and GPU SmolLM2 training still refuse anything outside 2–128 tokens. The CPU profile admits 512 tokens because [the measured report](verification/sequence-envelope-2026-10-28/report.json) (re-measured 2026-12-10 on an Apple M-series CPU) completed one FP32 AdamW step on random token ids, using the pinned SmolLM2-135M-Instruct weights, then generated 48 tokens. The probe saved the updated parameters to a safetensors file, reloaded them from disk and matched them byte for byte, and recorded `production_qualified: false`. It is not a customer dataset, not Apple MPS, and not a raise of the 1,000-row cap. The CPU host-memory gate is that run’s peak RSS plus 25 percent. CUDA, ROCm, and XPU stay unqualified.
+Guided and GPU SmolLM2 training refuse anything outside 2–128 tokens, except on a kind of GPU where [longer examples](guided-fine-tuning.md#longer-examples) were measured. The CPU profile admits 512 tokens because [the measured report](verification/sequence-envelope-2026-10-28/report.json) (re-measured 2026-12-10 on an Apple M-series CPU) completed one FP32 AdamW step on random token ids, using the pinned SmolLM2-135M-Instruct weights, then generated 48 tokens. The probe saved the updated parameters to a safetensors file, reloaded them from disk and matched them byte for byte, and recorded `production_qualified: false`. It is not a customer dataset, not Apple MPS, and not a raise of the 1,000-row cap. The CPU host-memory gate is that run’s peak RSS plus 25 percent. CUDA, ROCm, and XPU stay unqualified.
 
 QLoRA stays unsupported until a candidate passes the existing unquantized comparison. The native four-bit candidate already failed that gate.
 

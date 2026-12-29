@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from modelanvil.identity.models import Role, role_at_least
 from modelanvil.runners.training import hf_runtime
-from modelanvil.runners.training.managed import host_status
+from modelanvil.runners.training.managed import guided_limit, host_status
 
 
 class DeploymentCapabilities(APIView):
@@ -23,7 +23,7 @@ class DeploymentCapabilities(APIView):
         reason = ('An engineer or administrator can launch training.' if not engineer else
                   host['message'] if not host['available'] else '')
         limits = {'max_rows': hf_runtime.LIMITS['rows'],
-                  'max_tokens': hf_runtime.LIMITS['sequence_tokens'],
+                  'max_tokens': guided_limit(),
                   'max_steps': hf_runtime.LIMITS['steps'], 'max_cases': 64,
                   'max_output_tokens': 32}
         response = Response({

@@ -235,6 +235,34 @@ class GPUInputTests(TestCase):
                 gpu._training_samples(revision, SimpleNamespace(), self.tenant.pk, self.project.pk)
 
 
+class UpdateStepTests(TestCase):
+    """Runs real updates on a tiny random model where PyTorch is installed."""
+    def test_skipping_the_second_look_changes_no_weight(self):
+        try:
+            import torch
+            from transformers import LlamaConfig, LlamaForCausalLM
+        except ImportError:
+            self.skipTest('PyTorch and Transformers are not installed.')
+        samples = [{'sample_id': str(i), 'token_ids': [i + 1, 5, 9, 2, 7]} for i in range(3)]
+        trained, passes = [], []
+        for look_again in (True, False):
+            torch.manual_seed(1)
+            model = LlamaForCausalLM(LlamaConfig(vocab_size=32, hidden_size=16, intermediate_size=32, num_hidden_layers=1, num_attention_heads=2,
+                                                 num_key_value_heads=1, attn_implementation='eager'))
+            model.eval()
+            counted = []
+            model.register_forward_hook(lambda *_, counted=counted: counted.append(1))
+            optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2, weight_decay=0.0, foreach=False)
+            for step, sample in enumerate(samples, 1):
+                metrics = gpu._run_update_step(model, optimizer, list(model.parameters()), sample, torch.device('cpu'), 'cpu', None, None,
+                                               SimpleNamespace(recipe_type='full_sft'), {}, step, recorded=look_again or step == len(samples))
+            self.assertIsNotNone(metrics['post_update_loss'])
+            trained.append(model.state_dict())
+            passes.append(len(counted))
+        self.assertEqual(passes, [6, 4])
+        self.assertTrue(all(torch.equal(value, trained[1][name]) for name, value in trained[0].items()))
+
+
 class IndependentGPUSelectionTests(TestCase):
     """Selection failure must happen before the independent consumer loads a model."""
     def setUp(self):

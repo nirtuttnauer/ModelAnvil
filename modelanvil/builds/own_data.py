@@ -18,7 +18,7 @@ from modelanvil.core.decision_report import DECISIVE_CASES
 from modelanvil.data import row_sources
 from modelanvil.data.dataset_health import DOMINANT_LABEL_SHARE, RARE_LABEL_COUNT
 from modelanvil.data.detection import privacy_flags
-from modelanvil.runners.model_spec import MAX_LABELS, MESSAGE_ROOM, TEST_COUNTS
+from modelanvil.runners.model_spec import MAX_LABELS, TEST_COUNTS, message_room
 
 SEED = '0'
 MAX_LABEL_LENGTH = 40  # the longest label a spec can hold
@@ -130,25 +130,26 @@ def suggest_job(rows):
 # Length
 # ---------------------------------------------------------------------------
 
-def estimated_room(language, text):
+def estimated_room(language, text, limit):
     """About how many characters of this text fit in one training example (docs/engineering/language-evidence.md)."""
     letters = [ch for ch in text if ch.isalpha()]
     if letters and 5 * sum(ord(ch) > 0x24F for ch in letters) > len(letters):
-        return MESSAGE_ROOM['Hebrew']
+        return message_room('Hebrew', limit)
     accented = any(ord(ch) > 0x7F for ch in letters)
-    return min(MESSAGE_ROOM.get(language, MESSAGE_ROOM['English']), MESSAGE_ROOM['Spanish'] if accented else MESSAGE_ROOM['English'])
+    return min(message_room(language, limit) or message_room('English', limit), message_room('Spanish' if accented else 'English', limit))
 
 
-def length_check(tokenizer, language):
-    """``(fits(row), measured)``. With the training model's tokenizer the count is exact; without it, characters estimate it."""
+def length_check(tokenizer, language, limit=128):
+    """``(fits(row), measured)``. With the training model's tokenizer the count is exact; without it, characters estimate it.
+
+    ``limit`` is the longest training example on this computer (``managed.guided_limit``)."""
     if tokenizer is None:
-        return (lambda row: len(row['input']) + len(row['answer']) <= estimated_room(language, row['input'])), False
+        return (lambda row: len(row['input']) + len(row['answer']) <= estimated_room(language, row['input'], limit)), False
     from modelanvil.data.training_import import tokenize_blocks
-    from modelanvil.runners.training.hf_runtime import LIMITS
 
     def fits(row):
         blocks = [{'type': 'text', 'role': 'user', 'text': row['input']}, {'type': 'text', 'role': 'assistant', 'text': row['answer']}]
-        return len(tokenize_blocks(blocks, tokenizer)[1]) <= LIMITS['sequence_tokens']
+        return len(tokenize_blocks(blocks, tokenizer)[1]) <= limit
     return fits, True
 
 
@@ -296,13 +297,13 @@ def missing_rows(train, spec):
     return {'help': TRAIN_MINIMUM - len(train)} if len(train) < TRAIN_MINIMUM else {}
 
 
-def examine(prepared, spec, tokenizer=None, seed=SEED, asked=None):
+def examine(prepared, spec, tokenizer=None, seed=SEED, asked=None, limit=128):
     """Everything a build needs to know about the person's rows for this spec. Changes nothing.
 
     ``train`` and ``test`` are rows; ``split`` holds the counts, which add up to the rows in the file. ``asked`` are the
     messages of an approved test the build is scored on; then no row is set aside, and rows that repeat one are left out."""
     rows = rows_of(prepared)
-    fits, measured = length_check(tokenizer, spec['language'])
+    fits, measured = length_check(tokenizer, spec['language'], limit)
     kept, dropped = usable(rows, spec, fits)
     if asked is None:
         train, test, unused = split_rows(kept, spec['test_cases'], seed, spec['task'] in SORTING)
@@ -441,9 +442,9 @@ def private_details(rows):
     return {'count': len(hits), 'kinds': dict(kinds), 'rows': hits}
 
 
-def view(prepared, spec, tokenizer=None, asked=None):
+def view(prepared, spec, tokenizer=None, asked=None, limit=128):
     """What the start screen and agents are told about these examples: the job, labels, split and checks."""
-    seen = examine(prepared, spec, tokenizer, asked=asked)
+    seen = examine(prepared, spec, tokenizer, asked=asked, limit=limit)
     table = label_table(seen['rows'])
     private = private_details(seen['rows'])
     answered = [row for row in seen['rows'] if row['answer']]

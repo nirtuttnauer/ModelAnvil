@@ -16,6 +16,9 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- One training example can be longer than 128 tokens where a measurement on the same kind of GPU shows that it fits in memory. The limit you see in Fine-tune, in the build plan and in the check of your own examples is the one training uses on your computer, and a run that needs more free memory than there is stops before it starts. (PRNUM)
+- A build leaves out or rewrites examples from the teacher model that are too long to train on, counted in tokens. Before, one long example, common in Hebrew, stopped the whole build at training. (PRNUM)
+- Fine-tuning on a GPU skips a calculation after each step that was thrown away, which is about a fifth of a step's work. The trained model is the same. (PRNUM)
 - In Hebrew, Spanish and German, the build plan, the steps and notes of a build, the check of your own examples, the Playground's tools and the windows for registering a tokenizer or a model version no longer mix in English. (413)
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
 - Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay, and the answer names what uses them. Deleting a draft version of examples removes its upload too. Unpairing a home computer removes its work files, and old ones go while it runs. (406, 410)

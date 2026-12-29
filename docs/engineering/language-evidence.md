@@ -17,7 +17,7 @@ A build trains a SmolLM2 model, which learned mostly from English text. This pag
 
 ## How much text fits
 
-Training allows 128 tokens for one example. The model's own wrapping takes 32 of them and the longest label takes 2. The rest is for the message. An example that is too long is refused, never cut, so one long message stops the build at the training step.
+Without a measurement of longer examples, training allows 128 tokens for one example ([Longer examples](guided-fine-tuning.md#longer-examples)). The model's own wrapping takes 32 of them and the longest label takes 2. The rest is for the message. An example that is too long is never cut. A build leaves it out, or asks the teacher model for a shorter one.
 
 The same message takes about 3.8 times as many tokens in Hebrew as in English, 1.8 times in Spanish and 2.0 times in German. Characters that fit are averages over these messages, rounded down; a message full of rare words or numbers can need more room.
 

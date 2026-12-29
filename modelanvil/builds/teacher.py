@@ -22,7 +22,6 @@ import re
 from modelanvil.builds import sent
 
 NEAR_COPY = 0.6
-CHARACTER_LIMIT = 420
 DESCRIBE_TRIES = 3
 
 
@@ -324,7 +323,7 @@ def _copied(message, examples, others):
     return next((other for other in (*kept, *others) if is_copy(message, other)), None)
 
 
-def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=(), taken=lambda: ()):
+def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=(), taken=lambda: (), fits=lambda row: True):
     """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten.
 
     ``dimensions`` and ``done`` carry on an interrupted run: the plan is the same for the same seed, so writing
@@ -375,11 +374,11 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
                 verdicts = [parse_verdict(chat(judge_messages(brief, stance, message, answer), 64, 0.0), stance,
                                           brief['labels'] if brief['mode'] == 'label' else None) for stance in ('lenient', 'strict')]
             example.update(input=message, answer=answer, verdicts=verdicts, rewritten=attempt > 0)
-            if all(v['label'] == expected(brief, cell['target']) for v in verdicts) and len(message) + len(answer) <= CHARACTER_LIMIT:
+            if all(v['label'] == expected(brief, cell['target']) for v in verdicts) and fits({'input': message, 'answer': answer}):
                 example['status'] = 'verified'
                 break
             previous = message
-            objections = [v['reason'] for v in verdicts if v['label'] != expected(brief, cell['target'])] or ['Too long for a small model.']
+            objections = [v['reason'] for v in verdicts if v['label'] != expected(brief, cell['target'])] or ['It is too long. Say the same in far fewer words.']
         examples.append(example)
         if progress:
             progress(len(examples), examples, dimensions)

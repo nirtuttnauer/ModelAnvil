@@ -572,11 +572,14 @@ def _write(build, ctx, step, field, brief, *, seed, taken=lambda: (), pause=lamb
             stopped.append(True)
         return bool(stopped)
 
+    from modelanvil.runners.training.managed import guided_limit, guided_tokenizer
+    # The same count that training makes, so no example passes here and stops the build there.
+    fits, _ = own_data.length_check(guided_tokenizer(), brief['language'], guided_limit())
     done = getattr(build, field)
     try:
         chat = chat_with(ctx, model, seed=build_seed(build) + seed + SEEDS_PER_EXAMPLE * len(done), place=place, beat=lambda: _renew(build))
         written = teacher.write_examples(brief, chat, seed=PLAN_SEED + seed, progress=progress, cancelled=stop,
-                                         dimensions=build.result.get('dimensions'), done=done, taken=taken)
+                                         dimensions=build.result.get('dimensions'), done=done, taken=taken, fits=fits)
     except teacher.TeacherError as exc:
         raise StepError(str(exc)) from None
     setattr(build, field, written['examples'])
@@ -730,7 +733,7 @@ def acting_for(build):
 def own_rows(build, asked=None):
     """The rows of the exact dataset version this build was started from, examined for its spec."""
     from modelanvil.api.resource_inspection import prepared_manifest
-    from modelanvil.runners.training.managed import guided_tokenizer
+    from modelanvil.runners.training.managed import guided_limit, guided_tokenizer
     revision = build.source_revision
     if revision is None or revision.manifest_digest != build.source.get('manifest_digest'):
         raise StepError('The version of the examples this build was started from is no longer available.')
@@ -739,7 +742,7 @@ def own_rows(build, asked=None):
             prepared = prepared_manifest(revision)
     except (ValueError, OSError) as exc:
         raise StepError(f'The examples could not be read. {exc if isinstance(exc, ValueError) else ""}'.strip()) from None
-    return own_data.examine(prepared, build.spec, guided_tokenizer(), asked=asked)
+    return own_data.examine(prepared, build.spec, guided_tokenizer(), asked=asked, limit=guided_limit())
 
 
 def hold_out_own(build):

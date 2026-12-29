@@ -131,7 +131,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
           <FileSpreadsheet size={18} aria-hidden="true" /><span><strong>{starter.name}</strong><small>{starter.description}</small>{starterId === starter.id && <small className="guided-starter-next">{t('guided.afterTraining', { text: starter.tryAfter })}</small>}</span>
         </button>)}</div>
       </section>
-      <TeacherDataset token={token} disabled={busy} preset={teacherPreset} onUse={(value, label) => { setStarterId(''); source.change(value); setName(label); }} />
+      <TeacherDataset token={token} maxTokens={options?.model.max_tokens} disabled={busy} preset={teacherPreset} onUse={(value, label) => { setStarterId(''); source.change(value); setName(label); }} />
       <TrainingFileReview source={source} disabled={busy} />
       <Disclosure summary={t('guided.formatHelp')} variant="quiet"><p className="muted">{t('guided.formatHelpBody')} <code>group_id</code></p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">{t('guided.formatHelpChat')}</p></Disclosure>
       <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>{t('guided.back')}</Button><Button type="button" onClick={() => void inspectFile()} disabled={busy || !name.trim() || !source.ready}>{t('guided.preview')}</Button>{chatExamples > 0 && <Button type="button" variant="quiet" disabled={busy} onClick={() => void useChatExamples()}><GraduationCap size={16} aria-hidden="true" />{tp('guided.useChatExamples', chatExamples)}</Button>}</div>

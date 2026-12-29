@@ -70,6 +70,12 @@ def recommended_source():
     return hf_runtime.LARGE_GUIDED_SOURCE if host and host.device.startswith('mps:') and host.memory_bytes >= 32 * 1024**3 else hf_runtime.GUIDED_SOURCE
 
 
+def guided_limit():
+    """The longest example, in tokens, that guided training takes on this computer. Training itself checks with the same rule."""
+    host = LocalTrainingHost.objects.filter(name='local').first()
+    return hf_runtime.sequence_limit(recommended_source(), backend=host.device.split(':')[0] if host else '', memory_bytes=host.memory_bytes if host else 0)
+
+
 def model_directory(source):
     return Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.MODELANVIL_HOME / 'data' / source['repo_id'].split('/')[-1].lower()))
 

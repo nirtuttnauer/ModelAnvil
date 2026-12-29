@@ -40,5 +40,5 @@ def source_of(revision):
 
 
 def describe(revision, prepared, spec, asked=None):
-    from modelanvil.runners.training.managed import guided_tokenizer
-    return {'source': source_of(revision), **own_data.view(prepared, spec, guided_tokenizer(), asked)}
+    from modelanvil.runners.training.managed import guided_limit, guided_tokenizer
+    return {'source': source_of(revision), **own_data.view(prepared, spec, guided_tokenizer(), asked, guided_limit())}

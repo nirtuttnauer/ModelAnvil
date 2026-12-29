@@ -26,8 +26,19 @@ export type TeacherExample = {
 };
 
 export const TEACHER_COUNTS = [12, 24, 48];
-/** The guided small model accepts about 128 tokens per example; ~4 characters per token leaves room for formatting. */
-export const EXAMPLE_CHARACTER_LIMIT = 420;
+/** Tokens one training example may have until the server says otherwise (`model.max_tokens` of /fine-tuning/options/). */
+export const DEFAULT_MAX_TOKENS = 128;
+/** The model's own wrapping of one example. */
+const WRAPPING_TOKENS = 32;
+
+/** About how many characters fit in one example: Hebrew, Arabic and similar scripts take far more tokens per letter than English.
+    The server makes the exact count when training is prepared (docs/engineering/language-evidence.md). */
+export function exampleCharacterLimit(text: string, maxTokens = DEFAULT_MAX_TOKENS): number {
+  const letters = Array.from(text).filter(character => /\p{L}/u.test(character));
+  const other = letters.filter(character => character.codePointAt(0)! > 0x24f).length;
+  const perToken = other * 5 > letters.length ? 0.84 : letters.some(character => character.codePointAt(0)! > 0x7f) ? 2.51 : 4.28;
+  return Math.floor((maxTokens - WRAPPING_TOKENS) * perToken);
+}
 export const GUARDRAIL_LABELS: Record<'allowed' | 'violation', string> = { allowed: 'allowed', violation: 'violation' };
 
 export function briefProblem(brief: TeacherBrief): string {
@@ -215,12 +226,13 @@ export function objections(verdicts: Verdict[], target: Target): string[] {
 }
 
 /** Assistant answers that decline are recognisable, so the decline target is also checked by the judges' pass. */
-export function exampleTooLong(example: Pick<TeacherExample, 'input' | 'answer' | 'plan' | 'reason'>, mode: TeacherMode, explain = false): boolean {
-  return example.input.length + (mode === 'assistant' ? example.answer.length : guardrailAnswer(example, explain).length) > EXAMPLE_CHARACTER_LIMIT;
+export function exampleTooLong(example: Pick<TeacherExample, 'input' | 'answer' | 'plan' | 'reason'>, mode: TeacherMode, explain = false, maxTokens = DEFAULT_MAX_TOKENS): boolean {
+  const answer = mode === 'assistant' ? example.answer : guardrailAnswer(example, explain);
+  return example.input.length + answer.length > exampleCharacterLimit(example.input + answer, maxTokens);
 }
 
-export function usableExamples(examples: TeacherExample[], mode: TeacherMode, explain = false): TeacherExample[] {
-  return examples.filter(example => example.include && example.input.trim() && (mode === 'guardrail' || example.answer.trim()) && !exampleTooLong(example, mode, explain));
+export function usableExamples(examples: TeacherExample[], mode: TeacherMode, explain = false, maxTokens = DEFAULT_MAX_TOKENS): TeacherExample[] {
+  return examples.filter(example => example.include && example.input.trim() && (mode === 'guardrail' || example.answer.trim()) && !exampleTooLong(example, mode, explain, maxTokens));
 }
 
 /** Longest reason taught after a label: enough for "asks for a dosage", short enough for a small model's window. */
@@ -246,8 +258,8 @@ export function guardrailAnswer(example: Pick<TeacherExample, 'plan' | 'reason'>
 }
 
 /** Chat JSONL for the guided fine-tune. The policy stays out of the prompt so the small model learns it. */
-export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode, explain = false): string {
-  return usableExamples(examples, mode, explain).map(example => JSON.stringify({ messages: [
+export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode, explain = false, maxTokens = DEFAULT_MAX_TOKENS): string {
+  return usableExamples(examples, mode, explain, maxTokens).map(example => JSON.stringify({ messages: [
     { role: 'user', content: example.input.trim() },
     { role: 'assistant', content: mode === 'guardrail' ? guardrailAnswer(example, explain) : example.answer.trim() },
   ] })).join('\n') + '\n';
