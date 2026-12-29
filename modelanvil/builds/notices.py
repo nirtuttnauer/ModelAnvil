@@ -30,6 +30,7 @@ ANNOUNCED = ('waiting', 'completed', 'failed')
 BEFORE = 'before'
 FINISHED = {BETTER: 'Finished: better than the base model.', WORSE: 'Finished: worse than the base model.',
             NO_CLEAR_DIFFERENCE: 'Finished: no clear difference from the base model.', TOO_FEW_CASES: 'Finished: too few test cases to tell.'}
+CHOOSE = 'It is not live yet: look at its score and choose.'
 
 
 def available() -> bool:
@@ -79,7 +80,10 @@ def body(build) -> str:
         stopped = next((item['id'] for item in build.steps if item['state'] == 'failed'), build.step)
         return f'Stopped at "{pipeline.KINDS[stopped].title}". Open it to see why and carry on.'
     evaluation = verdicts.evaluation_of(build)
-    return FINISHED[evaluation['outcome']].replace(verdicts.OPPONENTS['base'], verdicts.OPPONENTS[evaluation.get('against', 'base')]) if evaluation else 'Finished. Compare the answers of both models.'
+    if not evaluation:
+        return 'Finished. Compare the answers of both models.'
+    words = FINISHED[evaluation['outcome']].replace(verdicts.OPPONENTS['base'], verdicts.OPPONENTS[evaluation.get('against', 'base')])
+    return words if evaluation['outcome'] != BETTER or build.result.get('deployment') else f'{words} {CHOOSE}'
 
 
 def announce(build) -> bool:

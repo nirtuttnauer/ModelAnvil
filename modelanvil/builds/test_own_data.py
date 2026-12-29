@@ -394,7 +394,7 @@ class OwnBuildTests(TestCase):
         self.assertEqual([step['id'] for step in drafted['plan']['steps']][:3], ['test', 'approve', 'write'])
         self.assertIn('30 of your 200 rows', drafted['plan']['steps'][0]['detail'])
         self.assertIsNone(drafted['plan']['teacher'])
-        build = self.run_build(self.start(revision['id'])['build_id'], self.models())
+        build = self.run_build(self.start(revision['id'], deploy='if_better')['build_id'], self.models())
         self.assertNotIn('teacher', {model for model, _ in self.asked})
         tested = {case['input'] for case in build.test_cases}
         rows = self.trained_rows()

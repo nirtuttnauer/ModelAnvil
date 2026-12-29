@@ -220,7 +220,7 @@ class RecordedBuildTests(TestCase):
 
     def start(self, description=SORTER, **extra):
         body = {'spec': {**model_spec.draft(description)['spec'], 'examples': 24}} if 'dataset_revision' not in extra else {'description': description}
-        response = self.client.post('/api/v1/model-builds/', {**body, 'teacher_model': 'this_computer', **extra}, format='json')
+        response = self.client.post('/api/v1/model-builds/', {**body, 'teacher_model': 'this_computer', 'deploy': 'if_better', **extra}, format='json')
         self.assertEqual(response.status_code, 201, response.content)
         build = ModelBuild.all_objects.get(build_id=response.json()['build_id'])
         self.record.seed = zlib.crc32(str(build.build_id).encode())

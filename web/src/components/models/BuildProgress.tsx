@@ -3,8 +3,8 @@ import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, 
 import { Badge, Button, Disclosure, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  approveBuild, isNext, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
-  type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
+  approveBuild, checkedCases, isNext, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
+  type BuildCase, type BuildDetail, type BuildStepState, type BuildEvaluation,
 } from '../../api/model-builds';
 import { buildWords } from '../../api/build-words';
 import { BUILDS_CHANGED, markStopSeen } from '../../api/build-notices';
@@ -143,6 +143,7 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
       <h4 id={`approve-${build.build_id}`}>{t('build.approveTitle')}</h4>
       <p className="muted">{t('build.approveIntro')}</p>
       <BlindTestReview token={token} build={build} onChange={changed} onUnsaved={setUnsaved} />
+      {mostlyUnchecked(build.test_cases) && <Notice tone="caution" as="p">{t('blind.unchecked', { checked: checkedCases(build.test_cases), total: build.test_cases.length })}</Notice>}
       <div data-ui="actions"><Button type="button" variant="primary" disabled={busy || unsaved || !build.test_cases.length} onClick={() => void act(approveBuild)}><Check size={16} aria-hidden="true" />{t('build.approve')}</Button>
         {unsaved && <span role="status">{t('blind.finishFirst')}</span>}</div>
     </section>}
@@ -185,7 +186,7 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
         : build.result.deployment ? (!live || usedAnyway) && <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>
           {/* The page of the model already says which version is live. */}
           {!live && t('build.deployed', { name: build.result.deployment })} {usedAnyway && t('build.usedAnyway', { outcome: t(`build.verdict.${usedAnyway}` as MessageKey) })}</span></Notice>
-        : build.status === 'completed' && !reviewOnly && <UseAnyway name={appName ?? build.name} outcome={evaluation.outcome} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
+        : build.status === 'completed' && !reviewOnly && <UseAnyway name={appName ?? build.name} evaluation={evaluation} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
       {!!build.result.cases?.length && (next ? <Disclosure summary={t('build.casesTitle')} variant="quiet"><CaseTable cases={build.result.cases} answers /></Disclosure> : <CaseTable cases={build.result.cases} answers />)}
     </section>}
     {preview && <section className="build-scorecard" aria-labelledby={`preview-${build.build_id}`}>
@@ -203,25 +204,30 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
   </section>;
 }
 
+/** Most cases were written by the teacher and looked at by nobody. It is said next to the approval, which stays the person's to give. */
+const mostlyUnchecked = (cases: BuildCase[]) => cases.filter(item => !item.checked && item.author !== 'person').length * 2 > cases.length;
+
 /** Who approved the blind test, and when. A build started with "skip" says that nobody did. */
 function Approval({ build }: { build: BuildDetail }) {
   // A build that reuses a fixed test without a new check goes by the approval that test already has.
   const from = build.approved_at ? build : build.test_version;
   const { name, agent } = from?.approved_by ?? {};
+  // Builds from before cases could be checked have no fixed test, and say nothing about it.
+  const checked = build.approved_at && build.test_version ? <> {t('build.approvedChecked', { checked: checkedCases(build.test_cases), total: build.test_cases.length })}</> : null;
   if (!from?.approved_at) return build.review === 'skip' ? <p className="build-approval">{t('build.notApproved')}</p> : null;
   const when = new Date(from.approved_at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
-  return <p className="build-approval">{name ? t(agent ? 'build.approvedThrough' : 'build.approvedBy', { name, agent: agent ?? '', when }) : t('build.approvedAt', { when })}{isActive(build.status) && <> {t('build.nothingElse')}</>}</p>;
+  return <p className="build-approval">{name ? t(agent ? 'build.approvedThrough' : 'build.approvedBy', { name, agent: agent ?? '', when }) : t('build.approvedAt', { when })}{checked}{isActive(build.status) && <> {t('build.nothingElse')}</>}</p>;
 }
 
 /** A build that did not go live by itself: why, and a way to use it that names the outcome before anything happens. */
-function UseAnyway({ name, outcome, busy, error, onUse }: { name: string; outcome: BuildVerdict; busy: boolean; error: string; onUse(): void }) {
+function UseAnyway({ name, evaluation, busy, error, onUse }: { name: string; evaluation: BuildEvaluation; busy: boolean; error: string; onUse(): void }) {
   const [asking, setAsking] = useState(false);
-  const proven = outcome === 'better';
+  const { outcome } = evaluation, proven = outcome === 'better';
   return <div className="build-anyway">
     <p>{t(`build.held.${outcome}` as MessageKey)}</p>
     {!asking ? <Button type="button" variant={proven ? 'primary' : undefined} disabled={busy} onClick={() => setAsking(true)}>{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
       : <div className="build-anyway-ask" role="group" aria-label={t(proven ? 'build.use' : 'build.useAnyway')}>
-        <p role="status"><strong>{t('build.useOutcome', { outcome: t(`build.verdict.${outcome}` as MessageKey) })}</strong> {t('build.useConfirm', { name })}</p>
+        <p role="status"><strong>{t('build.useOutcome', { outcome: t(`build.verdict.${outcome}` as MessageKey), trained: evaluation.trained_passed, cases: evaluation.cases, base: evaluation.base_passed })}</strong> {t('build.useConfirm', { name })}</p>
         <div data-ui="actions"><Button type="button" variant="primary" autoFocus disabled={busy} onClick={onUse}><Rocket size={16} aria-hidden="true" />{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
           <Button type="button" variant="quiet" disabled={busy} onClick={() => setAsking(false)}>{t('common.cancel')}</Button></div>
         {error && <Notice tone="error" role="alert">{error}</Notice>}

@@ -271,7 +271,7 @@
   {"saved": {"build": "running at deploy", "claimed": false, "step package": "skipped: Package | It answers from this computer as trained. Export a smaller file from Models when you need one for another device. (started) (finished)"}},
   "pass: worked",
   {"saved": {"claimed": true}},
-  {"saved": {"build": "completed at deploy", "claimed": false, "finished": true, "step deploy": "skipped: Deploy | This build was started without putting its result live. (started) (finished)"}},
+  {"saved": {"build": "completed at deploy", "claimed": false, "finished": true, "step deploy": "skipped: Deploy | Not live. Your apps get it only when a person chooses it. (started) (finished)"}},
   "pass: worked"
  ],
  "no clear difference": [

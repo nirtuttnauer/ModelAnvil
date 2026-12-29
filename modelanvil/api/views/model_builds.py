@@ -161,7 +161,7 @@ class ModelBuilds(APIView):
         own = examples.describe(revision, prepared, spec, fixed_tests.asked(project, spec['name'], version.pk) if version else None) if revision else None
         if stop := next((item for item in own['checks'] if item['severity'] == 'blocking'), None) if own else None:
             raise serializers.ValidationError({'dataset_revision': stop['message']})
-        review, deploy = data.get('review', 'me'), data.get('deploy', 'if_better')
+        review, deploy = data.get('review', 'me'), data.get('deploy', 'never')
         if review not in ('me', 'skip') or deploy not in ('if_better', 'never'):
             raise serializers.ValidationError('review must be me or skip; deploy must be if_better or never.')
         wanted = data.get('teacher_model') or ''

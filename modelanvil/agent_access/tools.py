@@ -868,7 +868,7 @@ def _build_view(data: dict) -> dict:
         view["test_ready_at"] = data["test_ready_at"]
         if data.get("review") == "me":
             view["next"] = ("The blind test is written first. Tell the person about when it is ready (test_ready_at): it needs their approval, "
-                            "and after that nothing else does.")
+                            "and after that nothing does until the result is in.")
     if data.get("status") == "waiting" and data.get("step") == "approve":
         view["test_cases"] = [{key: case.get(key) for key in ("id", "input", "expected")} for case in data.get("test_cases") or []]
         view["next"] = ("Show the person all of these blind test cases. Pass on each correction they give with change_build_test_case. "
@@ -914,8 +914,8 @@ def describe_model(ctx, args):
 @tool("start_model_build", "Build a model from a spec", TRAINING,
       "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, "
       "the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, "
-      "which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the model's name for apps only when the blind test shows it is better than its base model, "
-      "and needs the deploy permission. Follow it with get_model_build.",
+      "which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the model's name for apps without asking anyone when the blind test shows it is better than its base model, "
+      "whatever its score, so use it only when the person asked for that. It needs the deploy permission. With 'never' (default) the person sees the score and chooses. Follow it with get_model_build.",
       {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed. Send this or description."},
        "description": {"type": "string", "minLength": 12, "maxLength": 2000,
                        "description": "What the model should do, in place of a spec. With dataset_revision the job and labels come from the examples."},

@@ -27,7 +27,7 @@ class ModelSpecDraft(APIView):
         data = request.data if isinstance(request.data, dict) else None
         if data is None or set(data) - {'description', 'spec', 'teacher_model', 'deploy', 'dataset_revision', 'test_version'} or ('description' in data) == ('spec' in data):
             raise serializers.ValidationError('Send either a description or an edited spec.')
-        teacher, deploy = data.get('teacher_model') or '', data.get('deploy', 'if_better')
+        teacher, deploy = data.get('teacher_model') or '', data.get('deploy', 'never')
         if not isinstance(teacher, str) or len(teacher) > 128 or deploy not in ('if_better', 'never'):
             raise serializers.ValidationError('teacher_model must be a chat model id; deploy must be if_better or never.')
         revision = examples.find_revision(data['dataset_revision']) if data.get('dataset_revision') else None

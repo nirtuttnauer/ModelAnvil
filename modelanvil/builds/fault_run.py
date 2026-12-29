@@ -231,7 +231,7 @@ def prepare(home):
                                                   'external_generation_targets': list(ids.values())}, format='json')
         assert allowed.status_code == 200, allowed.content
         spec = {**model_spec.draft('Sort support tickets into billing, bugs and other')['spec'], 'examples': 24}
-        started = client.post('/api/v1/model-builds/', {'spec': spec, 'review': 'skip', 'teacher_model': ids['teacher']}, format='json')
+        started = client.post('/api/v1/model-builds/', {'spec': spec, 'review': 'skip', 'deploy': 'if_better', 'teacher_model': ids['teacher']}, format='json')
         assert started.status_code == 201, started.content
         build = ModelBuild.all_objects.get()
         copied = set()
