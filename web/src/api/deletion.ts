@@ -1,7 +1,7 @@
 import { apiRequest } from './client';
 
 /** How far a deletion that was started is. */
-export type DeletionProgress = { state: 'stopping' | 'files' | 'done' | 'refused'; files_left: number; error: boolean; summary: { files?: number; names?: string[] } };
+export type DeletionProgress = { state: 'stopping' | 'files' | 'done' | 'refused'; files_left: number; error: boolean; summary: { files?: number; count?: number } };
 /** Something that uses what a person wants to delete. The server sends kinds and names; the words are the app's. */
 export type User = { kind: string; name: string; project?: string };
 /** Every list carries the digest of what the person was shown, so nothing else is deleted. */

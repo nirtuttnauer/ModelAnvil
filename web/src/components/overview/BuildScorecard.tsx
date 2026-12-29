@@ -7,6 +7,7 @@ import { useCanReview, useReviewOnly } from '../access/Access';
 import { t, type MessageKey } from '../../i18n';
 
 const REFRESH_MS = 30_000;
+const STANDS = { live: 'build.line.serving', trying: 'improve.line.trying', waiting: 'improve.line.yours', kept_other: 'improve.line.kept', was_live: 'improve.line.wasLive', not_live: 'build.line.notDeployed' } as const;
 
 function describe(build: BuildSummary): string {
   const line = buildLine(build);
@@ -16,7 +17,7 @@ function describe(build: BuildSummary): string {
     case 'step': return t('build.line.step', { done: line.done, total: line.total, title: line.title });
     case 'verdict': return [t(line.next && (line.verdict === 'better' || line.verdict === 'worse') ? `improve.line.${line.verdict}` : `build.verdict.${line.verdict}` as MessageKey),
       t(line.next ? 'improve.line.score' : 'build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
-      line.deployment ? t('build.line.serving', { name: line.deployment }) : t(line.next ? 'improve.line.yours' : 'build.line.notDeployed')].join(' · ');
+      t(STANDS[line.standing.state], { name: line.standing.name ?? '', percent: line.standing.percent ?? '' })].join(' · ');
     default: return t('build.line.finished');
   }
 }
@@ -53,6 +54,13 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
     const timer = window.setTimeout(() => setTick(value => value + 1), REFRESH_MS);
     return () => window.clearTimeout(timer);
   }, [moving, tick]);
+
+  // A choice made in another tab changes these lines, so they are read again when the reader comes back to this one.
+  useEffect(() => {
+    const back = () => { if (!document.hidden) setTick(value => value + 1); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
 
   if (!shown.length) return null;
   return <Section title={t('build.overnight')} description={t('build.overnightIntro')} variant="card"
