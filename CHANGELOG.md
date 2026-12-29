@@ -43,7 +43,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- A build from your own examples no longer learns and tests the same sentence when only the greeting or the ending differs, such as "Hi, I need a receipt" and "I need a receipt. Thanks". It keeps one of each, so a file that repeats itself gives a smaller and more honest test. The check of the file, new test cases and corrections use the same rule. (NNN)
+- A build from your own examples no longer learns and tests the same sentence when only the greeting or the ending differs, such as "Hi, I need a receipt" and "I need a receipt. Thanks". It keeps one of each, so a file that repeats itself gives a smaller and more honest test. The check of the file, new test cases and corrections use the same rule. (415)
 - The Playground, learning from an app's traffic, the team page, the check of a file of examples and the recommended models are now in all four languages. Many of their texts were left in English. (411)
 - Adding a picture, or saving a chat that has one, on an installation without the picture component now says what to install. It used to end in a server error. (411)
 - Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (409)
