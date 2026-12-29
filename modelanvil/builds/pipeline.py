@@ -57,7 +57,7 @@ GPU_REFUSED = re.compile(r'could not load or generate|memory|non-finite|\bGPU\b|
 ON_CPU = ' The GPU could not run it, so it runs on the CPU, which is slower.'
 PLAN_SEED = 7
 TEST_SEED = 500_000  # keeps the blind test's plan and samples apart from the training examples'
-SEEDS_PER_EXAMPLE = 8  # more sampled calls than one example can make, so a resumed run never repeats a seed
+SEEDS_PER_EXAMPLE = 10  # more sampled calls than one example can make, so a resumed run never repeats a seed
 TITLES = {'test': 'Write the blind test', 'write': 'Write training examples', 'hold_out': 'Hold out a blind test', 'approve': 'Approve test cases', 'train': 'Train',
           'evaluate': 'Score against the base model', 'package': 'Package', 'deploy': 'Deploy'}
 
