@@ -80,6 +80,7 @@ class ModelBuild(TenantContextModel):
     # Whether the runner's computer is kept awake: {'state': stay_awake.ON or UNSUPPORTED, 'at': when it last said so}.
     awake = models.JSONField(default=dict, blank=True)
     noticed = models.CharField(max_length=48, blank=True, default='')  # the last thing announced, see builds/notices.py
+    removal_shown_at = models.DateTimeField(null=True, blank=True)  # when an administrator saw that it is about to go (builds/unused.py)
 
     class Meta:
         ordering = ('-created_at',)

@@ -1020,7 +1020,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: Settings > Workspace settings.
 - A connected model does nothing until an administrator ticks it. Then it can answer in chat, write training examples and judge them, and the page says it receives that text over the internet.
 - "Run this project offline" stops connected models, connected tool servers, downloads and publishing for the project; allowed destinations may read models and datasets but never receive examples.
-- I set how long measurements, reported failures and model memory text are kept. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, without anyone opening a page. The page says when the last clean-up ran and names what it could not remove.
+- "What is stored, and for how long" lists every kind of text and record in the project: where it is, how long it stays, how many there are, when it was last cleaned, and where to delete it. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, and the page names what it could not remove.
+- I set one limit for reported failures, model memory text, app feedback and measurements. A shorter limit first shows how many items it removes, and nothing changes until I agree.
+- I can let ModelAnvil delete builds nobody has used for 30 to 365 days. It is off until I tick it. Home names the builds seven days before, with "Keep" on each, and a model that is live, on trial or that I can go back to is never deleted.
+- The page says what deleting here does not reach: earlier backups, exports, published models and copies others took.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
 - I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.
 

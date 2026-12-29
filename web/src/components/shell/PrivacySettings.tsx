@@ -1,28 +1,18 @@
 import { useState } from 'react';
-import { cleanupSummary, type CleanupKind } from '../../api/cleanup';
 import { apiRequest, errorMessage } from '../../api/client';
-import { getLocale, t, type MessageKey } from '../../i18n';
-import { Button, Checkbox, Disclosure, Field, Notice } from '../ui';
+import { t } from '../../i18n';
+import { Button, Checkbox, Disclosure, Notice } from '../ui';
+import { KeptData } from './KeptData';
 import { OpenCodeKey } from './OpenCodeKey';
 
 interface Target { id: string; name: string; model: string; free?: boolean }
-interface Policy { external_generation_targets?: string[]; installed_generation_targets?: Target[]; offline: boolean; acquisition_origins: string[]; installation_origins: string[]; measurement_retention_days: number }
-
-function CleanupState({ kinds }: { kinds: CleanupKind[] }) {
-  const { tone, key, kinds: named, at } = cleanupSummary(kinds);
-  const text = t(key, { kinds: named.map(kind => t(`cleanup.kind.${kind}` as MessageKey)).join(', '), time: at ? new Date(at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '' });
-  return <>
-    <p className="muted">{t('cleanup.schedule')}{tone === 'muted' && ` ${text}`}</p>
-    {tone !== 'muted' && <Notice as="p" tone={tone} role={tone === 'error' ? 'alert' : 'status'}>{text}</Notice>}
-  </>;
-}
+interface Policy { external_generation_targets?: string[]; installed_generation_targets?: Target[]; offline: boolean; acquisition_origins: string[]; installation_origins: string[] }
 
 export function PrivacySettings({ token }: { token: string }) {
   const [policy, setPolicy] = useState<Policy | null>(null);
-  const [cleanup, setCleanup] = useState<CleanupKind[]>([]);
   const [offline, setOffline] = useState(false);
   const [origins, setOrigins] = useState<string[]>([]);
-  const [days, setDays] = useState('30');
+  const [loads, setLoads] = useState(0);
   const [targets, setTargets] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -32,17 +22,16 @@ export function PrivacySettings({ token }: { token: string }) {
     setBusy(true); setError('');
     try {
       const value = await apiRequest<Policy>('/api/v1/privacy/', token);
-      setCleanup((await apiRequest<{ kinds: CleanupKind[] }>('/api/v1/privacy/clean-up/', token)).kinds);
-      setPolicy(value); setOffline(value.offline); setTargets(value.external_generation_targets ?? []); setOrigins(value.acquisition_origins); setDays(String(value.measurement_retention_days));
+      setPolicy(value); setOffline(value.offline); setTargets(value.external_generation_targets ?? []); setOrigins(value.acquisition_origins); setLoads(count => count + 1);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
       const value = await apiRequest<Policy>('/api/v1/privacy/', token, {method:'PUT', body:JSON.stringify({
-        offline, acquisition_origins:origins, measurement_retention_days:Number(days),
+        offline, acquisition_origins:origins,
         ...(installed.length ? {external_generation_targets:targets} : {})})});
-      setPolicy(value); setOffline(value.offline); setNotice('Project privacy settings saved. Installation restrictions still apply.');
+      setPolicy(value); setOffline(value.offline); setNotice(t('privacy.saved'));
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function diagnostics() {
@@ -54,27 +43,26 @@ export function PrivacySettings({ token }: { token: string }) {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
-  return <Disclosure summary="Privacy and data" onToggle={e => { if (e.currentTarget.open && !policy && !busy) void load(); }}>
-    <p className="muted">Examples and responses stay on this computer unless you allow a connected model below. Diagnostics contain build identity, policy and job counts only.</p>
+  return <Disclosure summary={t('privacy.title')} onToggle={e => { if (e.currentTarget.open && !policy && !busy) void load(); }}>
+    <p className="muted">{t('privacy.lead')}</p>
     {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
     {notice && <Notice as="p" role="status">{notice}</Notice>}
-    {busy && !policy && <p role="status">Loading project privacy settings…</p>}
+    {busy && !policy && <p role="status">{t('privacy.loading')}</p>}
     {policy && <OpenCodeKey token={token} offline={policy.offline} onChange={() => void load()} />}
     {policy && <form onSubmit={save}>
-      <fieldset disabled={busy}><legend>Acquisition policy</legend>
-        <Checkbox label="Run this project offline" checked={offline} onChange={e => setOffline(e.target.checked)} />
-        <p className="muted">Allowed destinations may read models and datasets. They never receive your examples.</p>
+      <fieldset disabled={busy}><legend>{t('privacy.outside')}</legend>
+        <Checkbox label={t('privacy.offline')} checked={offline} onChange={e => setOffline(e.target.checked)} />
+        <p className="muted">{t('privacy.origins')}</p>
         {policy.installation_origins.map(value => <Checkbox key={value} label={value} checked={origins.includes(value)} onChange={e => setOrigins(current => e.target.checked ? [...current,value] : current.filter(v => v !== value))} />)}
-        {installed.length > 0 && <fieldset><legend>Connected models</legend>
-          <p className="muted">A model you tick can answer in chat, write training examples and judge them. It receives that text over the internet. Some free models keep what they receive and learn from it.</p>
-          <div data-ui="actions"><Button type="button" size="sm" onClick={() => setTargets(installed.map(target => target.id))}>Allow all</Button><Button type="button" size="sm" onClick={() => setTargets([])}>Allow none</Button></div>
+        {installed.length > 0 && <fieldset><legend>{t('privacy.models')}</legend>
+          <p className="muted">{t('privacy.modelsLead')}</p>
+          <div data-ui="actions"><Button type="button" size="sm" onClick={() => setTargets(installed.map(target => target.id))}>{t('privacy.allowAll')}</Button><Button type="button" size="sm" onClick={() => setTargets([])}>{t('privacy.allowNone')}</Button></div>
           {installed.map(target => <Checkbox key={target.id} label={target.name} checked={targets.includes(target.id)} disabled={offline} onChange={e => setTargets(current => e.target.checked ? [...current,target.id] : current.filter(id => id !== target.id))} />)}
         </fieldset>}
-        <label>Interaction measurement retention (days)<Field type="number" required min="1" max="365" value={days} onChange={e => setDays(e.target.value)} /></label>
-        {cleanup.length > 0 && <CleanupState kinds={cleanup} />}
-        <Button disabled={busy || !Number.isInteger(Number(days)) || Number(days)<1 || Number(days)>365}>Save privacy settings</Button>
+        <Button disabled={busy}>{t('privacy.save')}</Button>
       </fieldset>
     </form>}
-    <div data-ui="actions"><Button disabled={busy} onClick={() => void load()}>Reload privacy settings</Button><Button disabled={busy || !policy} onClick={() => void diagnostics()}>Download safe diagnostics</Button></div>
+    {policy && <KeptData key={loads} token={token} />}
+    <div data-ui="actions"><Button disabled={busy} onClick={() => void load()}>{t('privacy.reload')}</Button><Button disabled={busy || !policy} onClick={() => void diagnostics()}>{t('privacy.diagnostics')}</Button></div>
   </Disclosure>;
 }
