@@ -7,6 +7,7 @@ import json
 from django.db.models import Sum
 from django.utils import timezone
 
+from modelanvil.artifacts.removal import dataset_unit
 from modelanvil.builds import homes, pipeline
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.ops.deletion import Plan, Refused, StillWorking, Unit, rows
@@ -23,7 +24,7 @@ def units(build, *, with_source=False) -> list[Unit]:
     # The datasets this build uploaded carry its id in their name (pipeline.training_data).
     made = rows('artifacts.Dataset').filter(tenant_id=tenant, project=build.project, name__contains=f', build {build.build_id.hex[-8:]}-')
     revisions = rows('artifacts.DatasetRevision').filter(dataset__in=made)
-    parts += [_dataset('examples', dataset) for dataset in made]
+    parts += [dataset_unit('examples', dataset) for dataset in made]
 
     # Its training, with attempts that ended without a model and the runs a stopped one was carried on in.
     training = rows('runners.TrainingRun').filter(tenant_id=tenant)
@@ -42,7 +43,7 @@ def units(build, *, with_source=False) -> list[Unit]:
     if build.test_version_id:
         parts.append(_test(build))
     if with_source and build.source_revision_id:
-        parts.append(_dataset('source', build.source_revision.dataset))
+        parts.append(dataset_unit('source', build.source_revision.dataset))
     return parts
 
 
@@ -52,12 +53,6 @@ def _keys_of(build):
     named = rows('identity.ApiKey').filter(tenant_id=build.tenant_id, project=build.project, name__in=names, is_active=False)
     others = ModelBuild.all_objects.filter(tenant_id=build.tenant_id, agent_key__isnull=False).exclude(pk=build.pk).values('agent_key')
     return {*named.exclude(pk__in=others).values_list('pk', flat=True), *([build.agent_key_id] if build.agent_key_id else [])}
-
-
-def _dataset(kind, dataset) -> Unit:
-    ids = {str(dataset.dataset_id), *map(str, dataset.revisions(manager='all_objects').values_list('revision_id', flat=True))}
-    count = dataset.revisions(manager='all_objects').aggregate(rows=Sum('row_count'))['rows'] or 0
-    return Unit(kind, dataset.name, ids=ids, optional={'rows': count}).add('artifacts.Dataset', [dataset.pk])
 
 
 def _model(version) -> Unit:
@@ -142,6 +137,11 @@ def _tried(build):
     return list(rows('runners.ModelDeployment').filter(pk__in=_trials(build).values('deployment')).order_by('name').values_list('name', flat=True))
 
 
+def holding(plan) -> list[str] | None:
+    """What keeps the build itself, or None when it goes. Nothing it made is deleted without it."""
+    return next(([user['name'] or user['kind'] for user in users] for unit, users in plan.staying if unit.kind == 'build'), None)
+
+
 def stop(deletion) -> None:
     """End the build's work. New records and files could still appear until its runner and its training have let go."""
     build = _build(deletion)
@@ -149,6 +149,8 @@ def stop(deletion) -> None:
         return
     if names := serving(build):
         raise Refused('in_use', names)
+    if (names := holding(plan_for(build, with_source=bool(deletion.options.get('source'))))) is not None:
+        raise Refused('needed', names)
     halt(build)
     build.refresh_from_db()
     if pipeline.claimed(build, timezone.now()):
@@ -173,6 +175,8 @@ def remove(deletion):
     if names := serving(build):
         raise Refused('in_use', names)
     plan = plan_for(build, with_source=bool(deletion.options.get('source')))
+    if (names := holding(plan)) is not None:
+        raise Refused('needed', names)
     home, version = build.model_id, build.output_version
     gone = {unit.kind for unit in plan.going}
     if version and 'model' in gone:

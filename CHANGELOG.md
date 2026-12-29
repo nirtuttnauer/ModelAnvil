@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Delete examples from Data and a whole project from Settings, with all their files. You see the list first. Examples that models learned from ask whether the models may stay without them, examples that are still needed name what needs them, and a project asks an owner to type its name. Other projects never change. (406)
 - Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (405)
 - Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
 - On the page of a built model you can type a message and see its answer, copy a working Python or curl request, and go back to the version that was live before. The page says which version answered, and that a desktop address works only on this computer while ModelAnvil is open. (394)
@@ -15,6 +16,8 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
+- Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay. Unpairing a home computer removes its work files, and old ones go while it runs. (406)
 - Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (400)
 - Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (400)
 - The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (400)
@@ -42,6 +45,7 @@ Numbers in parentheses are pull requests.
 - Every workspace you connected with a key stays in the Organization menu after a reload, so you can go back to one without its key. With two tabs on two workspaces or projects, each tab stays on its own when you reload it. (408)
 - Right after a switch to another workspace, pages wait for its project instead of asking for data without one. (408)
 - `change_secrets_key` says when a connection was saved under an old example secret and which command makes it work again. (408)
+- Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
 - The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)

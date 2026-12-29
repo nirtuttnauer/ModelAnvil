@@ -132,6 +132,17 @@ class ConversationViewSet(TenantScopedViewSet):
             serializer.instance = current
             serializer.save(revision_no=current.revision_no + 1)
 
+    def destroy(self, request, *args, **kwargs):
+        """Delete a chat with its comparisons and pictures. A comparison in a review stays there, and the answer names the review."""
+        from modelanvil.core.models import record_audit
+        from modelanvil.ops import deletion
+        from modelanvil.runners import chat_removal
+        chat = self.get_object()
+        reviews = chat_removal.reviewed(chat)
+        record_audit('chat.delete', 'chat_conversation', chat.conversation_id, input_snapshot={'comparisons_kept': len(reviews)})
+        deletion.carry_out(chat_removal.KIND, chat.conversation_id, chat.project)
+        return Response({'kept_in_reviews': reviews}) if reviews else Response(status=204)
+
     @action(detail=True, methods=['post'], url_path='rate-reply')
     def rate_reply(self, request, conversation_id=None):
         """Rate one saved assistant reply up or down; a null rating takes it back."""

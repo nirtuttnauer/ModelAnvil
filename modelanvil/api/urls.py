@@ -15,7 +15,7 @@ from modelanvil.api.views import accounts, built_models, capability_ledger, guid
 from modelanvil.api.views import desktop as desktop_views
 from modelanvil.api.views import activation
 from modelanvil.api.views.deployment import DeploymentCapabilities
-from modelanvil.api.views import privacy
+from modelanvil.api.views import privacy, removals
 from modelanvil.api.views import audit as audit_views
 from modelanvil.compute import views as compute_views
 from modelanvil.compute import home_views, phone_views
@@ -201,6 +201,8 @@ urlpatterns = [
     path("model-builds/<uuid:build_id>/use/", next_versions.ModelBuildUse.as_view()),
     path("model-builds/<uuid:build_id>/keep/", next_versions.ModelBuildKeep.as_view()),
     path("model-builds/<uuid:build_id>/compare/", next_versions.ModelBuildCompare.as_view()),
+    path("datasets/<uuid:target>/deletion/", removals.DatasetDeletion.as_view()),
+    path("projects/<uuid:target>/deletion/", removals.ProjectDeletion.as_view()),
     path("model-builds/<uuid:build_id>/deletion/", model_builds.ModelBuildDeletion.as_view()),
     path("model-builds/<uuid:build_id>/cancel/", model_builds.ModelBuildCancel.as_view()),
     path('build/', api_health.build, name='api-build'),
