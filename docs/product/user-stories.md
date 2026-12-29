@@ -1077,7 +1077,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** non-English speaker, **I want** the interface in my language **so that** I can work comfortably.
 - English, Hebrew, Spanish and German cover every screen; the language choice is remembered.
 - Hebrew uses a full right-to-left layout.
-- Status names, recommended models and what the check of a file of examples found follow the chosen language too.
+- Status names, recommended models, what the check of a file of examples found, and a build's plan, steps and notes follow the chosen language too.
 - **Limit:** error messages from the server and text from models stay in their original language.
 
 ### AX-05 Phone-friendly layout

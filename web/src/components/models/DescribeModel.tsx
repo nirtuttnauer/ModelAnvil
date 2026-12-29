@@ -5,6 +5,7 @@ import { Badge, Button, Card, Checkbox, MultilineControl, Notice, Radio, Select,
 import { TeacherChoice } from './TeacherChoice';
 import { buildHash, outcomeKey, fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice as LocalModel, type TestVersion } from '../../api/model-builds';
 import { listBuiltModels, modelHash, type BuiltModel } from '../../api/built-models';
+import { buildWords, languageName } from '../../api/build-words';
 import { errorMessage } from '../../api/client';
 import {
   DESCRIPTION_EXAMPLES, acceptedDifferences, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, THIS_COMPUTER, differences, differencesKey, draftSpec, formatSize, guessedFields,
@@ -289,7 +290,7 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
             <div><dt>{t('describe.metric')}</dt><dd>{preview ? t('describe.metric.none') : t(`describe.metric.${spec.metric}` as MessageKey)}</dd></div>
           </dl>}
           {plan && <Notice tone={plan.language.level === 'not_tested' ? 'caution' : 'info'} as="p" className="describe-language">
-            <strong>{t(`describe.evidence.${plan.language.level}` as MessageKey, { language: plan.language.language })}</strong>{' '}
+            <strong>{t(`describe.evidence.${plan.language.level}` as MessageKey, { language: languageName(plan.language.language, true) })}</strong>{' '}
             {t(`describe.evidenceNote.${RECORDED_LANGUAGES.has(plan.language.language) ? plan.language.language : 'not_tested'}` as MessageKey)}
             {plan.language.message_characters ? ` ${t(own ? 'own.messageRoom' : 'describe.messageRoom', { count: plan.language.message_characters })}` : ''}</Notice>}
         </section>
@@ -305,11 +306,11 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
               return t(`describe.writing${plan.writing.test ? '' : 'Only'}${range.unit === 'hours' ? 'Hours' : 'Minutes'}` as MessageKey, { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {preview && <Notice tone="caution" as="p"><strong>{t('describe.previewTitle')}</strong>{' '}{t(`describe.previewReason.${spec.task}` as MessageKey)}</Notice>}
-          {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{warning}</Notice>)}
+          {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{buildWords(warning)}</Notice>)}
           <ol className="describe-steps">
             {plan.steps.map((step, index) => <li key={step.id} data-human={!step.automatic || undefined}>
               <span className="describe-step-number" aria-hidden="true">{step.automatic ? index + 1 : <UserRound size={14} />}</span>
-              <div><span className="describe-step-title">{step.title}</span>{!step.automatic && <Badge tone="info">{t('describe.needsYou')}</Badge>}<p>{step.detail}</p></div>
+              <div><span className="describe-step-title">{buildWords(step.title)}</span>{!step.automatic && <Badge tone="info">{t('describe.needsYou')}</Badge>}<p>{buildWords(step.detail)}</p></div>
             </li>)}
           </ol>
           {!own && onApply && <p className="muted describe-today">{t('describe.today')}</p>}

@@ -33,6 +33,8 @@ import { people } from './areas/people.ts';
 import { traffic } from './areas/traffic.ts';
 import { rows } from './areas/rows.ts';
 import { picks } from './areas/picks.ts';
+import { register } from './areas/register.ts';
+import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
@@ -409,5 +411,5 @@ export const he: Messages = {
   ...column(build, 1), ...column(built, 1), ...column(timeline, 1), ...column(use, 1),
   ...column(passport, 1),
   ...column(live, 1), ...column(menu, 1),
-  ...column(playground, 1), ...column(people, 1), ...column(traffic, 1), ...column(rows, 1), ...column(picks, 1),
+  ...column(playground, 1), ...column(people, 1), ...column(traffic, 1), ...column(rows, 1), ...column(picks, 1), ...column(register, 1), ...column(steps, 1),
 };

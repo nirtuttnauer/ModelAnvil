@@ -2,6 +2,7 @@ import { shownBuild } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { Button, Section, StatusBadge } from '../ui';
 import { buildHash, buildLine, buildTimes, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
+import { buildWords } from '../../api/build-words';
 import { formatDuration } from '../../api/first-run';
 import { useCanReview, useReviewOnly } from '../access/Access';
 import { t, type MessageKey } from '../../i18n';
@@ -13,8 +14,8 @@ function describe(build: BuildSummary): string {
   const line = buildLine(build);
   switch (line.kind) {
     case 'approve': return t('build.line.approve');
-    case 'failed': return t('build.line.failed', { error: line.error || t('build.status.failed') });
-    case 'step': return t('build.line.step', { done: line.done, total: line.total, title: line.title });
+    case 'failed': return t('build.line.failed', { error: buildWords(line.error) || t('build.status.failed') });
+    case 'step': return t('build.line.step', { done: line.done, total: line.total, title: buildWords(line.title) });
     case 'verdict': return [t(line.next && (line.verdict === 'better' || line.verdict === 'worse') ? `improve.line.${line.verdict}` : `build.verdict.${line.verdict}` as MessageKey),
       t(line.next ? 'improve.line.score' : 'build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
       t(STANDS[line.standing.state], { name: line.standing.name ?? '', percent: line.standing.percent ?? '' })].join(' · ');

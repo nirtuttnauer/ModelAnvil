@@ -245,7 +245,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
               <Checkbox label={t('data.detect')} checked={detect} onChange={e => setDetect(e.target.checked)} />
               <Checkbox label={t('data.dedup')} checked={dedup} onChange={e => setDedup(e.target.checked)} />
             </div>
-            {validSplits ? <SegmentBar data={[{ label: t('guided.split.train'), value: 100 - validation - test }, { label: t('guided.split.validation'), value: validation }, { label: t('guided.split.test'), value: test }]} unit="percent" /> : <p className="datasets-error" role="status">{t('data.wholePercent')}</p>}
+            {validSplits ? <SegmentBar data={[{ label: t('guided.split.train'), value: 100 - validation - test }, { label: t('guided.split.validation'), value: validation }, { label: t('guided.split.test'), value: test }]} unit={t('chart.percent')} /> : <p className="datasets-error" role="status">{t('data.wholePercent')}</p>}
             <p className="muted">{t('data.targetsOnly')}</p>
           </Disclosure>
           <Disclosure summary={t('data.formats')} variant="quiet">

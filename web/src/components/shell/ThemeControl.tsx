@@ -48,11 +48,11 @@ export function ThemeControl() {
 function FunControl() {
   const { fun, sounds } = useFun();
   return <>
-    <div className="theme-control"><span>Fun touches</span><SegmentedControl<'on' | 'off'> label="Fun touches" value={fun ? 'on' : 'off'} onChange={value => setFunPref('fun', value === 'on')} options={[
-      { value: 'on', label: <><Sparkles size={14} aria-hidden="true" />On</> }, { value: 'off', label: 'Off' },
+    <div className="theme-control"><span>{t('look.fun')}</span><SegmentedControl<'on' | 'off'> label={t('look.fun')} value={fun ? 'on' : 'off'} onChange={value => setFunPref('fun', value === 'on')} options={[
+      { value: 'on', label: <><Sparkles size={14} aria-hidden="true" />{t('look.on')}</> }, { value: 'off', label: t('look.off') },
     ]} /></div>
-    <div className="theme-control"><span>Sounds</span><SegmentedControl<'on' | 'off'> label="Celebration sounds" value={sounds ? 'on' : 'off'} onChange={value => setFunPref('sounds', value === 'on')} options={[
-      { value: 'on', label: <><Volume2 size={14} aria-hidden="true" />On</>, disabled: !fun }, { value: 'off', label: <><VolumeX size={14} aria-hidden="true" />Off</> },
+    <div className="theme-control"><span>{t('look.sounds')}</span><SegmentedControl<'on' | 'off'> label={t('look.soundsAria')} value={sounds ? 'on' : 'off'} onChange={value => setFunPref('sounds', value === 'on')} options={[
+      { value: 'on', label: <><Volume2 size={14} aria-hidden="true" />{t('look.on')}</>, disabled: !fun }, { value: 'off', label: <><VolumeX size={14} aria-hidden="true" />{t('look.off')}</> },
     ]} /></div>
   </>;
 }

@@ -33,6 +33,8 @@ import { people } from './areas/people.ts';
 import { traffic } from './areas/traffic.ts';
 import { rows } from './areas/rows.ts';
 import { picks } from './areas/picks.ts';
+import { register } from './areas/register.ts';
+import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
@@ -409,5 +411,5 @@ export const de: Messages = {
   ...column(build, 3), ...column(built, 3), ...column(timeline, 3), ...column(use, 3),
   ...column(passport, 3),
   ...column(live, 3), ...column(menu, 3),
-  ...column(playground, 3), ...column(people, 3), ...column(traffic, 3), ...column(rows, 3), ...column(picks, 3),
+  ...column(playground, 3), ...column(people, 3), ...column(traffic, 3), ...column(rows, 3), ...column(picks, 3), ...column(register, 3), ...column(steps, 3),
 };

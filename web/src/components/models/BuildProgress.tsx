@@ -6,6 +6,7 @@ import {
   approveBuild, isNext, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
   type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
+import { buildWords } from '../../api/build-words';
 import { BUILDS_CHANGED, markStopSeen } from '../../api/build-notices';
 import { formatDuration } from '../../api/first-run';
 import { getLocale, t, type MessageKey } from '../../i18n';
@@ -111,8 +112,8 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
     <ol className="build-steps">
       {build.steps.map(step => <li key={step.id} data-state={step.state}>
         <span className="build-step-icon" aria-hidden="true">{ICONS[step.state]}</span>
-        <div><span className="build-step-title">{step.title}</span><span className="visually-hidden">: {t(`build.state.${step.state}` as MessageKey)}</span>
-          {step.note && <p>{step.note}</p>}</div>
+        <div><span className="build-step-title">{buildWords(step.title)}</span><span className="visually-hidden">: {t(`build.state.${step.state}` as MessageKey)}</span>
+          {step.note && <p>{buildWords(step.note)}</p>}</div>
       </li>)}
     </ol>
   </>;
@@ -149,9 +150,9 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
     {error && build.status !== 'completed' && <Notice tone="error" role="alert">{error}</Notice>}
     {active && build.test_ready_at && build.review === 'me' && !build.stalled && <Notice tone="info" as="p">{t('build.testReadyAt', { time: new Date(build.test_ready_at).toLocaleTimeString(getLocale(), { hour: 'numeric', minute: '2-digit' }) })}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
-    {active && build.result?.start_warnings?.map(warning => <Notice key={warning} tone="caution">{warning}</Notice>)}
+    {active && build.result?.start_warnings?.map(warning => <Notice key={warning} tone="caution">{buildWords(warning)}</Notice>)}
     {active && !build.stalled && build.awake && <p className="build-awake muted" data-awake={build.awake}>{t(`build.awake.${build.awake}` as MessageKey)}</p>}
-    {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
+    {build.status === 'failed' && build.error && <Notice tone="error">{buildWords(build.error)}</Notice>}
     {build.status === 'failed' && !reviewOnly && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
       <span className="muted">{t('build.resumeHint')}</span></div>}
     {build.status !== 'completed' && made}

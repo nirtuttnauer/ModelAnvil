@@ -3,6 +3,7 @@ import { Button, Dialog, MultilineField, Notice, Select, TextControl } from '../
 import { ObjectFields } from '../shared/FormEditors';
 import { objectInput } from '../shared/form-data';
 import { apiPage, apiRequest, errorMessage } from '../../api/client';
+import { t } from '../../i18n';
 import type { Project, Team, TokenizerVersion, RegisteredModelVersion } from '../../api/resources';
 
 interface ModelOption { id: number; model_id: string; name: string }
@@ -32,7 +33,7 @@ export function RegisterTokenizerModal({ token, isOpen, onClose, onSuccess }: {
     let parsedTokens: Record<string, unknown>;
     try {
       parsedTokens = objectInput(specialTokens);
-      if (Object.values(parsedTokens).some(value => typeof value !== 'string')) throw new Error('Each special token must have a text symbol.');
+      if (Object.values(parsedTokens).some(value => typeof value !== 'string')) throw new Error(t('reg.tok.textOnly'));
     } catch (e) { setError(errorMessage(e)); setBusy(false); return; }
     try {
       const created = await apiRequest<TokenizerVersion>('/api/v1/tokenizers/', token, {
@@ -42,10 +43,10 @@ export function RegisterTokenizerModal({ token, isOpen, onClose, onSuccess }: {
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
 
-  return <Dialog title="Register tokenizer" description="Declare the vocabulary size and special tokens a model version needs." open={isOpen} onClose={onClose}
-    footer={<><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button><Button form={formId} type="submit" variant="primary" disabled={busy || !name.trim()}>{busy ? 'Registering…' : 'Register tokenizer'}</Button></>}>
+  return <Dialog title={t('reg.tok.title')} description={t('reg.tok.desc')} open={isOpen} onClose={onClose}
+    footer={<><Button type="button" disabled={busy} onClick={onClose}>{t('common.cancel')}</Button><Button form={formId} type="submit" variant="primary" disabled={busy || !name.trim()}>{busy ? t('manual.registering') : t('reg.tok.title')}</Button></>}>
     <div data-ui="actions">
-      <span className="muted">Presets</span>
+      <span className="muted">{t('reg.presets')}</span>
       <Button type="button" size="sm" onClick={() => applyPreset('llama')}>Llama 3</Button>
       <Button type="button" size="sm" onClick={() => applyPreset('mistral')}>Mistral</Button>
       <Button type="button" size="sm" onClick={() => applyPreset('gpt2')}>GPT-2</Button>
@@ -53,10 +54,10 @@ export function RegisterTokenizerModal({ token, isOpen, onClose, onSuccess }: {
     <form id={formId} data-ui="form" onSubmit={submit}>
       {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
       <div data-ui="field-grid">
-        <TextControl label="Tokenizer name" required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder="Llama-3-Tokenizer" />
-        <TextControl label="Vocabulary size" required type="number" min="1" max="1000000" value={vocabSize} onChange={event => setVocabSize(event.target.value)} />
+        <TextControl label={t('reg.tok.name')} required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder="Llama-3-Tokenizer" />
+        <TextControl label={t('reg.tok.vocabulary')} required type="number" min="1" max="1000000" value={vocabSize} onChange={event => setVocabSize(event.target.value)} />
       </div>
-      <ObjectFields title="Special tokens" description="Map each token name to its symbol. Presets fill the common tokens." textOnly nameLabel="Token name" valueLabel="Token symbol"
+      <ObjectFields title={t('reg.tok.special')} description={t('reg.tok.specialHint')} textOnly nameLabel={t('reg.tok.tokenName')} valueLabel={t('reg.tok.tokenSymbol')}
         suggestions={['bos_token', 'eos_token', 'pad_token', 'unk_token']} value={specialTokens} onChange={setSpecialTokens} disabled={busy} />
     </form>
   </Dialog>;
@@ -113,8 +114,8 @@ export function RegisterModelVersionModal({ token, isOpen, onClose, onSuccess }:
         });
         modelId = createdModel.id;
       }
-      if (!modelId) { setError('Select or name a model.'); return; }
-      if (!selectedTokenizer) { setError('Select a tokenizer.'); return; }
+      if (!modelId) { setError(t('reg.ver.needsModel')); return; }
+      if (!selectedTokenizer) { setError(t('reg.ver.needsTokenizer')); return; }
       const created = await apiRequest<RegisteredModelVersion>('/api/v1/model-versions/', token, {
         method: 'POST', body: JSON.stringify({ model: modelId, tokenizer: Number(selectedTokenizer), revision_no: Number(revisionNo), architecture_ref: architectureRef.trim(), parameters_count: Number(parametersCount), state: 'draft', license_evidence: license.trim() }),
       });
@@ -122,10 +123,10 @@ export function RegisterModelVersionModal({ token, isOpen, onClose, onSuccess }:
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
 
-  return <Dialog title="Register model version" description="Pin a version to an architecture reference and tokenizer. New versions start as drafts." open={isOpen} onClose={onClose}
-    footer={<><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button><Button form={formId} type="submit" variant="primary" disabled={busy || (!selectedModel && !newModelName.trim()) || !selectedTokenizer}>{busy ? 'Registering…' : 'Register model version'}</Button></>}>
+  return <Dialog title={t('reg.ver.title')} description={t('reg.ver.desc')} open={isOpen} onClose={onClose}
+    footer={<><Button type="button" disabled={busy} onClick={onClose}>{t('common.cancel')}</Button><Button form={formId} type="submit" variant="primary" disabled={busy || (!selectedModel && !newModelName.trim()) || !selectedTokenizer}>{busy ? t('manual.registering') : t('reg.ver.title')}</Button></>}>
     <div data-ui="actions">
-      <span className="muted">Presets</span>
+      <span className="muted">{t('reg.presets')}</span>
       <Button type="button" size="sm" onClick={() => applyPreset('llama8b')}>Llama 3 8B</Button>
       <Button type="button" size="sm" onClick={() => applyPreset('mistral7b')}>Mistral 7B</Button>
       <Button type="button" size="sm" onClick={() => applyPreset('anvil125m')}>Anvil 125M</Button>
@@ -134,18 +135,18 @@ export function RegisterModelVersionModal({ token, isOpen, onClose, onSuccess }:
       {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
       <div data-ui="field-grid">
         {isCreatingModel
-          ? <TextControl label="New model name" required maxLength={200} value={newModelName} onChange={event => setNewModelName(event.target.value)} placeholder="My custom model" />
-          : <Select label="Model" required value={selectedModel} onChange={event => setSelectedModel(event.target.value)}>
-            <option value="">Select a model</option>{models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+          ? <TextControl label={t('reg.ver.newName')} required maxLength={200} value={newModelName} onChange={event => setNewModelName(event.target.value)} placeholder={t('reg.ver.newNameExample')} />
+          : <Select label={t('reg.ver.model')} required value={selectedModel} onChange={event => setSelectedModel(event.target.value)}>
+            <option value="">{t('reg.ver.selectModel')}</option>{models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
           </Select>}
-        <Select label="Tokenizer version" required value={selectedTokenizer} onChange={event => setSelectedTokenizer(event.target.value)}>
-          <option value="">Select a tokenizer</option>{tokenizers.map(item => <option key={item.id} value={item.id}>{item.name} · r{item.revision_no} ({item.vocabulary_size} vocab)</option>)}
+        <Select label={t('reg.ver.tokenizer')} required value={selectedTokenizer} onChange={event => setSelectedTokenizer(event.target.value)}>
+          <option value="">{t('reg.ver.selectTokenizer')}</option>{tokenizers.map(item => <option key={item.id} value={item.id}>{t('reg.ver.tokenizerOption', { name: item.name, revision: String(item.revision_no), size: item.vocabulary_size })}</option>)}
         </Select>
-        <div data-ui="actions" data-span="full"><Button type="button" variant="quiet" size="sm" onClick={() => setIsCreatingModel(value => !value)}>{isCreatingModel ? 'Use an existing model' : 'Name a new model instead'}</Button></div>
-        <div data-span="full"><TextControl label="Architecture reference" required maxLength={200} value={architectureRef} onChange={event => setArchitectureRef(event.target.value)} /></div>
-        <TextControl label="Parameter count" required type="number" min="1" value={parametersCount} onChange={event => setParametersCount(event.target.value)} />
-        <TextControl label="Revision number" required type="number" min="1" value={revisionNo} onChange={event => setRevisionNo(event.target.value)} />
-        <div data-span="full"><TextControl label="License" required value={license} onChange={event => setLicense(event.target.value)} /></div>
+        <div data-ui="actions" data-span="full"><Button type="button" variant="quiet" size="sm" onClick={() => setIsCreatingModel(value => !value)}>{t(isCreatingModel ? 'reg.ver.useExisting' : 'reg.ver.nameNew')}</Button></div>
+        <div data-span="full"><TextControl label={t('reg.ver.architecture')} required maxLength={200} value={architectureRef} onChange={event => setArchitectureRef(event.target.value)} /></div>
+        <TextControl label={t('reg.ver.parameters')} required type="number" min="1" value={parametersCount} onChange={event => setParametersCount(event.target.value)} />
+        <TextControl label={t('reg.ver.revision')} required type="number" min="1" value={revisionNo} onChange={event => setRevisionNo(event.target.value)} />
+        <div data-span="full"><TextControl label={t('reg.ver.license')} required value={license} onChange={event => setLicense(event.target.value)} /></div>
       </div>
     </form>
   </Dialog>;
@@ -198,15 +199,15 @@ export function CreateProjectModal({ token, isOpen, onClose, onSuccess }: {
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
 
-  return <Dialog title="Create project" description="A project scopes datasets, models and training runs." open={isOpen} onClose={onClose}
-    footer={<><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button><Button form={formId} type="submit" variant="primary" disabled={busy || teamsLoading || !name.trim() || !slug.trim()}>{busy ? 'Creating…' : 'Create project'}</Button></>}>
+  return <Dialog title={t('newProject.title')} description={t('newProject.desc')} open={isOpen} onClose={onClose}
+    footer={<><Button type="button" disabled={busy} onClick={onClose}>{t('common.cancel')}</Button><Button form={formId} type="submit" variant="primary" disabled={busy || teamsLoading || !name.trim() || !slug.trim()}>{busy ? t('newProject.creating') : t('newProject.title')}</Button></>}>
     <form id={formId} data-ui="form" onSubmit={submit}>
       {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
-      {teams.length > 1 && <Select label="Team" required value={selectedTeam} onChange={event => setSelectedTeam(event.target.value)}
+      {teams.length > 1 && <Select label={t('newProject.team')} required value={selectedTeam} onChange={event => setSelectedTeam(event.target.value)}
         options={teams.map(team => ({ value: team.id, label: `${team.name} (${team.slug})` }))} />}
-      <TextControl label="Project name" required maxLength={200} value={name} onChange={event => handleNameChange(event.target.value)} placeholder="Reasoning and alignment model" autoFocus />
-      <TextControl label="Project slug" required maxLength={64} value={slug} onChange={event => setSlug(event.target.value)} placeholder="reasoning-alignment" />
-      <div data-ui="control"><label data-ui="control-label" htmlFor={descriptionId}>Description</label><MultilineField id={descriptionId} rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="Objective and scope of this project" /></div>
+      <TextControl label={t('newProject.name')} required maxLength={200} value={name} onChange={event => handleNameChange(event.target.value)} placeholder={t('newProject.nameExample')} autoFocus />
+      <TextControl label={t('newProject.slug')} required maxLength={64} value={slug} onChange={event => setSlug(event.target.value)} placeholder="support-tickets" />
+      <div data-ui="control"><label data-ui="control-label" htmlFor={descriptionId}>{t('newProject.about')}</label><MultilineField id={descriptionId} rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder={t('newProject.aboutExample')} /></div>
     </form>
   </Dialog>;
 }

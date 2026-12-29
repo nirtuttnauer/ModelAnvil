@@ -32,6 +32,8 @@ import { people } from './areas/people.ts';
 import { traffic } from './areas/traffic.ts';
 import { rows } from './areas/rows.ts';
 import { picks } from './areas/picks.ts';
+import { register } from './areas/register.ts';
+import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
@@ -418,7 +420,7 @@ export const en = {
   ...column(build, 0), ...column(built, 0), ...column(timeline, 0), ...column(use, 0),
   ...column(passport, 0),
   ...column(live, 0), ...column(menu, 0),
-  ...column(playground, 0), ...column(people, 0), ...column(traffic, 0), ...column(rows, 0), ...column(picks, 0),
+  ...column(playground, 0), ...column(people, 0), ...column(traffic, 0), ...column(rows, 0), ...column(picks, 0), ...column(register, 0), ...column(steps, 0),
 } as const;
 
 export type MessageKey = keyof typeof en;
