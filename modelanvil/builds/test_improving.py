@@ -144,6 +144,7 @@ class NextVersionTests(Improving):
     def test_ten_fixes_become_a_version_that_a_person_makes_live(self):
         self.ten_fixes()
         before = DatasetRevision.all_objects.get(pk=self.first.dataset_revision)
+        self.assertIsNone(self.get(self.url)['waiting_version'])  # a first version has no such choice
         plan = self.preview()
         self.assertEqual(plan, self.preview())
         self.assertEqual((ModelBuild.all_objects.count(), plan['version'], plan['ready'], plan['few_fixes']), (1, 2, True, False))
@@ -178,7 +179,9 @@ class NextVersionTests(Improving):
         self.assertEqual(self.live(), 1)
         self.assertEqual(detail['decision'], {'name': 'sort-support-tickets-team', 'live': False, 'live_version': 1, 'something_live': True, 'compare_again': False, 'kept': None, 'stopped': None})
 
+        self.assertEqual(self.get(self.url)['waiting_version'], 2)  # the model page says so before anything else
         kept = self.post(f'model-builds/{build.build_id}/keep', {})
+        self.assertIsNone(self.get(self.url)['waiting_version'])
         self.assertEqual((kept['decision']['kept']['version'], self.live()), (1, 1))
         self.use(build, {'outcome': 'better'}, 400)
         used = self.use(build, {'outcome': 'no_clear_difference'})
@@ -220,7 +223,12 @@ class NextVersionTests(Improving):
             self.assertIn(words, json.dumps(self.use(build, {'outcome': 'no_clear_difference'}, 400, reply)))
             self.assertEqual(self.live(), 1)
         before = ModelDeployment.all_objects.get()
+        self.assertEqual(self.get(self.url)['waiting_version'], 2)
         self.use(build, {'outcome': 'no_clear_difference'})
+        self.assertIsNone(self.get(self.url)['waiting_version'])
+        ModelDeployment.all_objects.update(model_version=before.model_version)  # after going back it was already chosen once
+        self.assertIsNone(self.get(self.url)['waiting_version'])
+        ModelDeployment.all_objects.update(model_version=build.output_version)
         now = ModelDeployment.all_objects.get()
         self.assertEqual(self.tried, (str(build.output_version.model_version_id), build.test_cases[0]['input']))
         self.assertEqual([getattr(now, key) for key in ('pk', 'name', 'system_prompt', 'temperature', 'max_tokens')],

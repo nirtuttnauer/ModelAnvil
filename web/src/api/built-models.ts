@@ -32,7 +32,8 @@ export type TimelineEntry = { at: string } & (
   | { kind: 'live'; how: 'deploy' | 'rollback' | 'canary' | 'start'; who: Who; from: Which | null;
       why: { code: 'chosen' | 'passed' | 'unproven' | 'compared' | 'rollback' | 'trial' | 'improved' | 'start'; outcome?: Outcome | null; against?: number | null };
       /** Only for a version that was made from corrected answers, in counts. */ learned?: { examples: number | null; corrections: number; scores: { after: number; base: number; cases: number | null } | null } } & Which);
-export type BuiltModelDetail = BuiltModel & { description: string; labels: string[]; versions: BuiltVersion[]; /** Newest first. The last one always says when the model was started. */ timeline: TimelineEntry[] };
+export type BuiltModelDetail = BuiltModel & { description: string; labels: string[]; versions: BuiltVersion[]; /** Newest first. The last one always says when the model was started. */ timeline: TimelineEntry[];
+  /** The newest finished version, while a person still has to choose whether apps get it. */ waiting_version: number | null };
 
 const path = (id: string) => `/api/v1/built-models/${encodeURIComponent(id)}/`;
 export function listBuiltModels(token: string, signal?: AbortSignal) {
