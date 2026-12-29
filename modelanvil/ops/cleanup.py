@@ -145,6 +145,16 @@ def _remove_partial_files(ids, now):
     return len(ids)
 
 
+def _find_unused_builds(tenant, now, after, size):
+    from modelanvil.builds import unused
+    return unused.due(tenant, now, after, size)
+
+
+def _remove_unused_build(ids, now):
+    from modelanvil.builds import unused
+    return unused.remove(ids, now)
+
+
 KINDS = (
     Kind('failures', lambda tenant, now, after, size: _next(_failures(now).filter(tenant_id=tenant), after, size), _remove_failures),
     Kind('model_memory', _find_memory, _remove_memory),
@@ -154,6 +164,7 @@ KINDS = (
     Kind('feedback', lambda tenant, now, after, size: _next(_feedback(now).filter(tenant_id=tenant), after, size), _remove_feedback, one_by_one=True),
     Kind('uploads', _find_uploads, _remove_uploads, one_by_one=True),
     Kind('partial_files', _find_partial_files, _remove_partial_files),
+    Kind('unused_builds', _find_unused_builds, _remove_unused_build, one_by_one=True),
 )
 
 

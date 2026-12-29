@@ -55,6 +55,7 @@ def project_policy(tenant, project):
         'acquisition_origins': [v for v in (policy.acquisition_origins if policy else installed) if v in installed],
         'installation_origins': installed,
         'measurement_retention_days': policy.measurement_retention_days if policy else DEFAULT_RETENTION_DAYS,
+        'unused_build_days': policy.unused_build_days if policy else None,
         'external_judges': outside_models, 'external_generation': outside_models,
         'external_generation_targets': allowed, 'installed_generation_targets': providers, 'external_analytics': False,
         'mcp_targets': allowed_mcp, 'installed_mcp_targets': mcp, 'code_execution': bool(policy and policy.code_execution),

@@ -14,7 +14,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.core.logging import JsonFormatter
-from modelanvil.core.models import ActivationEvent, ProjectPrivacyPolicy
+from modelanvil.core.models import ActivationEvent, AuditEvent, CleanupRun, ProjectPrivacyPolicy
 from modelanvil.core.privacy import PrivacyRefused, _Redirects, acquisition_scope, guarded_session, open_acquisition, require_destination
 from modelanvil.core.tenancy import reset_context, set_active_project, set_active_tenant
 from modelanvil.identity.models import ApiKey, Project, ProjectGrant, Role, Team, Tenant, generate_api_key
@@ -74,6 +74,71 @@ class PrivacyTests(TestCase):
             self.assertEqual(reported(), (False, False))
         policy.offline = False; policy.save(update_fields=['offline'])
         self.assertEqual(reported(), (False, False))  # allowed once, but no longer connected
+
+    KEPT = '/api/v1/privacy/kept/'
+
+    def measured(self, project, ages):
+        for age in ages:
+            row = ActivationEvent.all_objects.create(tenant_id=self.tenant.pk, project=project, event_id=uuid.uuid4(), session_id=uuid.uuid4(), kind='activity')
+            ActivationEvent.all_objects.filter(pk=row.pk).update(created_at=timezone.now() - timedelta(days=age))
+
+    def kinds(self, value):
+        return {row['kind']: row for row in value['kinds']}
+
+    def test_the_table_lists_every_kind_with_its_limit_count_and_last_clean_up(self):
+        from modelanvil.ops import cleanup, stored_text
+        self.measured(self.project, [1, 20]); self.measured(self.other, [1, 1, 1])
+        value = self.client.get(self.KEPT).json()
+        rows = self.kinds(value)
+        self.assertEqual(list(rows), [kind.name for kind in stored_text.KINDS])
+        self.assertEqual((value['period_days'], value['unused_build_days'], value['may_change'], value['would_remove']), (30, None, True, None))
+        self.assertEqual(rows['measurements']['count'], 2, 'the other project has its own')
+        self.assertEqual([run['state'] for run in rows['measurements']['runs']], ['waiting'])
+        cleanup.run_due(); reset_context()
+        rows = self.kinds(self.client.get(self.KEPT).json())
+        self.assertEqual({run['state'] for row in rows.values() for run in row['runs']}, {'ok'})
+        with patch.object(cleanup, 'KINDS', tuple(cleanup.Kind(kind.name, lambda *_: 1 / 0, kind.remove) if kind.name == 'measurements' else kind for kind in cleanup.KINDS)):
+            CleanupRun.all_objects.update(next_at=timezone.now()); cleanup.run_due(); reset_context()
+        rows = self.kinds(self.client.get(self.KEPT).json())
+        self.assertEqual([row['kind'] for row in rows.values() if any(run['state'] == 'failed' for run in row['runs'])], ['measurements'])
+
+    def test_a_shorter_period_says_what_goes_and_removes_no_more_than_that(self):
+        self.measured(self.project, [1, 10, 20]); self.measured(self.other, [10])
+        shown = self.client.get(self.KEPT, {'period_days': 7}).json()
+        self.assertEqual({kind: count for kind, count in shown['would_remove'].items() if count}, {'measurements': 2})
+        self.assertEqual(shown['period_days'], 30, 'asking changes nothing')
+        for body in ({'period_days': 7}, {'period_days': 7, 'agreed': 1}):
+            refused = self.client.patch(self.KEPT, body, format='json')
+            self.assertEqual((refused.status_code, refused.json()['would_remove']['measurements'], refused.json()['period_days']), (409, 2, 30))
+        saved = self.client.patch(self.KEPT, {'period_days': 7, 'agreed': 2}, format='json')
+        self.assertEqual((saved.status_code, saved.json()['period_days']), (200, 7))
+        self.assertEqual(self.client.patch(self.KEPT, {'period_days': 90}, format='json').status_code, 200, 'longer removes nothing')
+        policy = ProjectPrivacyPolicy.all_objects.get(project=self.project)
+        self.assertEqual(policy.measurement_retention_days, 90)
+        self.assertEqual(policy.acquisition_origins, self.client.get('/api/v1/privacy/').json()['installation_origins'], 'a first limit closes no destination')
+        self.assertFalse(ProjectPrivacyPolicy.all_objects.filter(project=self.other).exists())
+        event = AuditEvent.all_objects.filter(resource_type='project_privacy').order_by('pk').last()
+        self.assertEqual(event.input_snapshot, {'period_days': 90})
+
+    def test_limits_have_ranges_and_only_an_administrator_changes_them(self):
+        for body in ({'period_days': 0}, {'period_days': 366}, {'unused_build_days': 29}, {'unused_build_days': 366}, {'period_days': 'x'}, {'days': 5}, {}, {'agreed': 3}):
+            self.assertEqual(self.client.patch(self.KEPT, body, format='json').status_code, 400, body)
+        self.assertEqual(self.client.get(self.KEPT, {'period_days': 0}).status_code, 400)
+        self.assertEqual(self.client.patch(self.KEPT, {'unused_build_days': 60}, format='json').json()['unused_build_days'], 60)
+        self.assertIsNone(self.client.patch(self.KEPT, {'unused_build_days': None}, format='json').json()['unused_build_days'])
+        for role in (Role.VIEWER, Role.ENGINEER, Role.MANAGER):
+            ApiKey.objects.filter(pk=self.key.pk).update(role=role)
+            value = self.client.get(self.KEPT).json()
+            self.assertFalse(value['may_change'])
+            self.assertIsNone(self.kinds(value)['people']['count'], 'how many people and saved answers the workspace has is for its administrators')
+            self.assertEqual(self.client.patch(self.KEPT, {'period_days': 60}, format='json').status_code, 403)
+        ApiKey.objects.filter(pk=self.key.pk).update(role=Role.ADMIN)
+        self.assertIn(self.client.patch(self.KEPT, {'period_days': 60}, format='json', HTTP_X_PROJECT_ID=str(self.other.pk)).status_code, (401, 403))
+        self.assertIn(self.client.get(self.KEPT, HTTP_X_PROJECT_ID=str(self.other.pk)).status_code, (401, 403))
+
+    def test_the_policy_form_leaves_the_period_alone(self):
+        self.client.patch(self.KEPT, {'period_days': 90}, format='json')
+        self.assertEqual(self.client.put('/api/v1/privacy/', {'offline': True, 'acquisition_origins': []}, format='json').json()['measurement_retention_days'], 90)
 
     @skipUnless(importlib.util.find_spec('requests'), 'Optional acquisition transport is not installed')
     @override_settings(MODELANVIL_ACQUISITION_ORIGINS=['https://one.test','https://two.test'])
