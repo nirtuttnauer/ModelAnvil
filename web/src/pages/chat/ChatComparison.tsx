@@ -10,7 +10,8 @@ import { t } from '../../i18n';
 import type { Answer, Comparison } from './types';
 
 const VOTES = { A: 'play.vote.a', B: 'play.vote.b', tie: 'play.vote.tie', neither: 'play.vote.neither' } as const;
-const voteLabel = (vote: string) => vote in VOTES ? t(VOTES[vote as keyof typeof VOTES]) : vote;
+/** A recorded vote: the letter of the answer, or a word where neither one won. */
+const voteLabel = (vote: string) => vote === 'tie' || vote === 'neither' ? t(VOTES[vote]) : vote;
 const nameOf = (id: string, models: LocalModel[]) => { const found = models.find(value => value.id === id); return found ? shownModel(found) : id; };
 
 /** Base-vs-trained side-by-side view: shared input, then each model's answer. */
