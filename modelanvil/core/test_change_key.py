@@ -186,6 +186,18 @@ class ChangeTests(KeyCase):
         self.assertIn('Failed', said); self.assertIn('4 moved, 0 already on the current key, 1 failed', said)
         self.assertEqual(HubCredential.all_objects.get().token_ciphertext, lost)
 
+    def test_a_connection_from_an_example_secret_says_what_to_run(self):
+        self.connect()
+        example = sorted(change_key.PUBLIC_DEFAULTS)[0]
+        HubCredential.all_objects.update(token_ciphertext=sealed_before('hub', example, VALUES[0]))
+        for flags in (['--dry-run'], []):
+            said = self.run_command(*flags)
+            self.assertIn('Failed for now: still saved under an old example secret: Hugging Face account', said)
+            self.assertIn('manage.py replace_example_secret', said); self.assertNotIn('Connect it again', said); self.assertNotIn(example, said)
+        call_command('replace_example_secret', stdout=io.StringIO())
+        self.assertEqual(self.open(), VALUES)
+        self.assertNotIn('replace_example_secret', self.run_command())
+
     def test_a_connection_saved_meanwhile_keeps_its_newer_value(self):
         self.connect()
         real, done = sealing.seal, []

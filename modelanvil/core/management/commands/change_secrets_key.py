@@ -44,9 +44,13 @@ class Command(BaseCommand):
         words = {'moved': 'Would move' if report.dry_run else 'Moved', 'current': 'Uses the current key', 'busy': 'In use, not moved yet',
                  'failed': 'Failed: no key of this installation opens it. Connect it again in Settings'}
         for row in report.connections:
-            self.stdout.write(f'{words[row["result"]]}: {row["kind"]}' + (f' "{row["name"]}"' if row['name'] else ''))
+            word = 'Failed for now: still saved under an old example secret' if row.get('example') else words[row['result']]
+            self.stdout.write(f'{word}: {row["kind"]}' + (f' "{row["name"]}"' if row['name'] else ''))
         self.stdout.write(f'{len(report.connections)} saved connections: {report.count("moved")} {"would move" if report.dry_run else "moved"}, '
                           f'{report.count("current")} already on the current key, {report.count("failed")} failed.')
+        if any(row.get('example') for row in report.connections):
+            self.stdout.write('Run "python manage.py replace_example_secret" to move the connections saved under the example secret. '
+                              'They work again after that, so nobody has to connect them again.')
         if report.identity:
             self.stdout.write(f'Passports are now signed as {report.identity["to"]}. Before, it was {report.identity["from"]}.')
         if report.restart:
