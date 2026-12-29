@@ -33,6 +33,15 @@ function build(outcome: BuildVerdict, author: 'teacher' | 'unknown' = 'teacher')
   };
 }
 
+const testCases = (checked: number): BuildDetail['test_cases'] => Array.from({ length: 30 }, (_, index) => ({ id: `c${index + 1}`, input: `Test message ${index + 1}: I was charged twice.`, expected: 'billing', target: 'billing', author: 'teacher',
+  ...(index < checked ? { checked: { by: 'Rina Levi', at: '2026-12-27T08:10:00Z' } } : {}) }));
+function heldBetter(): BuildDetail {
+  const done = build('better'), evaluation = { ...done.evaluation!, trained_passed: 20, base_passed: 9, wins: 13, losses: 2, p_value: 0.0074, trained_score: 20 / 30, base_score: 9 / 30, trained_range: { lower: 0.488, upper: 0.808 }, base_range: { lower: 0.167, upper: 0.479 } };
+  return { ...done, deploy_policy: 'never', deployment: null, evaluation, result: { ...done.result, evaluation, deployment: undefined }, test_cases: testCases(4),
+    test_version: { id: 't0000000-0000-4000-8000-000000000001', name: 'support-tickets', version: 1, used: 1, add_fresh_cases: false, approved_at: done.approved_at!, approved_by: { name: 'Rina Levi', agent: '' } } as BuildDetail['test_version'] };
+}
+const sent: unknown[] = [];
+
 const meta = {
   title: 'ModelAnvil/Actions/Build outcomes', component: BuildProgress, args: { token: 'demo', buildId: 'b0000000-0000-4000-8000-000000000001' },
   decorators: [Story => <main style={{ maxWidth: 860, padding: 16 }}><h1 className="visually-hidden">Build</h1><h2 className="visually-hidden">Outcome</h2><Story /></main>],
@@ -55,6 +64,36 @@ export const Better: Story = { args: { initial: build('better') }, play: async (
   await expect(canvas.queryByRole('button', { name: 'Use it anyway' })).toBeNull();
   await fits(canvasElement);
 } };
+/** 20 of 30 is better than a base model with 9, and may still be too little: the person decides, with the score in view. */
+export const BetterWaitsForYou: Story = { args: { initial: heldBetter() }, beforeEach({ msw }) {
+  sent.length = 0;
+  msw.use(http.post('/api/v1/model-builds/:id/deploy/', async ({ request }) => {
+    sent.push(await request.json());
+    return HttpResponse.json({ ...heldBetter(), deployment: 'support-tickets', result: { ...heldBetter().result, deployment: 'support-tickets', used_anyway: 'better' } });
+  }));
+}, play: async ({ canvas, canvasElement }) => {
+  await expect(canvas.getByText(/^Not live yet\./)).toBeVisible();
+  await expect(canvas.getByText(/4 of 30 cases were checked by a person/)).toBeVisible();
+  await userEvent.click(canvas.getByRole('button', { name: 'Use this model' }));
+  const ask = within(canvas.getByRole('group', { name: 'Use this model' }));
+  await expect(ask.getByText('Blind test result: Better than the base model. It got 20 of 30 right, the base model 9.')).toBeVisible();
+  await expect(sent).toEqual([]);
+  await fits(canvasElement);
+  await userEvent.click(ask.getByRole('button', { name: 'Use this model' }));
+  await waitFor(() => expect(sent).toEqual([{ outcome: 'better' }]));
+  await expect(await canvas.findByText(/Live as "support-tickets"/)).toBeVisible();
+} };
+/** Approving a test nobody read is allowed, and says what it means for the score. */
+const unread = (checked: number): BuildDetail => ({ ...build('better'), status: 'waiting', step: 'approve', finished_at: null, approved_at: null, approved_by: {}, verdict: null, evaluation: null, deployment: null, result: {}, test_cases: testCases(checked) });
+const showsUnread = (checked: number, play: Story['play']): Story => ({ args: { initial: unread(checked) }, beforeEach({ msw }) { msw.use(http.get('/api/v1/model-builds/:id/', () => HttpResponse.json(unread(checked)))); }, play });
+export const ApprovingUnread = showsUnread(4, async ({ canvas }) => {
+  await expect(canvas.getByText(/^You checked 4 of 30 cases\./)).toBeVisible();
+  await expect(canvas.getByRole('button', { name: 'Approve and train' })).toBeEnabled();
+});
+export const ApprovingRead = showsUnread(20, async ({ canvas }) => {
+  await expect(canvas.getByRole('button', { name: 'Approve and train' })).toBeEnabled();
+  await expect(canvas.queryByText(/^You checked/)).toBeNull();
+});
 export const Worse: Story = { args: { initial: build('worse') }, play: async ({ canvas }) => {
   await expect(canvas.getByText('Worse than the base model')).toBeVisible();
   await expect(canvas.getByText(/^Test approved by Rina Levi through the agent Desk Agent, /)).toBeVisible();
@@ -62,7 +101,6 @@ export const Worse: Story = { args: { initial: build('worse') }, play: async ({ 
   await expect(canvas.getByText(/The base model was given written instructions/)).toBeVisible();
 } };
 export const NoClearDifference: Story = { args: { initial: build('no_clear_difference') }, play: async ({ canvas }) => { await expect(canvas.getByText('No clear difference')).toBeVisible(); } };
-const sent: unknown[] = [];
 /** A refusal is said next to the button that was pressed. */
 export const DeployRefused: Story = { args: { initial: build('no_clear_difference') }, beforeEach({ msw }) {
   msw.use(http.post('/api/v1/model-builds/:id/deploy/', () => HttpResponse.json({ error: { code: 'conflict', message: 'The trained model is no longer in this project.' } }, { status: 409 })));
@@ -85,7 +123,7 @@ export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unk
   await fits(canvasElement);
   await userEvent.click(canvas.getByRole('button', { name: 'Use it anyway' }));
   const ask = within(canvas.getByRole('group', { name: 'Use it anyway' }));
-  await expect(ask.getByText('Blind test result: Too few cases to tell.')).toBeVisible();
+  await expect(ask.getByText('Blind test result: Too few cases to tell. It got 9 of 9 right, the base model 4.')).toBeVisible();
   await expect(sent).toEqual([]);
   await userEvent.click(ask.getByRole('button', { name: 'Use it anyway' }));
   await waitFor(() => expect(sent).toEqual([{ outcome: 'too_few_cases' }]));

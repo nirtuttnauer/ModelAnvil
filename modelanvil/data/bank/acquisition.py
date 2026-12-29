@@ -1228,3 +1228,34 @@ def execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, A
             count = max(0, len(plan.get("verified") or {}) - int(payload.get("resumed_from_records") or 0))
             _settle_budget(descriptor.get("job_id"), snapshot.tenant_id, count, download_scope=payload.get("download_scope", "sample"))
         raise
+
+
+def finalize_job(job: Job, status: str) -> None:
+    """Close an acquisition its worker did not close itself, for example because the worker died.
+
+    The verified records stay, so the acquisition can be resumed.
+    """
+    if status in (Job.Status.QUEUED, Job.Status.RUNNING, Job.Status.SUCCEEDED):
+        return
+    payload = job.payload
+    try:
+        snapshot_id = uuid.UUID(str(payload.get("snapshot_id")))
+    except ValueError:
+        return
+    snapshot = SourceSnapshot.all_objects.select_for_update().filter(
+        snapshot_id=snapshot_id, tenant_id=job.tenant_id
+    ).first()
+    if snapshot is None:
+        return
+    detail = dict(snapshot.detail or {})
+    plan = dict(detail.get("acquisition") or {})
+    newer = _existing_job(snapshot)
+    # A resumed acquisition already belongs to its new job.
+    if snapshot.state == SourceSnapshot.State.INGESTING and (newer is None or newer.pk == job.pk):
+        if job.desired_action == Job.DesiredAction.CANCEL:
+            snapshot.state = SourceSnapshot.State.CANCELLED
+            snapshot.save(update_fields=["state", "updated_at"])
+        else:
+            _fail(snapshot, detail, plan, "The worker stopped before the acquisition finished; resume to keep the verified records.")
+    count = max(0, len(plan.get("verified") or {}) - int(payload.get("resumed_from_records") or 0))
+    _settle_budget(job.job_id, job.tenant_id, count, download_scope=payload.get("download_scope", "sample"))

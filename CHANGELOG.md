@@ -17,6 +17,8 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- A new model no longer goes live without asking you. After the test, its page shows the score, says that better than the base model is not always good enough, and lets you choose. You can still tick "Put it live without asking me" before the build starts. The API and the build plan have the same default; send `deploy: "if_better"` to keep the old one. (417)
+- Approving a blind test that you checked less than half of says how many cases nobody looked at and what that means for the score. The result says how many cases a person checked. (417)
 - The first step of Get started no longer stops when the starter model for training is missing. It says which model is needed and how big it is, and the owner allows the download once with a button. Setting `MODELANVIL_PUBLIC_MODEL_DOWNLOADS` to `1` still downloads without asking, and `0` never downloads. (416)
 - In Hebrew, Spanish and German, the build plan, the steps and notes of a build, the check of your own examples, the Playground's tools and the windows for registering a tokenizer or a model version no longer mix in English. (413)
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
@@ -45,6 +47,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- A model import or a dataset download whose worker stopped for good now ends as failed, or cancelled if you had cancelled it. It used to look like it was still running forever, and a download kept its share of the budget. A download can then be resumed from what it had already checked. Other kinds of work, such as evaluations and document jobs, also close properly when the app gives up on a lost worker. (419)
 - Get started ticks a step only when it is done. When a build starts before this computer is ready, the step says that training waits for it. (416)
 - The Inbox has one name in each language, in the menu and in every sentence that mentions it. (416)
 - In Hebrew, Spanish and German, the warning about labels that look alike names the right labels when a label contains "and", and decimal numbers in a build's notes follow the language. (416)
