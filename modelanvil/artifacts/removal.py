@@ -6,7 +6,7 @@ import json
 
 from django.db.models import Q, Sum
 
-from modelanvil.ops.deletion import Plan, Refused, Unit, describe, owner_of, rows
+from modelanvil.ops.deletion import Plan, Refused, StillWorking, Unit, describe, open_ones, owner_of, rows
 
 DATASET, FILE = 'dataset', 'file'
 ENDED = ('completed', 'failed', 'cancelled')
@@ -89,7 +89,13 @@ def file_plan(artifact) -> Plan:
 
 
 def users_of(artifact) -> list[dict]:
-    return _named(file_plan(artifact).kept.get(0, ()))
+    """What uses a file. A copy made from it (examples prepared from an upload) stands for what uses that copy."""
+    found: set[tuple] = set()
+    for label, pk in file_plan(artifact).kept.get(0, ()):
+        copy = rows(label).filter(pk=pk).first() if label == 'artifacts.Artifact' else None
+        above = file_plan(copy).kept.get(0, set()) - {('artifacts.Artifact', artifact.pk)} if copy else set()
+        found |= above or {(label, pk)}
+    return _named(found)
 
 
 def stop_file(deletion) -> None:
@@ -102,6 +108,10 @@ def remove_file(deletion):
         return [], {}
     plan = file_plan(artifact)
     if plan.kept:
-        raise Refused('in_use', [item['name'] for item in _named(plan.kept[0])])
+        users = plan.kept[0]
+        copies = rows('artifacts.Artifact').filter(pk__in=[pk for label, pk in users if label == 'artifacts.Artifact']).values('artifact_id')
+        if open_ones().filter(tenant_id=deletion.tenant_id, kind=FILE, target__in=copies).count() == len(users):
+            raise StillWorking  # only copies that are being deleted themselves name it, so it goes right after them
+        raise Refused('in_use', [item['name'] for item in _named(users)])
     files, _ = plan.remove()
     return files, {'files': len(files)}

@@ -65,6 +65,7 @@ export const deletion = {
   'delete.leave': ['You can close this. It goes on in the background.', 'אפשר לסגור. המחיקה ממשיכה ברקע.', 'Puedes cerrar esto. Continúa en segundo plano.', 'Du kannst das schließen. Es läuft im Hintergrund weiter.'],
   'delete.done': ['The build and what it made are gone. Files removed: {files}.', 'הבנייה ומה שהיא יצרה נמחקו. קבצים שהוסרו: {files}.', 'La construcción y lo que creó ya no están. Archivos eliminados: {files}.', 'Der Build und alles, was er erzeugt hat, sind weg. Entfernte Dateien: {files}.'],
   'delete.user.chat': ['the chat', 'השיחה', 'el chat', 'Chat'],
+  'delete.user.file': ['the file', 'הקובץ', 'el archivo', 'Datei'],
   'delete.user.elsewhere': ['{user}, in the project "{project}"', '{user}, בפרויקט "{project}"', '{user}, en el proyecto "{project}"', '{user}, im Projekt „{project}“'],
   'delete.dataset.open': ['Delete the examples {name}', 'מחיקת הדוגמאות {name}', 'Eliminar los ejemplos {name}', 'Beispiele {name} löschen'],
   'delete.dataset.needed': ['These examples are still used. Delete or finish these first:', 'הדוגמאות האלה עדיין בשימוש. קודם מחקו או סיימו את אלה:', 'Estos ejemplos todavía se usan. Primero elimina o termina esto:', 'Diese Beispiele werden noch verwendet. Lösche oder beende zuerst:'],
