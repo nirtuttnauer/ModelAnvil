@@ -63,29 +63,11 @@ pub(crate) fn show_main(app: &AppHandle) {
     }
 }
 
-/// Signs the web app in with the per-install key before its own scripts run.
-/// A token the person entered themselves (another workspace) is left alone.
-fn sign_in_script(origin: &str, token: &str) -> String {
-    format!(
-        "(function () {{\
-           if (window.location.origin !== {origin}) return;\
-           try {{\
-             var current = localStorage.getItem('modelanvil_token');\
-             var previous = localStorage.getItem('modelanvil_desktop_token');\
-             if (!current || current === previous) localStorage.setItem('modelanvil_token', {token});\
-             localStorage.setItem('modelanvil_desktop_token', {token});\
-           }} catch (error) {{}}\
-         }})();",
-        origin = js_string(origin),
-        token = js_string(token),
-    )
-}
-
 fn open_main_window(app: &AppHandle, ready: &Ready, visible: bool) -> tauri::Result<()> {
-    let url: url::Url = ready.url.parse().expect("the backend reports a valid URL");
-    let origin = url.origin().ascii_serialization();
+    // The first page signs this window in once and continues to the app.
+    let url: url::Url = ready.sign_in.parse().expect("the backend reports a valid URL");
     let navigation_handle = app.clone();
-    let navigation_origin = origin.clone();
+    let navigation_origin = url.origin().ascii_serialization();
     let popup_handle = app.clone();
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("ModelAnvil")
@@ -93,7 +75,6 @@ fn open_main_window(app: &AppHandle, ready: &Ready, visible: bool) -> tauri::Res
         .min_inner_size(960.0, 640.0)
         .center()
         .visible(visible)
-        .initialization_script(&sign_in_script(&origin, &ready.token))
         // Links that leave the local workspace open in the default browser.
         .on_navigation(move |target| {
             if target.origin().ascii_serialization() == navigation_origin

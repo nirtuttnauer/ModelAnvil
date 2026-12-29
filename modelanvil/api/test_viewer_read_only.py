@@ -20,7 +20,7 @@ PLACEHOLDER = '00000000-0000-7000-8000-000000000000'
 # endpoints, health probes and the anonymous product-activation beacon.
 NOT_ROLE_GATED = {
     '/api/v1/accounts/invitations/accept/', '/api/v1/accounts/password-reset/', '/api/v1/accounts/password-reset/confirm/',
-    '/api/v1/accounts/signin/', '/api/v1/accounts/signout/', '/api/v1/accounts/signup/', '/api/v1/activation/events/',
+    '/api/v1/accounts/key/', '/api/v1/accounts/signin/', '/api/v1/accounts/signout/', '/api/v1/accounts/signup/', '/api/v1/activation/events/',
     # Each person's own choice of menu; it saves nothing for an API key and changes no workspace data.
     '/api/v1/accounts/preferences/',
     # The live channel ticket lets every teammate, viewers included, be seen and watch; it changes no data.
