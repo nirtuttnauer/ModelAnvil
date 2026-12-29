@@ -46,7 +46,9 @@ export function useModelFiles(token: string, enabled: boolean, open: boolean): M
   return { status, busy, error, send };
 }
 
-const place = (folder: string | null | undefined) => folder ?? t('files.thisComputer');
+/** Keeps a path left to right, its first slash included, inside a sentence that runs right to left. */
+const path = (folder: string) => `\u2066${folder}\u2069`;
+const place = (folder: string | null | undefined) => folder ? path(folder) : t('files.thisComputer');
 
 /** One line at the top of the workspace: the drive is missing, a copy waits for a restart, or how a move ended. */
 export function ModelFilesNotice({ files, onOpen }: { files: ModelFiles; onOpen(): void }) {
@@ -55,9 +57,9 @@ export function ModelFilesNotice({ files, onOpen }: { files: ModelFiles; onOpen(
   if (!status || kind === 'none') return null;
   const { outcome, ready } = status;
   const view = {
-    away: { title: t('files.awayTitle'), detail: t('files.awayDetail', { folder: status.folder ?? '' }) },
+    away: { title: t('files.awayTitle'), detail: t('files.awayDetail', { folder: path(status.folder ?? '') }) },
     failed: { title: t('files.failed'), detail: outcome?.reason ?? '' },
-    moved: { title: t('files.movedTitle', { size: formatBytes(outcome?.bytes ?? 0), folder: place(outcome?.folder) }), detail: outcome?.left_behind ? t('files.leftBehind', { folder: outcome.left_behind }) : '' },
+    moved: { title: t('files.movedTitle', { size: formatBytes(outcome?.bytes ?? 0), folder: place(outcome?.folder) }), detail: outcome?.left_behind ? t('files.leftBehind', { folder: path(outcome.left_behind) }) : '' },
     ready: { title: t('files.readyTitle'), detail: t('files.readyDetail', { size: formatBytes(ready?.bytes ?? 0), folder: place(ready?.folder) }) },
   }[kind];
   const Icon = kind === 'moved' ? CircleCheck : kind === 'ready' ? HardDrive : TriangleAlert;
@@ -103,12 +105,12 @@ export function ModelFilesPanel({ files }: { files: ModelFiles }) {
       </div>
     </Notice>}
 
-    <Section level={3} title={status.folder ? t('files.elsewhere') : t('files.here')} description={<><span className="backup-path" dir="ltr">{status.folder ?? status.data_folder}</span>
+    <Section level={3} title={status.folder ? t('files.elsewhere') : t('files.here')} description={<><span className="backup-path"><bdi dir="ltr">{status.folder ?? status.data_folder}</bdi></span>
       {status.bytes != null && status.free_bytes != null && t('files.size', { size: formatBytes(status.bytes), free: formatBytes(status.free_bytes) })}</>}>
       <div className="backup-form">
         {status.temporary_here && <Notice as="p" tone="caution">{t('files.temporaryHere')}</Notice>}
         <p className="muted">{t('files.stays')}</p>
-        {status.command ? <><p>{t('files.command')}</p><code className="backup-path" dir="ltr">{status.command}</code></>
+        {status.command ? <><p>{t('files.command')}</p><code className="backup-path"><bdi dir="ltr">{status.command}</bdi></code></>
           : !status.can_move ? <p>{t('files.ownerOnly')}</p>
             : status.connected && !status.ready && <><p>{t('files.how')}</p><div data-ui="actions">
               <Button type="button" variant="primary" disabled={locked} onClick={() => void send('move')}>{t('files.move')}</Button>
