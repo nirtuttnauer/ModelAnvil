@@ -342,6 +342,16 @@ def _keys(artifacts) -> list[str]:
     return sorted(keys)
 
 
+def _file_name(row) -> str:
+    """The name a person gave a file. ModelAnvil names its own files by an id, which tells a person nothing."""
+    name = row.object_key.rsplit('/', 1)[-1]
+    try:
+        uuid.UUID(name.split('.', 1)[0])
+    except ValueError:
+        return name
+    return ''
+
+
 def _model_name(row) -> str:
     from modelanvil.builds.names import display_name
     return display_name(row)
@@ -354,7 +364,7 @@ WHO: dict[str, tuple[str, Callable[[Any], str]]] = {
     'artifacts.DatasetRevision': ('dataset', lambda row: row.dataset.name), 'artifacts.Dataset': ('dataset', lambda row: row.name),
     'runners.ChatConversation': ('chat', lambda row: row.title), 'runners.EvaluationRun': ('evaluation', lambda row: row.suite_version.suite.name), 'annotation.ApplicationFeedback': ('app_feedback', lambda row: ''),
     'rag.ResearchSession': ('research', lambda row: row.title), 'rag.RAGGeneration': ('research', lambda row: ''), 'data.RecipeRun': ('recipe', lambda row: ''),
-    'artifacts.Artifact': ('file', lambda row: row.object_key.rsplit('/', 1)[-1]), 'runners.ExchangeAdoption': ('shared', lambda row: ''), 'releases.ReleaseVersion': ('release', lambda row: row.release.name), 'annotation.LabelingCampaign': ('labeling', lambda row: row.name)}
+    'artifacts.Artifact': ('file', _file_name), 'runners.ExchangeAdoption': ('shared', lambda row: ''), 'releases.ReleaseVersion': ('release', lambda row: row.release.name), 'annotation.LabelingCampaign': ('labeling', lambda row: row.name)}
 
 
 def owner_of(label: str, pk, known) -> tuple[str, Any]:

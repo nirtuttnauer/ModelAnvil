@@ -107,6 +107,32 @@ class SmallThingsTests(LeftoverCase):
         answer = self.gone(f'/api/v1/artifacts/{source.artifact_id}/', 409)
         self.assertEqual(answer['used_by'], [{'kind': 'file', 'name': 'talk.txt'}])
 
+    def test_an_upload_waits_for_a_copy_that_is_still_being_deleted(self):
+        revision = self.dataset('mine')
+        DatasetRevision.all_objects.filter(pk=revision.pk).update(state='draft')
+        copy = Deletion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, kind='file', target=revision.manifest_artifact.artifact_id,
+                                           claim=uuid.uuid4(), claimed_until=timezone.now() + deletion.CLAIM)  # another process has it
+        self.gone(f'/api/v1/dataset-revisions/{revision.revision_id}/')
+        self.assertEqual(len(self.files()), 2)
+        Deletion.all_objects.filter(pk=copy.pk).update(claim=None, claimed_until=None)
+        for _ in range(2):
+            Deletion.all_objects.update(next_at=timezone.now())
+            deletion.run_open()
+        self.clean()
+
+    def test_a_file_named_by_an_id_is_called_a_file(self):
+        source = self.file('uploads/one/talk.wav')
+        self.file(f'uploads/two/{uuid.uuid4()}.json', metadata={'made_from': str(source.artifact_id)})
+        self.assertEqual(self.gone(f'/api/v1/artifacts/{source.artifact_id}/', 409)['used_by'], [{'kind': 'file', 'name': ''}])
+
+    def test_names_stored_by_an_earlier_version_are_removed(self):
+        from importlib import import_module
+        from django.apps import apps
+        Deletion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, kind='file', target=uuid.uuid4(), state='refused',
+                                    summary={'code': 'in_use', 'names': [MARKER]})
+        import_module('modelanvil.core.migrations.0014_deletion_without_names').count(apps, None)
+        self.assertEqual(Deletion.all_objects.get().summary, {'code': 'in_use', 'count': 1})
+
     def test_a_refusal_does_not_keep_the_name_of_what_was_in_the_way(self):
         picture = self.file('uploads/one/photo.png')
         chat = self.chat(configuration={'image_artifact': str(picture.artifact_id)})

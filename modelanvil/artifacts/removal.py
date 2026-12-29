@@ -6,7 +6,7 @@ import json
 
 from django.db.models import Q, Sum
 
-from modelanvil.ops.deletion import Plan, Refused, Unit, describe, owner_of, rows
+from modelanvil.ops.deletion import Plan, Refused, StillWorking, Unit, describe, open_ones, owner_of, rows
 
 DATASET, FILE = 'dataset', 'file'
 ENDED = ('completed', 'failed', 'cancelled')
@@ -108,6 +108,10 @@ def remove_file(deletion):
         return [], {}
     plan = file_plan(artifact)
     if plan.kept:
-        raise Refused('in_use', [item['name'] for item in users_of(artifact)])
+        users = plan.kept[0]
+        copies = rows('artifacts.Artifact').filter(pk__in=[pk for label, pk in users if label == 'artifacts.Artifact']).values('artifact_id')
+        if open_ones().filter(tenant_id=deletion.tenant_id, kind=FILE, target__in=copies).count() == len(users):
+            raise StillWorking  # only copies that are being deleted themselves name it, so it goes right after them
+        raise Refused('in_use', [item['name'] for item in _named(users)])
     files, _ = plan.remove()
     return files, {'files': len(files)}
