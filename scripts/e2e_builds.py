@@ -21,7 +21,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
 
 @lru_cache(maxsize=64)
 def rows_of(revision_pk):
-    from modelanvil.api.resource_inspection import prepared_manifest
+    from modelanvil.data.prepared import prepared_manifest
     from modelanvil.artifacts.models import DatasetRevision
     from modelanvil.builds import own_data, source_rows
     revision = DatasetRevision.all_objects.get(pk=revision_pk)

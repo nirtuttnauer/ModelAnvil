@@ -139,6 +139,8 @@ The database owns workflow state. Broker notifications can be delivered more tha
 | `web/src/pages/` | Route pages, page-local subcomponents (`chat/`) and page stylesheets (`styles/`) |
 | `contracts/`, `docs/engineering/` | Schemas, implementation guides and dated evidence |
 
+The web API sits on top of the other packages. `modelanvil/api/` reads a request, calls a function in the package that owns the work, and writes the response. The other packages never import `modelanvil.api`. When two callers need the same action, such as a page and a background job, put it in the package that owns the data. For example, `modelanvil/data/prepared.py` reads a dataset version for everyone. `modelanvil/test_layers.py` checks this and lists the files that still break the rule.
+
 The [HTTP API reference](../api.md) covers authentication, pagination, the error envelope and an index of every route.
 
 ### Compose reference

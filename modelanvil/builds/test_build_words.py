@@ -66,17 +66,30 @@ def named(tree, name):
     return None
 
 
+# Words beside others that a condition chooses, so they touch no value of the row.
+CHOSEN = ('of your examples', 'the earlier rows and the fixes are', 'your own examples are')
+
+
+def holds(row, part):
+    """Whether a row has these words where the server puts them: a whole sentence as one, a piece next to a value or at an end."""
+    if re.fullmatch(r'[A-Z].*\.', part, re.S):
+        return any(part.lower() == sentence.lower() for sentence in re.split(r'(?<=\.) +', row))
+    piece = re.escape(part.lower())
+    return any(re.search(rf'^{piece}(?!\w)|(?<!\w){piece}\.?$', words.strip().lower()) for words in row.split('\0')) or (part in CHOSEN and part in row)
+
+
 def unknown(text, known):
     """The sentences in ``text`` that no row holds. Settings, keys and single lowercase words are no sentences."""
     if not re.search(r'[a-z]{3,} [a-z]{2,}|^[A-Z][a-z]{3,}\.?$', text):
         return []
-    return [part for part in re.split(r'(?<=\.) +', text.strip()) if part.strip(' .') and not any(part.strip().lower() in row.lower() for row in known)]
+    return [part for part in re.split(r'(?<=\.) +', text.strip()) if part.strip(' .') and not any(holds(row, part.strip()) for row in known)]
 
 
 class BuildWordTests(SimpleTestCase):
     def test_every_sentence_about_a_build_has_its_translations(self):
         known, missing = [re.sub(r'\{\w+\}', '\0', row) for row in catalog()], []
         self.assertGreater(len(known), 150)
+        known += [row.replace('\0', 'the base model') for row in known if re.fullmatch(r'\w+ than \0', row)]  # {other} holds these words
         for file, names in SOURCES.items():
             tree = ast.parse((ROOT / file).read_text(encoding='utf-8'))
             for name in names:
@@ -89,3 +102,10 @@ class BuildWordTests(SimpleTestCase):
         known = ['Finished \0 steps.']
         self.assertEqual(unknown('Finished ', known), [])
         self.assertEqual(unknown(' steps. Now something else.', known), ['Now something else.'])
+
+    def test_a_piece_of_a_longer_sentence_is_not_a_translation(self):
+        known = ['Approved by \0 with changes.', 'The build leaves them out, because nobody checked them.']
+        self.assertEqual(unknown('Approved.', known), ['Approved.'])
+        self.assertEqual(unknown('The build leaves them out.', known), ['The build leaves them out.'])
+        self.assertEqual(unknown('leaves them', known), ['leaves them'])
+        self.assertEqual(unknown(' with changes.', known), [])
