@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from modelanvil.core import installation_keys, sealing
-from modelanvil.core.installation_secrets import SECRET_FILE, sealing_material
+from modelanvil.core.installation_secrets import PUBLIC_DEFAULTS, SECRET_FILE, sealing_material
 
 MOVED, CURRENT, FAILED, BUSY = 'moved', 'current', 'failed', 'busy'
 PASSES = 5
@@ -46,7 +46,7 @@ class Value:
 
 @dataclass
 class Report:
-    connections: list[dict] = field(default_factory=list)  # {'kind', 'name', 'result'}
+    connections: list[dict] = field(default_factory=list)  # {'kind', 'name', 'result'}, and 'example' where that opens it
     dry_run: bool = False
     finished: bool = False  # the old key is no longer needed
     own_keys: bool = False  # ModelAnvil keeps the keys itself
@@ -99,6 +99,18 @@ def values() -> Iterator[Value]:
             yield Value('Weekly backup password', '', sealed, sealing.TOOL_SERVER, (), lambda text: desktop_backups.replace_sealed_key(sealed, text))
 
 
+def example_materials() -> list[str]:
+    """What opens values from before an installation had a secret of its own. ``replace_example_secret`` moves those."""
+    from django.conf import settings
+    materials = sorted(PUBLIC_DEFAULTS)
+    # OpenCode keys had a random file of their own while the main secret was an example value.
+    try:
+        materials.append((settings.MODELANVIL_HOME / 'storage' / 'opencode-sealing-key').read_text().strip())
+    except OSError:
+        pass
+    return [material for material in materials if material]
+
+
 def reseal(materials: list[str], *, dry_run: bool = False, keep: bool = False) -> list[dict]:
     """Seal every saved value with the current key. ``materials`` open the ones that it does not open yet.
 
@@ -118,6 +130,8 @@ def reseal(materials: list[str], *, dry_run: bool = False, keep: bool = False) -
             except (DatabaseError, OSError):
                 result = BUSY
         found.append({'kind': value.kind, 'name': value.name, 'result': result})
+        if result == FAILED and sealing.unseal_with(example_materials(), value.purpose, value.sealed, value.scope) is not None:
+            found[-1]['example'] = True
     return found
 
 

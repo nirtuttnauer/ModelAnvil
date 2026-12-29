@@ -85,7 +85,7 @@ export const en = {
   'shell.apiConnected': 'API connected',
   'shell.apiUnavailable': 'API unavailable',
   'connection.title': 'Connect organization',
-  'connection.description': 'Enter an organization’s API key to verify access. Connected organizations stay available in this browser session.',
+  'connection.description': 'Enter an organization’s API key to verify access. Connected organizations stay in the Organization menu until you disconnect this browser.',
   'connection.close': 'Close connection settings',
   'connection.apiKey': 'API key',
   'connection.placeholder': 'Bearer API key',

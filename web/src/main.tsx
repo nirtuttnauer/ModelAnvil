@@ -35,8 +35,8 @@ import { BuildIdentity } from './components/shell/BuildIdentity';
 import { UpdateBanner } from './components/shell/UpdateBanner';
 import { ConnectionKeyPanel } from './components/shell/ConnectionKey';
 import { BackupNotice, BackupPanel, useDesktopBackup } from './components/shell/Backup';
-import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
-import { connectKey, rememberedSignIn, rememberSignIn, resumeSignIn } from './api/sign-in';
+import { apiPage, apiRequest, ApiRequestError, errorMessage, setActiveProjectId } from './api/client';
+import { connectedWorkspaces, connectKey, otherSignIn, rememberedProject, rememberedSignIn, rememberProject, rememberSignIn, resumeSignIn } from './api/sign-in';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
 import type { Project } from './api/resources';
@@ -120,10 +120,11 @@ export function App() {
 
   // Explicit project scope state
   const [projects, setProjects] = React.useState<Project[]>([]);
-  const [activeProjectId, setActiveProjectIdState] = React.useState<string | null>(() =>
-    localStorage.getItem('modelanvil_active_project')
-  );
-  const [projectLoading, setProjectLoading] = React.useState(true);
+  const [activeProjectId, setActiveProjectIdState] = React.useState<string | null>(rememberedProject);
+  const [projectsLoading, setProjectLoading] = React.useState(true);
+  // Right after a switch the projects still belong to the workspace before it. No page may load data until that has passed.
+  const [projectsToken, setProjectsToken] = React.useState('');
+  const projectLoading = projectsLoading || projectsToken !== token;
   const [showCreateProjectModal, setShowCreateProjectModal] = React.useState(false);
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
   const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
@@ -190,8 +191,10 @@ export function App() {
           connection,
         ]);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setOrganizationConnection(null);
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        const other = error instanceof ApiRequestError && error.status === 401 ? otherSignIn(token) : '';
+        if (other) setTokenState(other); else setOrganizationConnection(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setOrganizationLoading(false);
@@ -199,16 +202,29 @@ export function App() {
     return () => controller.abort();
   }, [token, refreshKey]);
 
+  // The other workspaces that this browser is connected to stay in the Organization menu after a reload.
+  React.useEffect(() => {
+    const controller = new AbortController();
+    if (token) connectedWorkspaces(controller.signal).then((found) => {
+      if (controller.signal.aborted) return;
+      setOrganizationConnections((current) => [...current, ...found
+        .filter((workspace, index) => workspace.token !== token
+          && ![...current.map((c) => c.organization), ...found.slice(0, index)].some((known) => known.tenant_id === workspace.tenant_id))
+        .map((workspace) => ({ organization: { tenant_id: workspace.tenant_id, name: workspace.name }, token: workspace.token }))]);
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [token]);
+
   // Fetch projects for the active tenant
   React.useEffect(() => {
     const controller = new AbortController();
-    if (!token) { setProjectLoading(false); setProjects([]); return; }
+    if (!token) { setProjectsToken(token); setProjectLoading(false); setProjects([]); return; }
     setProjectLoading(true);
     allResources<Project>('/api/v1/projects/', token, controller.signal).then(results => ({ results }))
       .then((page) => {
         if (controller.signal.aborted) return;
         setProjects(page.results);
-        const saved = localStorage.getItem('modelanvil_active_project');
+        const saved = rememberedProject();
         const matched = page.results.find((p) => p.id === saved);
         if (matched) {
           setActiveProjectIdState(matched.id);
@@ -216,7 +232,7 @@ export function App() {
         } else if (page.results.length > 0) {
           setActiveProjectIdState(page.results[0].id);
           setActiveProjectId(page.results[0].id);
-          localStorage.setItem('modelanvil_active_project', page.results[0].id);
+          rememberProject(page.results[0].id);
         } else {
           setActiveProjectIdState(null);
           setActiveProjectId(null);
@@ -230,7 +246,7 @@ export function App() {
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setProjectLoading(false);
+        if (!controller.signal.aborted) { setProjectsToken(token); setProjectLoading(false); }
       });
     return () => controller.abort();
   }, [token, refreshKey]);
@@ -368,7 +384,7 @@ export function App() {
     }
     setActiveProjectIdState(id);
     setActiveProjectId(id);
-    localStorage.setItem('modelanvil_active_project', id);
+    rememberProject(id);
     refresh();
   }
 
@@ -401,7 +417,7 @@ export function App() {
   function welcomeConnected(value: string, newAccount = false) {
     setActiveProjectId(null);
     setActiveProjectIdState(null);
-    localStorage.removeItem('modelanvil_active_project');
+    rememberProject('');
     rememberSignIn(value);
     setTokenState(value); setDraftToken('');
     load(newAccount ? 'Get Started' : 'Overview'); refresh();
@@ -412,7 +428,7 @@ export function App() {
     try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
     catch (e) { setConnectionError(errorMessage(e)); return; }
     setOrganizationConnections([]);
-    rememberSignIn(''); localStorage.removeItem('modelanvil_active_project');
+    rememberSignIn(''); rememberProject('');
     setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(''); setDraftToken('');
   }
 

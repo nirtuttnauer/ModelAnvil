@@ -84,7 +84,7 @@ export const de: Messages = {
   'shell.apiConnected': 'API verbunden',
   'shell.apiUnavailable': 'API nicht verfügbar',
   'connection.title': 'Organisation verbinden',
-  'connection.description': 'Gib den API-Schlüssel einer Organisation ein, um den Zugriff zu prüfen. Verbundene Organisationen bleiben in dieser Browsersitzung verfügbar.',
+  'connection.description': 'Gib den API-Schlüssel einer Organisation ein, um den Zugriff zu prüfen. Verbundene Organisationen bleiben im Menü „Organisation“, bis du diesen Browser trennst.',
   'connection.close': 'Verbindungseinstellungen schließen',
   'connection.apiKey': 'API-Schlüssel',
   'connection.placeholder': 'Bearer-API-Schlüssel',

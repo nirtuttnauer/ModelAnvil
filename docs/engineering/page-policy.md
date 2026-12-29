@@ -27,7 +27,7 @@ HTML that a model wrote, and a plugin's panel, need scripts of their own. They a
 - **An API key** that someone connects is sent to the server once. The browser then keeps it in a cookie that scripts cannot read (`modelanvil/identity/browser_keys.py`), one cookie for each installation on a computer.
 - **The desktop app** opens its window with an address that works once and sets the same cookie.
 
-The page remembers only which sign-in it uses: `session`, or `key:` and a workspace id. It names that workspace in the `X-Workspace` header, so two tabs can show two workspaces. A request that changes something with a cookie also needs the CSRF token. Apps, agents and scripts send their key in the `Authorization` header as before.
+The page remembers only which sign-in it uses: `session`, or `key:` and a workspace id. It names that workspace in the `X-Workspace` header, so two tabs can show two workspaces. Each tab remembers its own workspace and project through a reload, and a new tab starts with the latest choice. `/api/v1/accounts/status/` lists every workspace the browser is connected to, without the keys, so the Organization menu offers them all. A request that changes something with a cookie also needs the CSRF token. Apps, agents and scripts send their key in the `Authorization` header as before.
 
 A browser that was connected before this version hands its key over at the first visit, and stays signed in.
 

@@ -84,7 +84,7 @@ export const es: Messages = {
   'shell.apiConnected': 'API conectada',
   'shell.apiUnavailable': 'API no disponible',
   'connection.title': 'Conectar organización',
-  'connection.description': 'Introduce la clave de API de una organización para verificar el acceso. Las organizaciones conectadas siguen disponibles en esta sesión del navegador.',
+  'connection.description': 'Introduce la clave de API de una organización para verificar el acceso. Las organizaciones conectadas siguen en el menú Organización hasta que desconectes este navegador.',
   'connection.close': 'Cerrar la configuración de conexión',
   'connection.apiKey': 'Clave de API',
   'connection.placeholder': 'Clave de API Bearer',

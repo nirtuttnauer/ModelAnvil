@@ -84,7 +84,7 @@ export const he: Messages = {
   'shell.apiConnected': 'ה-API מחובר',
   'shell.apiUnavailable': 'ה-API אינו זמין',
   'connection.title': 'חיבור ארגון',
-  'connection.description': 'הזינו מפתח API של ארגון כדי לאמת גישה. ארגונים מחוברים נשארים זמינים בסשן הדפדפן הזה.',
+  'connection.description': 'הזינו מפתח API של ארגון כדי לאמת גישה. ארגונים מחוברים נשארים בתפריט הארגון עד שמנתקים את הדפדפן הזה.',
   'connection.close': 'סגירת הגדרות החיבור',
   'connection.apiKey': 'מפתח API',
   'connection.placeholder': 'מפתח API מסוג Bearer',

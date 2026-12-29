@@ -2,17 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { authHeaders } from '../src/api/client.ts';
-import { rememberSignIn, rememberedSignIn, resumeSignIn } from '../src/api/sign-in.ts';
+import { otherSignIn, rememberProject, rememberedProject, rememberSignIn, rememberedSignIn, resumeSignIn } from '../src/api/sign-in.ts';
 
 /** A browser with some storage, and a server that answers by path. */
+const storage = store => ({ getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) });
+const openTab = () => { globalThis.sessionStorage = storage(new Map()); return globalThis.sessionStorage; };
 async function browser(stored, answers, run) {
   const store = new Map(Object.entries(stored)); const calls = []; const { fetch } = globalThis;
-  globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) };
+  globalThis.localStorage = storage(store); openTab();
   globalThis.fetch = async (path, options = {}) => {
     calls.push([path, new Headers(options.headers).get('Authorization')]);
     const [status, body] = answers[path]; return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   };
-  try { return await run(store, calls); } finally { delete globalThis.localStorage; globalThis.fetch = fetch; }
+  try { return await run(store, calls); } finally { delete globalThis.localStorage; delete globalThis.sessionStorage; globalThis.fetch = fetch; }
 }
 const KEY = '/api/v1/accounts/key/', STATUS = '/api/v1/accounts/status/';
 
@@ -60,3 +62,30 @@ test('HTML that somebody else wrote is only shown in the isolated page', () => {
   assert.match(read('shared/IsolatedFrame.tsx'), /sandbox="allow-scripts"/);
   for (const path of ['shared/MarkdownResponse.tsx', 'plugins/PluginPanels.tsx']) { assert.match(read(path), /<IsolatedFrame/); assert.doesNotMatch(read(path), /<iframe|srcDoc/); }
 });
+
+test('each tab keeps its own workspace and project', () => browser({}, {}, async () => {
+  const first = globalThis.sessionStorage;
+  rememberSignIn('key:one'); rememberProject('p1');
+  const second = openTab();
+  assert.equal(rememberedSignIn(), 'key:one', 'a new tab starts with the latest choice');
+  rememberSignIn('key:two'); rememberProject('p2');
+  globalThis.sessionStorage = first;
+  assert.equal(rememberedSignIn(), 'key:one'); assert.equal(rememberedProject(), 'p1');
+  globalThis.sessionStorage = second;
+  assert.equal(rememberedSignIn(), 'key:two'); assert.equal(rememberedProject(), 'p2');
+  // A tab that only opened keeps what it opened with.
+  const third = openTab(); rememberedSignIn(); rememberedProject();
+  openTab(); rememberSignIn('key:one'); rememberProject('p1');
+  globalThis.sessionStorage = third;
+  assert.equal(rememberedSignIn(), 'key:two'); assert.equal(rememberedProject(), 'p2');
+}));
+
+test('signing out in one tab signs the others out, and a disconnected workspace gives way to a connected one', () => browser({}, {}, async () => {
+  const first = globalThis.sessionStorage; rememberSignIn('key:one');
+  openTab(); rememberSignIn('');
+  globalThis.sessionStorage = first; assert.equal(rememberedSignIn(), '');
+  openTab(); rememberSignIn('key:two');
+  globalThis.sessionStorage = first;
+  assert.equal(rememberedSignIn(), 'key:one'); assert.equal(otherSignIn('key:one'), 'key:two');
+  assert.equal(rememberedSignIn(), 'key:two'); assert.equal(otherSignIn('key:two'), '', 'nothing else to try');
+}));
