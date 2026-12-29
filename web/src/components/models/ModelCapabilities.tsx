@@ -1,3 +1,4 @@
+import { shownRevision } from '../../api/model-names';
 import { RecordTable, StatusBadge } from '../ui';
 import { resourceHash } from '../../api/resource-routes';
 import { trainingMethodLabel } from '../../api/training';
@@ -13,7 +14,7 @@ export function ModelCapabilities({ versions }: { versions: ModelVersion[] }) {
     {versions.length > 0 && <div className="table-scroll" tabIndex={0}><RecordTable>
       <thead><tr><th>Version</th><th>Train</th><th>Evaluate</th><th>Chat</th></tr></thead>
       <tbody>{versions.map(version => <tr key={version.model_version_id}>
-        <td><a href={resourceHash('model-version', version.model_version_id)}>{version.model_name} · r{version.revision_no}</a></td>
+        <td><a href={resourceHash('model-version', version.model_version_id)}>{shownRevision(version)}</a></td>
         {OPERATIONS.map(operation => {
           const capability = version.capabilities?.[operation];
           if (!capability) return <td key={operation}>Not reported</td>;

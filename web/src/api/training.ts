@@ -1,3 +1,4 @@
+import type { BuiltVersionName } from './model-names.ts';
 import type { SweepTag } from './training-sweeps';
 import type { ModelCapabilities } from './resources';
 import type { GuidedRevision } from './guided-training';
@@ -6,7 +7,7 @@ import type { ModelExportOption } from './model-export';
 import type { OptimizationProfile, TelemetryMetric } from './training-telemetry';
 
 export interface Tokenizer { id: number; tokenizer_id: string; name: string; revision_no: number; vocabulary_size?: number }
-export interface ModelVersion { id: number; model_version_id: string; model_name: string; architecture_ref?: string; revision_no: number; state: string; capabilities?: ModelCapabilities }
+export interface ModelVersion { id: number; model_version_id: string; model_name: string; built_version?: BuiltVersionName | null; architecture_ref?: string; revision_no: number; state: string; capabilities?: ModelCapabilities }
 export interface DatasetRevision { id: number; revision_id: string; dataset_name?: string; revision_no: number; manifest_digest: string; row_count?: number; state: string; metadata?: GuidedRevision['metadata'] }
 export interface Runner { id: number; manifest_id: string; name: string; enabled: boolean; compatibility: { contract_digest?: string } }
 export interface WorkerPool { id: number; name: string; status: string; queue_name?: string }

@@ -4,7 +4,7 @@ import { Badge, Button, Card, Field, LinkButton, Notice, Section } from '../ui';
 import { EmptyState } from '../shared/Feedback';
 import { ResourceState } from '../shared/ResourceState';
 import { errorMessage } from '../../api/client';
-import { changeListing, changePublic, getExchange, orderListings, publicCardUrl, verdictTone, type ExchangeAction, type ExchangeListing, type PublicAction, type ScoreCheck } from '../../api/passport';
+import { changeListing, changePublic, getExchange, orderListings, publicCardUrl, renamed, verdictTone, type ExchangeAction, type ExchangeListing, type PublicAction, type ScoreCheck } from '../../api/passport';
 import { runHash } from '../../api/runs';
 import { getLocale, t, tp } from '../../i18n';
 import './organization-models.css';
@@ -13,6 +13,8 @@ function score(value: number | null): string {
   if (value === null) return '—';
   return value >= 0 && value <= 1 ? `${(value * 100).toLocaleString(getLocale(), { maximumFractionDigits: 1 })}%` : value.toLocaleString(getLocale(), { maximumFractionDigits: 3 });
 }
+
+const listedName = (model: ExchangeListing['model']) => renamed(model) ? model.display_name! : `${model.name} r${model.version}`;
 
 function speed(listing: ExchangeListing): string | null {
   const value = listing.highlights.speed;
@@ -74,7 +76,7 @@ function ListingCard({ listing, busy, onAction, onPublic }: { listing: ExchangeL
     <Card as="article" padded className="org-listing" data-state={listing.mine ? 'mine' : listing.adopted_here ? 'adopted' : 'available'} aria-labelledby={`listing-${listing.id}`}>
       <header className="org-listing-head">
         <div className="org-listing-id">
-          <h3 id={`listing-${listing.id}`}>{listing.model.name} <span className="org-listing-version">r{listing.model.version}</span></h3>
+          <h3 id={`listing-${listing.id}`}><bdi>{listing.model.display_name || listing.model.name}</bdi> {!renamed(listing.model) && <span className="org-listing-version">r{listing.model.version}</span>}</h3>
           <p className="org-listing-from"><Building2 size={14} aria-hidden="true" />{listing.mine ? t('exchange.yours') : t('exchange.from', { project: listing.project.name })}</p>
         </div>
         {listing.signature.valid
@@ -131,7 +133,7 @@ export function OrganizationModels({ token, listings: initial, onChanged }: { to
     setBusy(listing.id); setError(null); setNotice('');
     try {
       await changeListing(listing.id, action, token);
-      if (action === 'adopt') setNotice(t('exchange.adopted', { model: `${listing.model.name} r${listing.model.version}` }));
+      if (action === 'adopt') setNotice(t('exchange.adopted', { model: listedName(listing.model) }));
       await load();
       onChanged?.();
     } catch (reason) { setError(errorMessage(reason)); }
@@ -143,13 +145,13 @@ export function OrganizationModels({ token, listings: initial, onChanged }: { to
     try {
       const updated = await changePublic(listing.id, action, token);
       setListings(current => current.map(item => item.id === listing.id ? updated : item));
-      if (action === 'publish') setNotice(t('public.published', { model: `${listing.model.name} r${listing.model.version}` }));
+      if (action === 'publish') setNotice(t('public.published', { model: listedName(listing.model) }));
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(null); }
   }
 
   const needle = query.trim().toLowerCase();
-  const shown = orderListings(listings).filter(item => !needle || `${item.model.name} ${item.summary} ${item.project.name}`.toLowerCase().includes(needle));
+  const shown = orderListings(listings).filter(item => !needle || `${item.model.display_name || ''} ${item.model.name} ${item.summary} ${item.project.name}`.toLowerCase().includes(needle));
   return <Section title={<>{t('exchange.title')} <Badge tone="caution">{t('exchange.experimental')}</Badge></>} description={t('exchange.hint')}
     actions={listings.length > 3 ? <Field className="org-search" aria-label={t('exchange.search')} placeholder={t('exchange.search')} value={query} onChange={event => setQuery(event.target.value)} /> : undefined}
     className="org-models">

@@ -3,7 +3,7 @@ import { BadgeCheck, Building2, Copy, Database, Download, FileText, Gauge, GitBr
 import { Badge, Button, Card, Checkbox, Disclosure, Field, FileInput, Notice, Section } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  changeListing, checkPassport, fetchPassportFile, getExchange, getPassport, headlineScore, lineageChain, passportFileName, saveBlob, shareModel,
+  changeListing, checkPassport, fetchPassportFile, getExchange, getPassport, headlineScore, lineageChain, passportFileName, renamed, saveBlob, shareModel,
   type ExchangeListing, type Passport, type PassportCheck,
 } from '../../api/passport';
 import { getLocale, t, tp, type MessageKey } from '../../i18n';
@@ -85,7 +85,8 @@ export function ModelPassport({ runId, token }: { runId: string; token: string }
       <header className="passport-head">
         <span className="passport-seal" aria-hidden="true"><ShieldCheck size={22} /></span>
         <div className="passport-id">
-          <h3>{passport.model.name} <span className="passport-version">r{passport.model.version}</span></h3>
+          <h3><bdi>{passport.model.display_name || passport.model.name}</bdi> {!renamed(passport.model) && <span className="passport-version">r{passport.model.version}</span>}</h3>
+          {renamed(passport.model) && <p className="muted">{t('passport.technicalName')} <code>{passport.model.name}</code> r{passport.model.version}</p>}
           <p className="passport-signed">
             <Badge tone="success"><BadgeCheck size={14} aria-hidden="true" />{t('passport.signedHere')}</Badge>
             <code title={passport.signature.public_key}>{t('passport.key', { key: passport.signature.key_id })}</code>

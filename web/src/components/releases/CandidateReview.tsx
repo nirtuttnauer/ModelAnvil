@@ -1,3 +1,4 @@
+import { shownRevision } from '../../api/model-names';
 import { Button, Dialog, MultilineField, Notice, Select, TextControl } from '../ui';
 import { useResourceHandoff } from '../shared/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../shared/Draft';
@@ -47,7 +48,7 @@ export function CandidateReview({ token, open, onOpen, onClose, onCreated }: { t
         <TextControl label="Release name" required maxLength={200} value={name} onChange={e => setName(e.target.value)} />
         <TextControl label="Minimum held-out accuracy" required type="number" min="0" max="1" step="0.01" value={threshold} onChange={e => setThreshold(e.target.value)} />
         <Select label="Reviewed candidate model" required value={candidate} onChange={e => { setCandidate(e.target.value); setEvaluation(''); }}>
-          <option value="">Select a trained candidate</option>{models.filter(m => evaluations.some(e => e.candidate_model_version === m.id)).map(m => <option key={m.id} value={m.model_version_id}>{m.model_name} · r{m.revision_no}</option>)}
+          <option value="">Select a trained candidate</option>{models.filter(m => evaluations.some(e => e.candidate_model_version === m.id)).map(m => <option key={m.id} value={m.model_version_id}>{shownRevision(m)}</option>)}
         </Select>
         <Select label="Exact candidate evaluation" required value={evaluation} onChange={e => setEvaluation(e.target.value)}>
           <option value="">Select a complete evaluation</option>{matching.map((e, index) => <option key={e.run_id} value={e.run_id}>Evaluation {index + 1} · {e.status}</option>)}

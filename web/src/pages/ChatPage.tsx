@@ -1,3 +1,4 @@
+import { shownModel, type BuiltVersionName } from '../api/model-names';
 import { announce, Button, Field, LinkButton, Menu, MenuSection, SegmentedControl, Select } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
 import { ContextTip } from '../components/shared/ContextTip';
@@ -13,7 +14,7 @@ import { ExampleDraft, SaveExampleDialog } from '../components/chat/SaveExample'
 import { type FailureDraft, ReportFailureDialog } from '../components/chat/ReportFailure';
 import { newTiming, recordChunk } from '../api/generation-stats';
 import { conversationMarkdown } from '../api/conversation-export';
-import { modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
+import { modelDefaults, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/shared/ResourceHandoff';
@@ -36,7 +37,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const funTitle = useFunTitle();
   useLocale();
   const [models, setModels] = useState<LocalModel[]>([]);
-  const [unavailable, setUnavailable] = useState<{ id: string; name: string; reason: string }[]>([]);
+  const [unavailable, setUnavailable] = useState<{ id: string; name: string; built_version?: BuiltVersionName | null; reason: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const selectionDraft = useDraft('chat-selection', { conversationId: '' });
@@ -120,7 +121,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const controller = useRef<AbortController | null>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
     const [catalog, history, pairs] = await Promise.all([
-      apiRequest<{ data: LocalModel[]; unavailable?: { id: string; name: string; reason: string }[] }>('/api/v1/inference/models/', token, { signal }),
+      apiRequest<{ data: LocalModel[]; unavailable?: { id: string; name: string; built_version?: BuiltVersionName | null; reason: string }[] }>('/api/v1/inference/models/', token, { signal }),
       allResources<Conversation>('/api/v1/chat-conversations/', token, signal).then(results => ({ results })),
       allResources<Comparison>('/api/v1/chat-comparisons/', token, signal).then(results => ({ results })),
     ]);
@@ -274,7 +275,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   }
   function saveExample(index: number, reply: string) {
     const prior = messages.slice(0, index).filter(m => m.role !== 'system');
-    setExampleDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, conversationId: conversation?.conversation_id, modelName: selectedModel?.name });
+    setExampleDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, conversationId: conversation?.conversation_id, modelName: selectedModel && shownModel(selectedModel) });
   }
   async function rateReply(index: number, rating: ReplyRating | null) {
     if (!conversation) return;
@@ -363,10 +364,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     setCompareDevice(modelDefaults(models.find(m => m.id === value)).device);
   }
   const savedNamed = comparison?.sides.some(side => side.role) ? comparison : namedComparisons.filter(pair => pair.conversation_id === conversationId).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
-  const namedAnswers: Answer[] = answers.length ? answers : (savedNamed?.sides || []).filter(side => side.role && side.model).sort((a, b) => a.role === b.role ? 0 : a.role === 'base' ? -1 : 1).map(side => ({ model: side.model!, name: side.name, role: side.role, text: side.text, usage: side.usage || null, seconds: side.elapsed_seconds || 0, status: 'completed' }));
+  const namedAnswers: Answer[] = answers.length ? answers : (savedNamed?.sides || []).filter(side => side.role && side.model).sort((a, b) => a.role === b.role ? 0 : a.role === 'base' ? -1 : 1).map(side => ({ model: side.model!, name: shownModel(side), role: side.role, text: side.text, usage: side.usage || null, seconds: side.elapsed_seconds || 0, status: 'completed' }));
   const comparisonAnswers: Answer[] = namedAnswers.length ? namedAnswers : [
-    { model: pairedBase?.id || 'base', name: pairedBase?.name || (loading ? 'Loading base model…' : 'Base model unavailable'), role: 'base', text: '', usage: null, seconds: 0, status: 'idle' },
-    { model: selectedModel?.id || 'trained', name: selectedModel?.name || (loading ? 'Loading trained model…' : 'Choose a trained model'), role: 'trained', text: '', usage: null, seconds: 0, status: 'idle' },
+    { model: pairedBase?.id || 'base', name: (pairedBase && shownModel(pairedBase)) || (loading ? 'Loading base model…' : 'Base model unavailable'), role: 'base', text: '', usage: null, seconds: 0, status: 'idle' },
+    { model: selectedModel?.id || 'trained', name: (selectedModel && shownModel(selectedModel)) || (loading ? 'Loading trained model…' : 'Choose a trained model'), role: 'trained', text: '', usage: null, seconds: 0, status: 'idle' },
   ];
   const draftUnsaved = UNSAVED.includes(draft.status);
   const showOptions = optionsOpen || !!error || !!handoffError || baseComparison && !loading && !pairReady || draftUnsaved;
@@ -380,7 +381,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const fittedAttachments = fitAttachments(attachments, CONVERSATION_CHARACTER_LIMIT - usedCharacters - replyReserve);
   const attachedCharacters = fittedAttachments.reduce((total, attachment) => total + attachment.text.length, 0);
   const contextWarning = attachments.length && selectedModel?.context_limit && estimateTokens(attachedCharacters + prompt.length) > selectedModel.context_limit
-    ? `About ${formatCount(estimateTokens(attachedCharacters + prompt.length))} tokens, but ${modelDisplayName(selectedModel.name)} reads ${formatCount(selectedModel.context_limit)}. Generation may refuse it or cut it off.` : '';
+    ? `About ${formatCount(estimateTokens(attachedCharacters + prompt.length))} tokens, but ${shownModel(selectedModel)} reads ${formatCount(selectedModel.context_limit)}. Generation may refuse it or cut it off.` : '';
   const maxOutputTokens = baseComparison ? sharedOutputLimit(selectedModel, pairedBase) : selectedModel?.max_tokens || 256;
   const settings = { compare, device, compareDevice, promptFormat, maxTokens, temperature, seed, system };
 
@@ -390,13 +391,13 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         options={[{ value: 'chat', label: t('chat.viewChat'), disabled: locked }, { value: 'compare', label: t('chat.viewCompare'), disabled: locked }, { value: 'tools', label: t('chat.viewTools'), disabled: locked }, { value: 'research', label: t('chat.viewResearch'), disabled: locked }]} />
       <Select className="chat-model-select" aria-label={baseComparison ? t('chat.trainedModel') : t('chat.model')} value={model} required disabled={busy} onChange={event => chooseModel(event.target.value)}>
         <option value="">{baseComparison ? t('chat.selectTrained') : t('chat.selectModel')}</option>
-        {(baseComparison ? trainedModels : models).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
+        {(baseComparison ? trainedModels : models).map(m => <option key={m.id} value={m.id}>{shownModel(m)}</option>)}
       </Select>
       {!baseComparison && <ChatPresets token={token} refreshKey={refreshKey} disabled={locked}
         current={{ system_prompt: system, temperature, max_tokens: maxTokens, seed, prompt_format: promptFormat }}
         onApply={preset => { const fitted = fitPreset(preset, selectedModel); setSystem(fitted.system_prompt); setTemperature(fitted.temperature); setMaxTokens(fitted.max_tokens); setSeed(fitted.seed); setPromptFormat(fitted.prompt_format); }}
         onError={setError} onNotice={setNotice} />}
-      {baseComparison && <Field className="chat-base-field" aria-label={t('chat.baseModel')} readOnly value={pairedBase ? modelDisplayName(pairedBase.name) : loading ? 'Loading base model…' : 'Base model unavailable for chat'} />}
+      {baseComparison && <Field className="chat-base-field" aria-label={t('chat.baseModel')} readOnly value={pairedBase ? shownModel(pairedBase) : loading ? 'Loading base model…' : 'Base model unavailable for chat'} />}
       <div className="chat-toolbar-actions">
         <Button type="button" disabled={locked} onClick={() => select(null)}><Plus size={16} aria-hidden="true" />{t('chat.newConversation')}</Button>
         <Menu label={t('chat.actions')} icon={<MoreHorizontal size={18} aria-hidden="true" />}>
@@ -420,14 +421,14 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p className={namedAnswers.length ? 'chat-notice chat-notice-saved' : 'chat-notice'} role="status">{notice}</p>}
     {loading && <p className="muted" role="status">{t('chat.loading')}</p>}
-    {!loading && unavailable.map(item => <p key={item.id} className="muted" role="status">{t('chat.unavailable', { name: modelDisplayName(item.name), reason: item.reason })}</p>)}
+    {!loading && unavailable.map(item => <p key={item.id} className="muted" role="status">{t('chat.unavailable', { name: shownModel(item), reason: item.reason })}</p>)}
     {baseComparison && !loading && !pairReady && (trainedModels.length > 0 || !unavailable.length) && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : 'No completed trained models are available for comparison. Complete a training run first.'}</p>}
     {!loading && models.length > 0 && !baseComparison && <ContextTip id="playground-compare">After a fine-tune, open <strong>Base vs trained</strong> to see side by side what your examples changed.</ContextTip>}
     {!loading && !models.length && !unavailable.length && <EmptyState kind="chat" title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}
-        conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} singleAnswer={singleAnswer}
+        conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel && shownModel(selectedModel)} singleAnswer={singleAnswer}
         onSwitchVersion={switchVersion} onSaveExample={saveExample} onRate={rateReply} onReport={reportBad} ratings={conversation?.reply_ratings}
         onStartEdit={(index, text) => setEditing({ index, text })} onChangeEdit={(index, text) => setEditing({ index, text })}
         onCancelEdit={() => setEditing(null)} onSubmitEdit={submitEdit} />}

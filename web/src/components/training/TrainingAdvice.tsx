@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { useEffect, useRef, useState } from 'react';
 import { Gauge, Sparkles, TriangleAlert } from 'lucide-react';
 import { Badge, Button, Disclosure, Notice, SegmentedControl, TextControl } from '../ui';
@@ -56,7 +57,7 @@ export function TrainingAdvice({ token, base, dataset, hardware, current, allowL
         <span className="training-advice-icon" aria-hidden="true"><Sparkles size={18} /></span>
         <div>
           <h2 id="training-advice-title">{t('advice.title')}</h2>
-          <p className="muted">{advice ? `${advice.model.name || t('advice.thisModel')} · ${t('advice.paramsOn', { params: formatParameters(advice.model.parameters), device: advice.hardware.name || BACKEND_LABELS[advice.hardware.backend] })}${advice.hardware.memory_bytes ? ` (${formatGiB(advice.hardware.memory_bytes)} ${BACKEND_LABELS[advice.hardware.backend] || advice.hardware.backend})` : ''}` : t('advice.intro')}</p>
+          <p className="muted">{advice ? `${shownModel(advice.model) || t('advice.thisModel')} · ${t('advice.paramsOn', { params: formatParameters(advice.model.parameters), device: advice.hardware.name || BACKEND_LABELS[advice.hardware.backend] })}${advice.hardware.memory_bytes ? ` (${formatGiB(advice.hardware.memory_bytes)} ${BACKEND_LABELS[advice.hardware.backend] || advice.hardware.backend})` : ''}` : t('advice.intro')}</p>
         </div>
       </div>
       {fit && <Badge tone={fit.status === 'fits' ? 'success' : fit.status === 'tight' ? 'caution' : 'error'}>{FIT_LABELS[fit.status]}</Badge>}

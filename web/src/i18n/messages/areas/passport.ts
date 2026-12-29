@@ -2,6 +2,7 @@ import type { Rows } from './column.ts';
 
 /** Model passport on a finished run: a signed card with the model's evidence. [English, Hebrew, Spanish, German] */
 export const passport = {
+  'passport.technicalName': ['Technical name:', 'שם טכני:', 'Nombre técnico:', 'Technischer Name:'],
   'passport.title': ['Model passport', 'דרכון מודל', 'Pasaporte del modelo', 'Modellpass'],
   'passport.hint': ['A signed card with what someone needs to trust and reuse this model: what it started from, what it learned from, how it scored, how fast it runs and where it came from.', 'כרטיס חתום עם כל מה שצריך כדי לסמוך על המודל ולהשתמש בו שוב: ממה התחיל, ממה למד, איך הוערך, כמה מהר הוא רץ ומאיפה הגיע.', 'Una ficha firmada con lo necesario para confiar en este modelo y reutilizarlo: de qué partió, de qué aprendió, cómo puntuó, qué tan rápido va y de dónde viene.', 'Eine signierte Karte mit allem, was man braucht, um diesem Modell zu vertrauen und es wiederzuverwenden: Ausgangsmodell, Daten, Bewertung, Geschwindigkeit und Herkunft.'],
   'passport.signedHere': ['Signed by this ModelAnvil', 'נחתם על ידי ModelAnvil הזה', 'Firmado por este ModelAnvil', 'Von diesem ModelAnvil signiert'],

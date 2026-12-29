@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { useEffect, useRef, useState } from 'react';
 import { GraduationCap, UsersRound } from 'lucide-react';
 import { Badge, Button, Disclosure, LinkButton, MultilineControl, Notice, RecordTable, Section, Select, Stat, StatRow } from '../ui';
@@ -48,7 +49,7 @@ export function StressTest({ token, onSavedSet }: { token: string; onSavedSet?: 
   const problem = briefProblem(brief);
   const report = summarize(results);
   const failures = results.filter(r => r.outcome === 'fail' || r.outcome === 'unsure');
-  const name = (id: string) => models.find(m => m.id === id)?.name ?? t('stress.model');
+  const name = (id: string) => { const found = models.find(m => m.id === id); return found ? shownModel(found) : t('stress.model'); };
 
   async function run() {
     const abort = new AbortController(); controller.current = abort;
@@ -125,8 +126,8 @@ export function StressTest({ token, onSavedSet }: { token: string; onSavedSet?: 
   return <Section title={t('stress.title')} description={t('stress.description')}>
     <Disclosure summary={<span className="stress-summary"><UsersRound size={16} aria-hidden="true" />{results.length ? t('stress.settings') : t('stress.setup')}</span>} variant="card" open={!results.length || undefined}>
       <div className="stress-form">
-        <Select label={t('stress.target')} value={target} onChange={e => setTarget(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint={t('stress.targetHint')} />
-        <Select label={t('stress.teacher')} value={teacher} onChange={e => setTeacher(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint={t('stress.teacherHint')} />
+        <Select label={t('stress.target')} value={target} onChange={e => setTarget(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: shownModel(m) }))} hint={t('stress.targetHint')} />
+        <Select label={t('stress.teacher')} value={teacher} onChange={e => setTeacher(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: shownModel(m) }))} hint={t('stress.teacherHint')} />
         <Select label={t('stress.conversations')} value={String(count)} onChange={e => setCount(Number(e.target.value))} disabled={running} options={STRESS_COUNTS.map(v => ({ value: String(v), label: tp('stress.users', v) }))} />
         <Select label={t('stress.turns')} value={String(turns)} onChange={e => setTurns(Number(e.target.value))} disabled={running} options={Array.from({ length: MAX_TURNS }, (_, i) => ({ value: String(i + 1), label: tp('stress.replies', i + 1) }))} />
       </div>

@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from modelanvil.api.views._workspace.common import _external_inference, selected_project
 from modelanvil.api.views._workspace.conversations import ConversationViewSet
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.builds import names
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.models import get_accessible_queryset
@@ -52,6 +53,7 @@ class ComparisonSerializer(serializers.ModelSerializer):
                 value.update(
                     model=str(request.model_version.model_version_id) if request.model_version_id is not None else request.provider_snapshot['id'],
                     name=request.model_version.model.name if request.model_version_id is not None else request.provider_snapshot['name'],
+                    built_version=names.built(request.model_version),
                     destination=request.provider_snapshot.get('endpoint', 'local execution host'),
                     credential_id=request.provider_snapshot.get('credential_id'),
                     requested_model=request.provider_snapshot.get('model'),
@@ -101,6 +103,10 @@ def _validate_comparison_responses(responses, messages, *, request, project):
     return sorted(results, key=lambda item: str(item[0].request_id))
 
 
+def _look_up_names(comparisons):
+    names.fill([asked.model_version for one in comparisons for asked in (one.first_request, one.second_request)])
+
+
 class ComparisonViewSet(TenantScopedViewSet):
     queryset = ChatComparison.objects.select_related(
         'conversation', 'first_request__model_version__model', 'second_request__model_version__model',
@@ -108,6 +114,11 @@ class ComparisonViewSet(TenantScopedViewSet):
     serializer_class = ComparisonSerializer
     lookup_field = 'comparison_id'
     http_method_names = ['get', 'post', 'head', 'options']
+
+    def paginate_queryset(self, queryset):
+        rows = super().paginate_queryset(queryset)
+        _look_up_names(rows or [])
+        return rows
 
     def get_queryset(self):
         selected_project()
@@ -189,19 +200,22 @@ class ComparisonViewSet(TenantScopedViewSet):
         def identity(record):
             if record.model_version_id is not None:
                 version = record.model_version
-                label = f'{version.model.name} · v{version.revision_no}' if version.revision_no > 1 else version.model.name
+                technical = f'{version.model.name} · v{version.revision_no}' if version.revision_no > 1 else version.model.name
+                label = names.text(names.built(version), technical)
                 return str(version.model_version_id), label
             return record.provider_snapshot['id'], record.provider_snapshot.get('name') or record.provider_snapshot['id']
 
-        names, battles = {}, []
-        for comparison in self.get_queryset().exclude(vote='').order_by('voted_at', 'pk'):
+        labels, battles = {}, []
+        comparisons = list(self.get_queryset().exclude(vote='').order_by('voted_at', 'pk'))
+        _look_up_names(comparisons)
+        for comparison in comparisons:
             (first, first_name), (second, second_name) = identity(comparison.first_request), identity(comparison.second_request)
-            names[first], names[second] = first_name, second_name
+            labels[first], labels[second] = first_name, second_name
             vote = comparison.vote
             if vote in ('A', 'B'):
                 vote = 'first' if (vote == 'A') == comparison.first_is_a else 'second'
             battles.append(Battle(first, second, vote, comparison.voted_at))
-        return Response(leaderboard(battles, names))
+        return Response(leaderboard(battles, labels))
 
     @action(detail=True, methods=['post'])
     def vote(self, request, *args, **kwargs):

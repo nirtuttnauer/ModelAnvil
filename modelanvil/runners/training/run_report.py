@@ -16,6 +16,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from modelanvil.builds import names
+
 # Thresholds are relative so they work for any loss scale.
 OVERFIT_RISE = 0.02      # validation loss 2% above its best at the end
 BARELY_LEARNED = 0.05    # training loss dropped less than 5% overall
@@ -145,7 +147,7 @@ def recipe(run) -> dict[str, Any]:
     return {
         'method': run.recipe_type,
         'base_model': {
-            'id': str(base.model_version_id), 'name': base.model.name, 'version': base.revision_no,
+            'id': str(base.model_version_id), 'name': base.model.name, **names.shown(base), 'version': base.revision_no,
         } if base else None,
         'source_repo': source.get('repo_id'),
         'dataset': {
@@ -204,7 +206,7 @@ def report(run, checkpoints=None) -> dict[str, Any]:
         'recipe': recipe(run),
         'duration_seconds': _duration(run),
         'tokens_per_second': _mean(speeds),
-        'output_model': {'id': str(output.model_version_id), 'name': output.model.name, 'version': output.revision_no} if output else None,
+        'output_model': {'id': str(output.model_version_id), 'name': output.model.name, **names.shown(output), 'version': output.revision_no} if output else None,
         'evaluation': latest_evaluation(output),
     }
 
@@ -231,6 +233,7 @@ def latest_evaluation(output) -> dict[str, Any] | None:
         'status': evaluation.status,
         'candidate_name': _version_name(evaluation.candidate_model_version),
         'baseline_name': _version_name(evaluation.baseline_model_version),
+        **names.shown(evaluation.candidate_model_version, 'candidate_'), **names.shown(evaluation.baseline_model_version, 'baseline_'),
         'suite_name': evaluation.suite_version.suite.name if evaluation.suite_version_id else None,
         'metrics': [{'key': m.key, 'slice_name': m.slice_name, 'value': m.value, 'sample_count': m.sample_count,
                      'uncertainty_interval': m.uncertainty_interval} for m in evaluation.metrics.all()],

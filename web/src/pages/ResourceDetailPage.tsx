@@ -1,3 +1,4 @@
+import { shownModel, type BuiltVersionName } from '../api/model-names';
 import { Button, DetailLayout, Disclosure, LinkButton, PropertiesPanel, Section, StatusBadge, TextControl, When } from '../components/ui';
 import { Identifier } from '../components/shared/Identifier';
 import { LineagePanel, type LineagePath } from '../components/shared/LineagePanel';
@@ -18,7 +19,7 @@ interface Lineage {
   capabilities?: { train: boolean; annotate: boolean; limits: string };
 }
 interface RecordDetail extends Record<string, unknown> {
-  model_name?: string; dataset_name?: string; revision_no: number;
+  model_name?: string; built_version?: BuiltVersionName | null; dataset_name?: string; revision_no: number;
   capabilities?: { train: { eligible: boolean }; evaluate: { eligible: boolean }; chat: { eligible: boolean } };
 }
 
@@ -36,7 +37,8 @@ export function ResourceDetailPage({ token, kind, id, refreshKey }: { token: str
     return () => c.abort();
   }, [token, path, kind, refreshKey, retry, query, cursor]);
   const paths: LineagePath[] = [];
-  const current = { kind: kind === 'model-version' ? t('res.kind.model') : t('res.kind.dataset'), name: record?.model_name || record?.dataset_name || t('res.exact'), id, revision: record?.revision_no, href: resourceHash(kind, id) };
+  const shown = record ? shownModel(record) || record.dataset_name || t('res.exact') : t('res.exact'), name = shown;
+  const current = { kind: kind === 'model-version' ? t('res.kind.model') : t('res.kind.dataset'), name: shown, id, revision: record?.built_version ? undefined : record?.revision_no, href: resourceHash(kind, id) };
   for (const run of lineage?.training_runs || []) {
     const inputs: LineagePath['nodes'] = [];
     if (run.dataset_revision) inputs.push(run.dataset_revision === id ? current : { kind: t('res.kind.dataset'), name: t('res.pinnedDataset'), id: run.dataset_revision, href: resourceHash('dataset-revision', run.dataset_revision) });
@@ -51,7 +53,6 @@ export function ResourceDetailPage({ token, kind, id, refreshKey }: { token: str
     for (const run of lineage?.evaluations || []) paths.push({ label: t('res.path.evaluation'), nodes: [current, { kind: t('res.kind.evaluation'), name: t('res.recordedEvaluation'), id: run.run_id, state: run.status, href: runHash('evaluation', run.run_id) }] });
     for (const release of lineage?.releases || []) paths.push({ label: t('res.path.release'), nodes: [current, { kind: t('res.kind.release'), name: t('res.recordedRelease'), id: release.release_version_id, revision: release.revision_no, state: release.status, href: `#releases?release_version=${release.release_version_id}` }] });
   }
-  const name = record?.model_name || record?.dataset_name || t('res.exact');
   const state = typeof record?.state === 'string' ? record.state : undefined;
   const actions = record && lineage ? [
     ...((kind === 'model-version' ? record.capabilities?.train.eligible : lineage.capabilities?.train) ? [{ href: handoffHash('training', kind, id), label: t('res.train') }] : []),
