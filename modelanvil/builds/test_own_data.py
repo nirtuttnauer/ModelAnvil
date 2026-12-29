@@ -17,6 +17,9 @@ from rest_framework.test import APIClient
 from modelanvil.agent_access import tools
 from modelanvil.artifacts.models import DatasetRevision, LineageEdge
 from modelanvil.builds import own_data, pipeline, teacher
+from modelanvil.data import copies
+from modelanvil.data.dataset_health import health_report
+from modelanvil.data.test_copies import SENTENCES, framed
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.tests import fake_chat
 from modelanvil.core.tenancy import reset_context, set_active_project, set_active_tenant
@@ -107,7 +110,24 @@ class SplitTests(SimpleTestCase):
         self.assertEqual(seen['split']['dropped'], {'copy': 2})
         for tested in seen['test']:
             for learned in seen['train']:
-                self.assertLess(teacher.similarity(tested['input'], learned['input']), teacher.NEAR_COPY)
+                self.assertLess(copies.similarity(tested['input'], learned['input']), copies.NEAR_COPY)
+
+    def test_the_same_sentence_with_another_greeting_or_ending_is_never_learned_and_tested(self):
+        items = framed(122)
+        made = prepared([(text, LABELS[SENTENCES.index(sentence) % 3]) for text, sentence in items])
+        seen = own_data.examine(made, spec_for())
+        said = {n: sentence for n, (_, sentence) in enumerate(items, start=1)}
+        self.assertTrue(seen['test'])
+        self.assertFalse({said[r['row']] for r in seen['test']} & {said[r['row']] for r in seen['train']})
+        # The test is small because the file holds few different messages, and the person is told so before the start.
+        self.assertIn('small_test', {item['code'] for item in own_data.checks(seen, spec_for())})
+        # The check of the file counts the same copies.
+        health = health_report(list(enumerate(made['rows'], start=1)))
+        self.assertEqual(health['fixable']['near_duplicates'], [r['row'] for r in seen['dropped']['copy']])
+
+    def test_a_row_that_asks_a_test_case_with_another_greeting_is_not_trained_on(self):
+        train = [row(n, 'bugs') for n in range(20)] + [{**row(20, 'bugs'), 'input': 'Hello! The save button does not react'}]
+        self.assertEqual(own_data.repeating(train, ['The save button does not react. It has been like this for two days']), {20})
 
     def test_counts_add_up_to_the_file(self):
         items = [(message(n), LABELS[n % 3]) for n in range(100)] + [(message(1), 'bugs'), (message(500), ''), (message(501), 'spam'), ('word ' * 200, 'bugs'),
@@ -267,7 +287,7 @@ class FillTests(SimpleTestCase):
             return fake_chat()(messages, *args)
         examples = teacher.write_examples(self.brief, chat, taken=lambda: [secret])['examples']
         self.assertEqual(examples[0]['status'], 'repeat')
-        self.assertFalse([e for e in examples if e['status'] == 'verified' and teacher.similarity(e['input'], secret) >= teacher.NEAR_COPY])
+        self.assertFalse([e for e in examples if e['status'] == 'verified' and copies.similarity(e['input'], secret) >= copies.NEAR_COPY])
         self.assertNotIn(secret, ''.join(asked))
 
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWords, languageName } from '../src/api/build-words.ts';
+import { buildWords, checkWords, languageName } from '../src/api/build-words.ts';
 import { toolWords } from '../src/api/tool-words.ts';
 import { setLocale } from '../src/i18n/index.ts';
 import { steps } from '../src/i18n/messages/areas/steps.ts';
@@ -44,6 +44,20 @@ test('names and notes of steps are shown in the chosen language', () => {
     assert.equal(buildWords('A teacher model writes 40 German test cases first, spread over the labels. Training never sees them.'),
       'Un modelo profesor escribe primero 40 casos de prueba en alemán, repartidos entre las etiquetas. El entrenamiento nunca los ve.');
   });
+});
+
+test('decimals are written as the reader writes them', () => {
+  const disk = 'Waiting for disk space: this step needs about 13.0 GB of free disk space and 3.5 GB is free.';
+  inLanguage('de', () => { const text = buildWords(disk); assert.ok(text.includes('13,0') && text.includes('3,5'), text); });
+  inLanguage('he', () => assert.ok(buildWords(disk).includes('3.5')));
+});
+
+test('labels that hold "and" are not taken apart', () => {
+  const check = { code: 'similar_labels', message: 'returns and refunds and Returns and Refunds differ only in capitals or spacing. Join them if they mean the same.',
+    action: { kind: 'merge', labels: ['returns and refunds'], into: 'Returns and Refunds' } };
+  inLanguage('de', () => assert.equal(checkWords(check),
+    `\u2068returns and refunds\u2069 und \u2068Returns and Refunds\u2069 unterscheiden sich nur in Großschreibung oder Leerzeichen. ${steps['steps.check.joinSame'][3]}`));
+  assert.equal(checkWords(check), check.message);
 });
 
 test('text with a part that is not known stays whole, in English', () => {

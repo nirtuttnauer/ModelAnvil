@@ -60,6 +60,32 @@ test('a new person with a file goes from sign-up to a running build, and every b
   await expect(other.getByRole('region', { name: 'Overnight builds' })).toBeVisible();
   await expect(other.locator('.guide-card')).toHaveCount(0);
   await openPage(other, 'get-started', /needs your check$/);
+  // Only what is done has a tick: this computer is not ready, and no model that writes examples was set up.
+  await expect(other.locator('#first-run-start')).toHaveAttribute('data-state', 'done');
+  await expect(other.locator('#first-run-computer')).toHaveAttribute('data-state', 'waiting');
+  await expect(other.locator('#first-run-computer')).toContainText('Training waits for this computer.');
+  await expect(other.locator('#first-run-model')).toHaveAttribute('data-state', 'waiting');
+});
+
+test('a computer without the starter model asks once, says how big it is, and goes on by itself', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
+  let state = 'needed';
+  const starter = () => ({ state, repo_id: 'HuggingFaceTB/SmolLM2-1.7B-Instruct', bytes: 3_422_777_952, can_allow: true });
+  await page.route('**/api/v1/fine-tuning/options/', async route => {
+    const response = await route.fetch(), body = await response.json();
+    body.compute = { ...body.compute, available: state === 'ready', device: state === 'ready' ? 'mps:0' : null, ...(state === 'ready' ? {} : { starter_model: starter() }) };
+    await route.fulfill({ response, json: body });
+  });
+  await page.route('**/api/v1/fine-tuning/starter-model/', route => { state = 'downloading'; return route.fulfill({ status: 202, json: starter() }); });
+  await page.route('**/api/v1/model-builds/', route => route.fulfill({ json: { results: [] } }));
+  await page.goto('/#get-started');
+  const step = page.locator('#first-run-computer');
+  await expect(step.getByText('SmolLM2-1.7B-Instruct, about 3.4\u00a0GB, downloaded once from Hugging Face.', { exact: false })).toBeVisible();
+  await expect(step.getByText('run_local')).toHaveCount(0);
+  await step.getByRole('button', { name: 'Download the starter model' }).click();
+  await expect(step.getByRole('status')).toContainText('Downloading SmolLM2-1.7B-Instruct');
+  state = 'ready';
+  await expect(step.getByText('Apple Silicon GPU')).toBeVisible({ timeout: 10_000 });
 });
 
 test('an example, a file and a description reach the same start button', async ({ page }) => {

@@ -2,7 +2,7 @@ import type { Rows } from './column.ts';
 
 /** Failure inbox: bad answers from deployed models become training fixes or regression tests. [en, he, es, de] */
 export const inbox = {
-  'nav.inbox': ['Inbox', 'תיבת התיקונים', 'Bandeja', 'Eingang'],
+  'nav.inbox': ['Inbox', 'תיבת הטעויות', 'Bandeja', 'Eingang'],
   'desc.inbox': ['Bad answers from your models. Turn each one into a training fix or a test in one click.', 'תשובות גרועות מהמודלים שלכם. הפכו כל אחת לתיקון לאימון או לבדיקה בלחיצה אחת.', 'Respuestas malas de tus modelos. Convierte cada una en una corrección de entrenamiento o en una prueba con un clic.', 'Schlechte Antworten deiner Modelle. Mach aus jeder mit einem Klick eine Trainingskorrektur oder einen Test.'],
   'inbox.title': ['Every bad answer makes the model better', 'כל תשובה גרועה משפרת את המודל', 'Cada respuesta mala mejora el modelo', 'Jede schlechte Antwort macht das Modell besser'],
   'inbox.intro': ['Your apps, the Playground and your live models send bad answers here. Fix one and it becomes a training example for the next version. Or make it a test, and every new version is checked against it. A question is used for one or the other, never both, so tests stay fair.', 'האפליקציות, מגרש המשחקים והמודלים הפעילים שלכם שולחים לכאן תשובות גרועות. תקנו אחת והיא תהפוך לדוגמת אימון לגרסה הבאה. או הפכו אותה למבחן, וכל גרסה חדשה תיבדק מולו. כל שאלה משמשת לאחד מהשניים, אף פעם לא לשניהם, כדי שהמבחנים יישארו הוגנים.', 'Tus apps, el Playground y tus modelos en uso envían aquí las respuestas malas. Corrige una y se convierte en un ejemplo para la próxima versión. O conviértela en una prueba y cada versión nueva se comprobará con ella. Cada pregunta se usa para una cosa u otra, nunca para ambas, así las pruebas siguen siendo justas.', 'Deine Apps, der Playground und deine Live-Modelle schicken schlechte Antworten hierher. Korrigiere eine, und sie wird ein Trainingsbeispiel für die nächste Version. Oder mach einen Test daraus, gegen den jede neue Version geprüft wird. Eine Frage dient dem einen oder dem anderen, nie beidem, damit Tests fair bleiben.'],
@@ -101,14 +101,14 @@ export const inbox = {
   'chat.ratingRemoved': ['Rating removed.', 'הדירוג הוסר.', 'Valoración eliminada.', 'Bewertung entfernt.'],
   'chat.ratingCount': ['{up} good and {down} bad answers rated', 'דורגו {up} תשובות טובות ו-{down} גרועות', '{up} respuestas buenas y {down} malas', '{up} gute und {down} schlechte Antworten bewertet'],
   'chat.badAnswer': ['Bad answer', 'תשובה גרועה', 'Respuesta mala', 'Schlechte Antwort'],
-  'chat.badAnswerTitle': ['Rate this reply as bad and send it to the failure inbox', 'דירוג התשובה כגרועה ושליחתה לתיבת הכשלים', 'Valorar esta respuesta como mala y enviarla a la bandeja de fallos', 'Diese Antwort als schlecht bewerten und an den Fehler-Eingang senden'],
+  'chat.badAnswerTitle': ['Rate this reply as bad and send it to the Inbox', 'דירוג התשובה כגרועה ושליחתה לתיבת הטעויות', 'Valorar esta respuesta como mala y enviarla a la Bandeja', 'Diese Antwort als schlecht bewerten und an den Eingang senden'],
   'chat.report.title': ['Report a bad answer', 'דיווח על תשובה גרועה', 'Informar de una respuesta mala', 'Schlechte Antwort melden'],
-  'chat.report.desc': ['It goes to the failure inbox, where you can fix it into training data or make it a test.', 'היא תגיע לתיבת הכשלים, שם תוכלו לתקן אותה לנתוני אימון או להפוך אותה לבדיקה.', 'Irá a la bandeja de fallos, donde podrás corregirla para entrenar o convertirla en prueba.', 'Sie landet im Fehler-Eingang. Dort kannst du sie zu Trainingsdaten korrigieren oder einen Test daraus machen.'],
+  'chat.report.desc': ['It goes to the Inbox, where you can fix it into training data or make it a test.', 'היא תגיע לתיבת הטעויות, שם תוכלו לתקן אותה לנתוני אימון או להפוך אותה לבדיקה.', 'Irá a la Bandeja, donde podrás corregirla para entrenar o convertirla en prueba.', 'Sie landet im Eingang. Dort kannst du sie zu Trainingsdaten korrigieren oder einen Test daraus machen.'],
   'chat.report.reason': ['What went wrong', 'מה השתבש', 'Qué salió mal', 'Was ist schiefgelaufen'],
   'chat.report.note': ['Note (optional)', 'הערה (לא חובה)', 'Nota (opcional)', 'Notiz (optional)'],
-  'chat.report.send': ['Send to inbox', 'שליחה לתיבה', 'Enviar a la bandeja', 'An den Eingang senden'],
+  'chat.report.send': ['Send to the Inbox', 'שליחה לתיבת הטעויות', 'Enviar a la Bandeja', 'An den Eingang senden'],
   'chat.report.sending': ['Sending…', 'שולח…', 'Enviando…', 'Wird gesendet…'],
-  'chat.report.sent': ['Sent to the failure inbox.', 'נשלח לתיבת הכשלים.', 'Enviado a la bandeja de fallos.', 'An den Fehler-Eingang gesendet.'],
+  'chat.report.sent': ['Sent to the Inbox.', 'נשלח לתיבת הטעויות.', 'Enviado a la Bandeja.', 'An den Eingang gesendet.'],
   'self.off': ['Live models that improve themselves are experimental and off on this server. An administrator can turn them on with {flag}=1.', 'מודלים פעילים שמשפרים את עצמם הם ניסיוניים וכבויים בשרת הזה. מנהל יכול להפעיל אותם עם {flag}=1.', 'Los modelos en uso que se mejoran solos son experimentales y están desactivados en este servidor. Un administrador puede activarlos con {flag}=1.', 'Live-Modelle, die sich selbst verbessern, sind experimentell und auf diesem Server aus. Ein Admin kann sie mit {flag}=1 einschalten.'],
   'self.title': ['Let live models improve themselves', 'מודלים פעילים שמשפרים את עצמם', 'Modelos en uso que se mejoran solos', 'Live-Modelle, die sich selbst verbessern'],
   'self.experimental': ['Experimental', 'ניסיוני', 'Experimental', 'Experimentell'],
