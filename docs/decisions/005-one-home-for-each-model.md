@@ -66,6 +66,10 @@ It keeps its number, so the list shows what was tried, and carrying it on keeps 
 
 A version goes live through the model's main deployment, under the name for apps. The first time any version is deployed, that deployment becomes the main one. Rolling back moves the same deployment to the version before; it changes no version number and no score. If someone points the deployment at a model that isn't one of the versions, the page says so instead of naming a version. Removing the deployment leaves the model and its versions, and going live again uses the same name.
 
+### History
+
+The page tells what happened to the model. `builds/timeline.py` puts it together when the page is read, from the builds and from the deployment's memory, so nothing is stored twice. It holds counts and never a question, an answer or an example. A version's score stands beside an earlier one only when their tests have the same digest. A person or a reason that wasn't recorded is said to be missing.
+
 ### Delete
 
 - Deleting one version leaves every other version with its number, score, trained model and test. What several versions share, such as a test or a dataset, stays until the last one that uses it is gone.
@@ -84,6 +88,6 @@ The steps that delete files and records are separate work. `builds/homes.py` has
 
 ## Verification
 
-`modelanvil/builds/test_homes.py` covers numbering, old builds, names, joining, project separation, roles and the number of queries.
+`modelanvil/builds/test_homes.py` covers numbering, old builds, names, joining, project separation, roles and the number of queries. `modelanvil/builds/test_timeline.py` covers the history.
 
 Look at this decision again if models are shared between projects, or if one model needs several main deployments, such as a test one and a live one.
