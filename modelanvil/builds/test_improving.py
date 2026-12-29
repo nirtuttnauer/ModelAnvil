@@ -1,5 +1,6 @@
 """From corrected answers to a new live version, over the API. Datasets, plans and deployments are real; only the models are stand-ins."""
 import json
+import uuid
 from unittest.mock import patch
 
 from modelanvil.agent_access import tools
@@ -33,7 +34,7 @@ class Improving(test_own_data.OwnBuildTests):
         self.url = f'built-models/{self.model.model_id}'
 
     def registered(self):
-        number = ModelVersion.all_objects.filter(model=self.family).count() + 1
+        number = max(ModelVersion.all_objects.filter(model=self.family).values_list('revision_no', flat=True), default=0) + 1
         return ModelVersion.all_objects.create(tenant_id=self.tenant.pk, model=self.family, revision_no=number, tokenizer=self.tokenizer, architecture_ref='llama')
 
     def reply(self, model, messages):
@@ -55,7 +56,7 @@ class Improving(test_own_data.OwnBuildTests):
 
         def train(ctx, args):
             self.trained_on = DatasetRevision.all_objects.get(pk=args['dataset_revision'])
-            return {'run': {'run_id': f'r{made.pk}'}, 'steps': 30}
+            return {'run': {'run_id': str(uuid.uuid4())}, 'steps': 30}
         with patch.object(tools, 'rows', return_value=[]), patch.object(pipeline, 'gpu_for', return_value=None), \
              patch.object(pipeline, 'chat_with', side_effect=chat_with), \
              patch.object(pipeline, 'trained_models', return_value=(str(made.model_version_id), str(self.base.model_version_id))), \
@@ -286,6 +287,26 @@ class NextVersionTests(Improving):
         self.assertIn(str(other.model_version_id), {model for model, _ in self.asked})
         self.assertIsNone(pipeline.evaluation_of(done)['against_version'])  # it is no version of this model
         self.use(done, {'outcome': 'better'})
+
+    def test_the_first_version_can_be_deleted_after_later_ones(self):
+        """The fixed test, which every version shares, still says which build wrote it. That is no reason to keep that build."""
+        self.ten_fixes()
+        second = self.finish(self.begin()['build_id'])
+        self.use(second, {'outcome': 'no_clear_difference'})
+        self.ten_fixes(2000)
+        third = self.finish(self.begin()['build_id'])
+        self.first.refresh_from_db()
+        self.assertEqual({third.test_version_id, second.test_version_id}, {self.first.test_version_id})
+        self.assertIn(str(self.first.build_id), json.dumps(self.first.test_version.origin))
+        path = f'model-builds/{self.first.build_id}/deletion'
+        shown = self.get(path)
+        self.assertIn('build', [item['kind'] for item in shown['removed']])
+        self.assertEqual([item['kind'] for item in shown['kept'] if item['reason'] != 'yours'], ['test'])
+        self.assertEqual(self.post(path, {'digest': shown['digest'], 'source': False}, 202)['state'], 'done')
+        self.assertFalse(ModelBuild.all_objects.filter(pk=self.first.pk).exists())
+        self.assertEqual(self.get(f'model-builds/{third.build_id}')['status'], 'completed')
+        self.ten_fixes(3000)
+        self.assertEqual(self.finish(self.begin()['build_id']).status, 'completed')
 
     def test_a_failed_or_cancelled_build_gives_its_fixes_back_and_resuming_adds_none_twice(self):
         self.ten_fixes()

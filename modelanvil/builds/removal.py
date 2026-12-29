@@ -137,6 +137,11 @@ def _tried(build):
     return list(rows('runners.ModelDeployment').filter(pk__in=_trials(build).values('deployment')).order_by('name').values_list('name', flat=True))
 
 
+def holding(plan) -> list[str] | None:
+    """What keeps the build itself, or None when it goes. Nothing it made is deleted without it."""
+    return next(([user['name'] or user['kind'] for user in users] for unit, users in plan.staying if unit.kind == 'build'), None)
+
+
 def stop(deletion) -> None:
     """End the build's work. New records and files could still appear until its runner and its training have let go."""
     build = _build(deletion)
@@ -144,6 +149,8 @@ def stop(deletion) -> None:
         return
     if names := serving(build):
         raise Refused('in_use', names)
+    if (names := holding(plan_for(build, with_source=bool(deletion.options.get('source'))))) is not None:
+        raise Refused('needed', names)
     halt(build)
     build.refresh_from_db()
     if pipeline.claimed(build, timezone.now()):
@@ -168,6 +175,8 @@ def remove(deletion):
     if names := serving(build):
         raise Refused('in_use', names)
     plan = plan_for(build, with_source=bool(deletion.options.get('source')))
+    if (names := holding(plan)) is not None:
+        raise Refused('needed', names)
     home, version = build.model_id, build.output_version
     gone = {unit.kind for unit in plan.going}
     if version and 'model' in gone:

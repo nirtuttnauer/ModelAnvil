@@ -60,7 +60,9 @@ HISTORY |= {'runners.DeploymentCanary': ~Q(status='running'), 'runners.Evaluatio
             'runners.ImprovementCycle': Q(status__in=('promoted', 'held', 'failed'))}
 
 # Columns that only say what a finished record was compared with or came from. The other columns of the record still count.
-CAME_FROM = {'builds.ModelBuild': (Q(status__in=('completed', 'cancelled')), ('previous', 'result'))}
+CAME_FROM = {'builds.ModelBuild': (Q(status__in=('completed', 'cancelled')), ('previous', 'result')),
+             # A fixed blind test says which build wrote it. All versions of the model share the test, and it holds its own cases.
+             'runners.EvaluationSuiteVersion': (Q(schema_id='blind_test_v1'), ('origin', 'cases'))}
 
 # Saved answers to repeated requests and messages between services: copies, removed when they name what is deleted.
 COPIES = ('core.IdempotencyKey', 'jobs.OutboxEvent')
@@ -391,13 +393,14 @@ def kinds() -> dict[str, Kind]:
 
 
 def start(kind: str, target, project, options: dict, *, tenant=None) -> Deletion:
-    """Write the deletion down, or take up one that was refused before."""
+    """Write the deletion down, or take up one that was refused before. Callers have seen that the target exists, so one that
+    is marked as done did not remove it and starts over too."""
     deletion, new = Deletion.all_objects.select_for_update().get_or_create(
         tenant_id=tenant or project.tenant_id, kind=kind, target=target, defaults={'project': project, 'options': options})
     if not new:
         Deletion.all_objects.filter(pk=deletion.pk).update(next_at=timezone.now(), error='')
-        if deletion.state == Deletion.State.REFUSED:
-            Deletion.all_objects.filter(pk=deletion.pk).update(state=Deletion.State.STOPPING, options=options, summary={})
+        if deletion.state in (Deletion.State.REFUSED, Deletion.State.DONE):
+            Deletion.all_objects.filter(pk=deletion.pk).update(state=Deletion.State.STOPPING, options=options, summary={}, finished_at=None)
         deletion.refresh_from_db()
     return deletion
 

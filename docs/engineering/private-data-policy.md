@@ -146,6 +146,8 @@ An open build has **Delete this build** (`/api/v1/model-builds/{build_id}/deleti
 
 The key is switched off first, and running work is stopped and waited for. All records then go in one transaction that also writes down the files to remove, so a stop at any point is carried on by the clean-up service or by "Try again" without leaving a file behind. A table the deletion does not know counts as a use, so it keeps too much, never too little.
 
+A build that something still needs, such as a next version that is being built from it, is refused as a whole: the list names what needs it, and nothing is deleted or reported as deleted. A blind test that later versions share stays with them and does not hold back the build that wrote it.
+
 A next version of a model is trained on a copy of the rows of the version before it, so those rows stay with it. The list names those versions. A deletion does not reach backups made earlier, files that were exported or uploaded, copies teammates took from the exchange, or text a connected model already received. Audit events from before names were left out of them can still hold the name of a build or deployment. SQLite's pages are overwritten and its log is emptied; a disk or a server database may keep old blocks until they are reused.
 
 Code: `modelanvil/ops/deletion.py`, `modelanvil/builds/removal.py`.

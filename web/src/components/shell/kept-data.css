@@ -3,7 +3,7 @@
   .kept-data { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); overflow-wrap: anywhere; }
   .kept-data .table-scroll { max-height: none; overflow-wrap: normal; }
   .kept-data .table-scroll td { vertical-align: top; white-space: normal; overflow-wrap: break-word; }
-  .kept-data .table-scroll td:last-child { white-space: nowrap; }
+  .kept-data .table-scroll td:nth-child(3), .kept-data .table-scroll td:last-child { white-space: nowrap; }
   .kept-data td strong { display: block; font-weight: var(--weight-medium); }
   .kept-data td small { display: block; color: var(--text-secondary); font-size: var(--type-13); }
   .kept-data td small a { color: inherit; font-weight: inherit; text-decoration: underline; }

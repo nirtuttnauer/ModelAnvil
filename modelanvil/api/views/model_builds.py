@@ -509,6 +509,8 @@ class ModelBuildDeletion(APIView):
                     raise serializers.ValidationError(f'This version is in use as "{used[0]}". Make another version live or take it out of use first.')
                 if shown['digest'] != data['digest']:
                     return Response({'state': None, 'changed': True, **shown}, status=409)
+                if all(item['kind'] != 'build' for item in shown['removed']):
+                    raise serializers.ValidationError('Something else still needs this build, so nothing was deleted. The list says what.')
                 found = deletion.start(removal.KIND, build.build_id, build.project, {'source': source})
                 removal.halt(build)  # its key stops working now, not when the background gets to it
                 record_audit('model_build.delete', 'model_build', build.build_id, input_snapshot={
@@ -521,4 +523,7 @@ class ModelBuildDeletion(APIView):
 
     @staticmethod
     def begun(build_id):
-        return Deletion.objects.filter(kind=removal.KIND, target=build_id, project_id=get_active_project()).first()
+        found = Deletion.objects.filter(kind=removal.KIND, target=build_id, project_id=get_active_project()).first()
+        # An earlier version could mark a deletion as done that had removed nothing. The build is still there, so nothing was begun.
+        done = found is not None and found.state == Deletion.State.DONE
+        return None if done and ModelBuild.objects.filter(build_id=build_id, project_id=get_active_project()).exists() else found
