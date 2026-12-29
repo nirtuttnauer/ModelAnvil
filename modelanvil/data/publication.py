@@ -78,6 +78,13 @@ def _read_verified_input(artifact, backend):
     return bytes(raw)
 
 
+def _keep_a_lone_group_for_training(prepared):
+    """One group can't be divided. Chance used to send some whole files to the test, which left nothing to train on."""
+    if prepared["source_group_count"] == 1:
+        prepared["split_manifest"] = {"train": [row["sample_id"] for row in prepared["rows"]], "validation": [], "test": []}
+        prepared["recipe"]["lone_group"] = "train"
+
+
 def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=10,
                    detect=None, dedup=None, protected=None, near_threshold=3, min_text_chars=None,
                    source_format="jsonl", text_field="text", group_field=None, chunk_characters=None, source_mapping=None):
@@ -116,11 +123,15 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
             if "report" in sources:
                 prepared["source_preparation_report"] = sources["report"]
                 prepared["source_dropped"] = sources["dropped"]
+        if source_format not in ("jsonl", "training"):
+            _keep_a_lone_group_for_training(prepared)
         if source_format != "jsonl":
             prepared["recipe"]["extraction"] = {"version": "modelanvil.training-records.v1" if source_format == "training" else VERSION, "source_format": source_format,
                 "input_sha256": hashlib.sha256(raw).hexdigest(), "text_field": text_field, "group_field": group_field}
             if mapping:
                 prepared['recipe']['extraction']['source_mapping'] = mapping
+            if source_format in ("csv", "json") and group_field is None:
+                prepared["recipe"]["extraction"]["grouping"] = "record_text"
             if source_format == "pdf":
                 prepared["recipe"]["extraction"]["pdf_parser"] = f"pypdf=={PDF_VERSION}"
         if source_format != "jsonl" or chunk_characters is not None:

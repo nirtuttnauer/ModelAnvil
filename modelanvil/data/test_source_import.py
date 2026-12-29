@@ -6,6 +6,7 @@ import zipfile
 
 from django.test import SimpleTestCase
 from contracts.validate import validate_envelope
+from modelanvil.data.publication import prepare_source
 from modelanvil.data.source_import import extract_source
 
 
@@ -31,6 +32,34 @@ class SourceImportTests(SimpleTestCase):
                 validate_envelope(row)
                 self.assertEqual(row["provenance"]["source_snapshot_ref"], "sha256:" + hashlib.sha256(raw).hexdigest())
                 self.assertEqual(row["provenance"]["content_sha256"], hashlib.sha256(row["blocks"][0]["text"].encode()).hexdigest())
+
+    def test_records_without_a_group_field_are_groups_of_their_own(self):
+        records = ["First message", "Second message", "  first   MESSAGE "]
+        sources = {"csv": ("text\n" + "\n".join(records)).encode(), "json": json.dumps([{"text": text} for text in records]).encode()}
+        for fmt, raw in sources.items():
+            groups = [row["source_group_id"] for row in extract_source(raw, source_format=fmt)]
+            self.assertEqual(groups[0], groups[2], "the same text stays together")
+            self.assertEqual(len(set(groups)), 2)
+
+    def test_a_file_of_records_is_divided_between_the_splits(self):
+        for seed in range(12):
+            raw = ("text\n" + "\n".join(f"File {seed} message {n}" for n in range(1000))).encode()
+            with self.subTest(seed=seed):
+                counts = {name: len(ids) for name, ids in prepare_source(raw, source_format="csv")[0]["split_manifest"].items()}
+                self.assertEqual(sum(counts.values()), 1000)
+                self.assertTrue(700 < counts["train"] < 900 and counts["validation"] > 50 and counts["test"] > 50, counts)
+
+    def test_one_group_is_never_sent_to_the_test(self):
+        # Chance sent about one whole file in five to a held-out split.
+        for number in range(40):
+            text = f"Page {number} of the handbook"
+            for raw, options in [(f"text,team\n{text},a\n{text} again,a\n".encode(), {"source_format": "csv", "group_field": "team", "split_seed": str(number)}),
+                                 (docx('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                                       f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>'), {"source_format": "docx", "chunk_characters": 32})]:
+                with self.subTest(number=number, source=options["source_format"]):
+                    prepared = prepare_source(raw, **options)[0]
+                    self.assertEqual(len(prepared["split_manifest"]["train"]), prepared["row_count"])
+                    self.assertEqual(prepared["recipe"]["lone_group"], "train")
 
     def test_default_group_protects_whole_source_and_docx_extracts_body_table_text(self):
         raw = docx('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'

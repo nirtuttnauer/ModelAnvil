@@ -36,6 +36,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Preparing a CSV or JSON file on the Data page without a group field divides its rows between training, validation and test. Before, the whole file went to one of them, and about one file in five went entirely to validation or test, which left nothing to train on. A document, or a file with a single group, now always goes to training. Datasets you already prepared stay as they are; prepare the file again to divide it. (NNN)
 - The Settings menu scrolls in a low window or on a phone, so its last items, such as disconnecting the browser, can be reached. (404)
 - The audit history shows what the clean-up service removed as soon as it opens, without changing its filters. Opening the Inbox no longer removes expired failures without an entry; it hides them, and the clean-up service removes them and writes it down. (389)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)

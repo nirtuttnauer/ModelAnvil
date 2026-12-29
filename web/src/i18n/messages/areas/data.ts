@@ -27,7 +27,7 @@ export const data = {
   'data.format.pdf': ['PDF page text', 'טקסט עמודי PDF', 'Texto de páginas PDF', 'PDF-Seitentext'],
   'data.textField': ['Text field', 'שדה טקסט', 'Campo de texto', 'Textfeld'],
   'data.groupField': ['Group field', 'שדה קבוצה', 'Campo de grupo', 'Gruppenfeld'],
-  'data.groupFieldHint': ['Optional. Keeps related rows in the same split.', 'רשות. שומר שורות קשורות באותה חלוקה.', 'Opcional. Mantiene juntas las filas relacionadas.', 'Optional. Hält zusammengehörige Zeilen in derselben Aufteilung.'],
+  'data.groupFieldHint': ['Optional. Keeps related rows in the same split. Without it, each row is split on its own.', 'רשות. שומר שורות קשורות באותה חלוקה. בלעדיו, כל שורה מחולקת בנפרד.', 'Opcional. Mantiene juntas las filas relacionadas. Sin él, cada fila se reparte por separado.', 'Optional. Hält zusammengehörige Zeilen in derselben Aufteilung. Ohne Feld wird jede Zeile einzeln zugeteilt.'],
   'data.sourceFile': ['Source file', 'קובץ מקור', 'Archivo de origen', 'Quelldatei'],
   'data.sourceFileHint': ['Up to 16 MiB and 10,000 examples.', 'עד 16 MiB ו-10,000 דוגמאות.', 'Hasta 16 MiB y 10.000 ejemplos.', 'Bis zu 16 MiB und 10.000 Beispiele.'],
   'data.splitOptions': ['Split and cleanup options', 'אפשרויות חלוקה וניקוי', 'Opciones de partición y limpieza', 'Aufteilung und Bereinigung'],
