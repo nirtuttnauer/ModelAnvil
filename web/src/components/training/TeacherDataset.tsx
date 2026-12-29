@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, ShieldCheck, Sparkles } from 'lucide-react';
 import { Badge, Button, Checkbox, Disclosure, Field, MultilineControl, Notice, SegmentedControl, Select, Stat, StatRow } from '../ui';
@@ -170,7 +171,7 @@ export function TeacherDataset({ token, disabled, onUse, preset }: { token: stri
       options={[{ value: 'assistant' as TeacherMode, label: 'Answer questions', disabled: disabled || running }, { value: 'guardrail' as TeacherMode, label: 'Check a policy', disabled: disabled || running }]} />
     <div className="teacher-form">
       <Select label="Teacher model" hint="Pick the strongest model you have. It only writes and checks data." value={teacher} onChange={e => setTeacher(e.target.value)} disabled={disabled || running || !models.length}
-        options={models.map(model => ({ value: model.id, label: model.name }))} />
+        options={models.map(model => ({ value: model.id, label: shownModel(model) }))} />
       <Select label="How many examples" value={String(count)} onChange={e => setCount(Number(e.target.value))} disabled={disabled || running}
         options={TEACHER_COUNTS.map(value => ({ value: String(value), label: `${value} examples` }))} />
     </div>

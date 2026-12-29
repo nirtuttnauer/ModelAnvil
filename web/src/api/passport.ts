@@ -4,9 +4,11 @@ import { ApiRequestError, apiPath, apiRequest, authHeaders, getActiveProjectId }
 
 /** A signed model passport (schema modelanvil.passport/v2; v1 had no build_test), as the API returns it. */
 export interface PassportModelRef {
-  id: string; name: string; version: number; architecture: string | null; parameters: number | null;
+  id: string; name: string; /** What people called it when the passport was issued. Older passports have none. */ display_name?: string; version: number; architecture: string | null; parameters: number | null;
   license: string | null; source_repo: string | null;
 }
+/** Whether people know this model by another name than the technical one in the file. */
+export const renamed = (model: { name: string; display_name?: string | null }) => !!model.display_name && model.display_name !== model.name;
 export interface PassportSource { kind: string; name: string; revision: string | null; items: number | null; license: string | null; digest: string | null }
 /** Who wrote the training rows (modelanvil/data/row_sources.py). Missing or null: the data does not say. */
 export interface RowSources {
@@ -110,7 +112,7 @@ export function lineageChain(passport: Pick<Passport, 'lineage'>): PassportLinea
 /** One model shared in the organization's private exchange (experimental). */
 export interface ExchangeListing {
   id: string;
-  model: { id: string; name: string; version: number };
+  model: { id: string; name: string; display_name?: string | null; version: number };
   summary: string;
   project: { id: string; name: string };
   mine: boolean;

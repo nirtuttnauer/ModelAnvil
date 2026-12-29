@@ -1,3 +1,4 @@
+import type { BuiltVersionName } from './model-names.ts';
 import { apiRequest } from './client.ts';
 
 export type ConnectApp = 'curl' | 'python' | 'continue' | 'aider' | 'opencode' | 'open-webui';
@@ -13,7 +14,7 @@ export const KEY_PLACEHOLDER = '<your-modelanvil-api-key>';
 /** Local runtimes answer with at most this many tokens per reply. */
 export const MAX_OUTPUT_TOKENS = 256;
 
-export interface ConnectModel { id: string; name: string; context_limit?: number | null; max_tokens?: number | null }
+export interface ConnectModel { id: string; name: string; built_version?: BuiltVersionName | null; /** Set when `name` is the name an app calls. */ deployment?: { name: string; model_version_id: string }; context_limit?: number | null; max_tokens?: number | null }
 export interface CreatedKey { id: string; name: string; secret: string }
 
 export function inferenceBaseUrl(origin: string): string {

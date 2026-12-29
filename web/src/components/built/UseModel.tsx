@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { Notice, Section } from '../ui';
 import { ConnectDetails } from '../deploy/ConnectDetails';
@@ -17,12 +18,12 @@ export function UseModel({ model, token, example, onChange }: { model: BuiltMode
       .catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); });
     return () => controller.abort();
   }, [token, live.name, live.model_version_id]);
-  const named = (entry: Pick<DeploymentHistory, 'model_version_id' | 'model_name'>) => { const known = number(entry.model_version_id); return known ? t('built.version', { version: known }) : entry.model_name; };
+  const named = (entry: Pick<DeploymentHistory, 'model_version_id' | 'model_name' | 'built_version'>) => { const known = number(entry.model_version_id); return known ? t('built.version', { version: known }) : shownModel(entry); };
   const before = deployment?.history.find(entry => entry.model_version_id !== deployment.model_version_id);
   const served = model.versions.find(version => version.live);
   return <>
     <Section title={t('use.title')} description={t('use.intro')}>
-      <div className="model-use"><ConnectDetails key={live.name} token={token} name={live.name} modelName={served ? `${model.name}, ${t('built.version', { version: served.version })}` : live.model_name} request={{ ...served?.request, example: example || t('use.sample') }} /></div>
+      <div className="model-use"><ConnectDetails key={live.name} token={token} name={live.name} modelName={deployment ? shownModel(deployment) : model.name} request={{ ...served?.request, example: example || t('use.sample') }} /></div>
     </Section>
     <Section title={t('use.live')} description={live.version ? t('use.live.now', { version: live.version }) : undefined}>
       {error && <Notice tone="error" role="alert">{error}</Notice>}

@@ -1,3 +1,4 @@
+import { shownModel, shownRevision } from '../api/model-names';
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCheck, CircleSlash, FlaskConical, GraduationCap, Inbox, ShieldCheck, Wrench } from 'lucide-react';
 import { Badge, Button, Checkbox, Disclosure, LinkButton, MultilineControl, Notice, Section, SegmentedControl, Select, Stat, StatRow, TextControl } from '../components/ui';
@@ -21,7 +22,9 @@ type Draft = { mode: 'fix'; reply: string } | { mode: 'test'; target: string; na
 const NEW_SET = '__new__';
 
 const reasonLabel = (reason: string) => t(`inbox.reason.${reason}` as MessageKey);
-const sourceText = (row: Failure) => t(`inbox.source.${row.source}` as MessageKey, { name: row.deployment_name || row.model_name || t('inbox.aModel') });
+/** The name apps called, and which version answered there. */
+const answeredBy = (row: Failure) => [row.deployment_name, row.deployment_name && !row.built_version ? '' : shownModel(row)].filter(Boolean).join(' · ');
+const sourceText = (row: Failure) => t(`inbox.source.${row.source}` as MessageKey, { name: answeredBy(row) || t('inbox.aModel') });
 
 /** Bad answers from deployed models, each turned into a training fix or a regression test in one step. */
 export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: number }) {
@@ -202,7 +205,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
           <h3 id="inbox-setup-catch">{t('inbox.setup.catchTitle')}</h3>
           <p className="muted">{t('inbox.setup.catchBody')}</p>
           {deployments.length ? deployments.map(d => <Checkbox key={d.name} checked={!!d.catch_failures} disabled={busy === `catch-${d.name}`}
-            label={<><strong>{d.name}</strong> <span className="muted">{t('inbox.setup.serves', { model: d.model_name, revision: String(d.revision_no) })}</span></>}
+            label={<><strong>{d.name}</strong> <span className="muted">{t('inbox.setup.serves', { model: shownRevision(d, ' v') })}</span></>}
             onChange={e => void toggleCatch(d, e.target.checked)} />)
             : <p className="muted">{t('inbox.setup.noDeployments')}</p>}
         </section>

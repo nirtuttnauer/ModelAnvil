@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import { errorMessage, getActiveProjectId } from '../../api/client';
@@ -42,7 +43,7 @@ export function ConnectApps({ token }: { token: string }) {
     <div data-ui="field-grid">
       <Select label="App" value={app} onChange={event => setApp(event.target.value as ConnectApp)}>{CONNECT_APPS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</Select>
       <Select label="Model" value={model} disabled={!models?.length} onChange={event => setModel(event.target.value)}>
-        {models === null ? <option value="">Loading models…</option> : models.length ? models.map(value => <option key={value.id} value={value.id}>{value.name}</option>) : <option value="">No chat models in this project</option>}
+        {models === null ? <option value="">Loading models…</option> : models.length ? models.map(value => <option key={value.id} value={value.id}>{value.deployment ? value.name : shownModel(value)}</option>) : <option value="">No chat models in this project</option>}
       </Select>
     </div>
     {selected && <section className="connect-apps-snippet" aria-label={`${choice.label} settings`}>

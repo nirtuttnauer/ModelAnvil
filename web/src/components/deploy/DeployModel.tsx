@@ -1,3 +1,4 @@
+import { shownModel, shownRevision } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { Radio, Rocket } from 'lucide-react';
 import { errorMessage, getActiveProjectId } from '../../api/client';
@@ -80,8 +81,8 @@ export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = f
     </Disclosure>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {shown && <div className="deploy-model-live">
-      <ConnectDetails key={shown.name} token={token} name={shown.name} modelName={shown.model_name} />
-      <LiveChanges token={token} deployment={shown} previous={before ? `${before.model_name} v${before.revision_no}` : ''} label={historyLabel} onChange={replace} />
+      <ConnectDetails key={shown.name} token={token} name={shown.name} modelName={shownModel(shown)} />
+      <LiveChanges token={token} deployment={shown} previous={before ? shownRevision(before, ' v') : ''} label={historyLabel} onChange={replace} />
     </div>}
   </section>;
 }

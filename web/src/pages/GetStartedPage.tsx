@@ -1,3 +1,4 @@
+import { shownModel } from '../api/model-names';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Cpu, LoaderCircle, Moon, Package, Sparkles, X } from 'lucide-react';
 import { Badge, Button, CommandLine, LinkButton, Notice } from '../components/ui';
@@ -139,7 +140,7 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
       <Step step="model" open={open('model')} done={writers.length > 0 || (past('model') && !again)} icon={<Package size={16} />} title={t('start.step.model')}
         summary={writers.length ? <span className="first-run-facts">
           <Badge tone="success">{t('start.ready')}</Badge>
-          <span><small>{t('start.modelLabel')}</small>{writers.length === 1 ? writers[0].name : tp('start.modelCount', writers.length)}</span>
+          <span><small>{t('start.modelLabel')}</small>{writers.length === 1 ? shownModel(writers[0]) : tp('start.modelCount', writers.length)}</span>
         </span> : again && models ? <span className="muted">{t('start.noWriter')}</span> : undefined}>
         <p>{t('start.modelWhy')}</p>
         {options && <div className="first-run-model">

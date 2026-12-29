@@ -58,7 +58,7 @@ class NoticeTests(TestCase):
                 self.assertTrue(notices.announce(build))
                 self.assertFalse(notices.announce(build))
                 self.assertFalse(notices.announce(ModelBuild.all_objects.get(pk=build.pk)))
-                self.assertEqual(self.waiting(), [{'title': 'support-tickets', 'body': words, 'open': f'#model?build={build.build_id}'}])
+                self.assertEqual(self.waiting(), [{'title': 'support-tickets, version 1', 'body': words, 'open': f'#model?build={build.build_id}'}])
         self.assertEqual(notices.catch_up(), 0)
         self.assertEqual(self.waiting(), [])
 
