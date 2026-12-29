@@ -11,7 +11,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.agent_access import tools
-from modelanvil.builds import needs, pipeline
+from modelanvil.builds import asking, needs, pipeline, progress
+from modelanvil.builds.steps import train
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
@@ -105,7 +106,7 @@ class StartTests(TestCase):
             patch.object(needs, 'teacher_files', side_effect=lambda *args: LARGE),
             patch.object(needs, 'base_model', return_value=(SMALL, True)),
             patch('modelanvil.ops.system_monitor.memory_sample', side_effect=lambda: {'available_bytes': self.memory}),
-            patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)),
+            patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)),
         )
         for patcher in patches:
             patcher.start()
@@ -177,7 +178,7 @@ class StartTests(TestCase):
     def test_an_agent_gets_the_same_reason(self):
         self.free = 3 * GB
         from modelanvil.agent_access.dispatch import Dispatcher
-        ctx = tools.Context(dispatcher=Dispatcher(pipeline._Outer('localhost'), agent_key_id=self.key.pk, project_id=self.project.pk), project_id=str(self.project.pk))
+        ctx = tools.Context(dispatcher=Dispatcher(asking._Outer('localhost'), agent_key_id=self.key.pk, project_id=self.project.pk), project_id=str(self.project.pk))
         with self.assertRaises(tools.ToolError) as refusal:
             tools.start_model_build(ctx, {'spec': self.spec, 'teacher_model': 'this_computer'})
         self.assertIn('needs about 10.1 GB of free disk space and 3.0 GB is free', refusal.exception.message)
@@ -207,30 +208,30 @@ class StartTests(TestCase):
         build = ModelBuild.all_objects.get(build_id=self.start().json()['build_id'])
         for step, fields in (('train', {'dataset_revision': 7}), ('evaluate', {'result': {'trained_model': 'a', 'base_model': 'b'}, 'test_cases': [{'input': 'x', 'expected': 'bugs'}]})):
             with self.subTest(step=step), patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 3}) as train, \
-                 patch.object(pipeline, 'gpu_for', return_value=None), \
-                 patch.object(pipeline, 'chat_with', return_value=lambda *args: 'bugs') as chat:
+                 patch.object(asking, 'gpu_for', return_value=None), \
+                 patch.object(asking, 'chat_with', return_value=lambda *args: 'bugs') as chat:
                 ModelBuild.all_objects.filter(pk=build.pk).update(status='running', step=step, claimed_until=None, **fields)
                 self.free = GB // 2
                 for _ in range(3):
                     self.assertIsNone(pipeline.advance(build.pk))
                 build.refresh_from_db()
-                note = pipeline._step(build, step)['note']
+                note = progress.step_of(build, step)['note']
                 self.assertEqual(build.status, 'running')
                 self.assertIn('Waiting for disk space', note)
                 self.assertIn('0.5 GB is free', note)
                 train.assert_not_called()
                 chat.assert_not_called()
                 self.free = 100 * GB
-                with self.assertLogs('modelanvil.builds.pipeline', 'INFO'):
+                with self.assertLogs('modelanvil.builds.progress', 'INFO'):
                     self.assertIsNotNone(pipeline.advance(build.pk))
                 build.refresh_from_db()
-                self.assertNotIn('Waiting for disk', pipeline._step(build, step)['note'])
+                self.assertNotIn('Waiting for disk', progress.step_of(build, step)['note'])
                 self.assertEqual(train.call_count if step == 'train' else bool(chat.call_count), 1)
 
     def test_on_a_nearly_full_disk_only_a_failed_write_waits_for_room(self):
         self.free = 0
         for exc, waits in ((OperationalError('disk I/O error'), True), (OSError(errno.EIO, 'Input/output error'), True),
-                           (RuntimeError('database or disk is full'), True), (pipeline.StepError('Only 3 examples passed review.'), False),
+                           (RuntimeError('database or disk is full'), True), (progress.StepError('Only 3 examples passed review.'), False),
                            (tools.ToolError('That model is no longer here.', status=404), False),
                            (tools.ToolError('Queueing failed (HTTP 500): Internal error.', status=500), True), (FileNotFoundError(errno.ENOENT, 'No such file'), False),
                            (URLError('unreachable'), False), (ssl.SSLError(1, 'bad certificate'), False), (IntegrityError('UNIQUE constraint failed'), False),
@@ -247,10 +248,10 @@ class StartTests(TestCase):
         def cancelled_meanwhile(b, ctx):
             ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
             raise OperationalError('database or disk is full')
-        with patch.dict(pipeline.RUN, {'train': cancelled_meanwhile}), patch.object(pipeline, 'stop_training') as stop:
+        with patch.object(pipeline.KINDS['train'], 'run', cancelled_meanwhile), patch.object(train, 'stop_training') as stop:
             pipeline.advance(build.pk)
         build.refresh_from_db()
-        self.assertEqual((build.status, pipeline._step(build, 'train')['state']), ('cancelled', 'skipped'))
+        self.assertEqual((build.status, progress.step_of(build, 'train')['state']), ('cancelled', 'skipped'))
         stop.assert_called_once()
 
 

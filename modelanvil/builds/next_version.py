@@ -13,7 +13,8 @@ from collections import Counter
 from django.db import transaction
 from django.utils import timezone
 
-from modelanvil.builds import corrections, fixed_tests, fixes, homes, own_data, pipeline, sent, teachers
+from modelanvil.builds import asking, corrections, fixed_tests, fixes, homes, keys, own_data, pipeline, progress, sent, source_rows, teachers, verdicts
+from modelanvil.core.decision_report import BETTER
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.data.copies import Copies, same_words
 
@@ -163,7 +164,7 @@ def rows_behind(build):
     try:
         if revision is None:
             raise ValueError
-        with pipeline.acting_for(build):
+        with source_rows.acting_for(build):
             return revision, own_data.rows_of(prepared_manifest(revision))
     except (ValueError, OSError):
         raise NextVersionError(f'The training rows of version {build.version} are no longer available, so a next version cannot start from them.') from None
@@ -216,7 +217,7 @@ def plan_for(model, *, settled=None, more_rows=0, teacher=None):
                               'never', own={'split': split, 'difference': None}, fixed=fixed)
     words = {'approve': {'title': 'Use the approved test', 'automatic': True, 'detail': 'Nothing to check: this test was approved before and has not changed.'},
              'write': {} if more_rows else {'detail': 'Not needed: the earlier rows and your fixes are enough, so no teacher model is used.'},
-             'evaluate': {'title': f'Compare it with {pipeline.versus(compared)}', 'detail': 'The base model, that version and the new one answer the same blind test on this computer.'},
+             'evaluate': {'title': f'Compare it with {verdicts.versus(compared)}', 'detail': 'The base model, that version and the new one answer the same blind test on this computer.'},
              'deploy': {'title': 'You choose what goes live', 'automatic': False, 'detail': 'A next version never goes live by itself.'}}
     planned['steps'] = [{**step, **words.get(step['id'], {})} for step in planned['steps']]
     open_conflicts = sum(conflict['choice'] is None for conflict in made['conflicts'])
@@ -261,7 +262,7 @@ def draft_build(model, plan, *, teacher, host, created_by):
                                'There is nothing new to learn. Choose at least one fix, or ask for more rows.')
     steps = pipeline.initial_steps(base.spec['task'])
     for step in steps:
-        step['title'] = {'test': 'Use the approved blind test', 'evaluate': f'Compare with {pipeline.versus(plan["compared"])}', 'deploy': 'You choose what goes live'}.get(step['id'], step['title'])
+        step['title'] = {'test': 'Use the approved blind test', 'evaluate': f'Compare with {verdicts.versus(plan["compared"])}', 'deploy': 'You choose what goes live'}.get(step['id'], step['title'])
     build = ModelBuild(tenant_id=model.tenant_id, project=Project.all_objects.get(pk=model.project_id), model=model, previous=base, name=homes.build_name(model),
                        spec={**base.spec, 'name': homes.build_name(model)}, plan=plan['plan'], work={'seconds': {}}, steps=steps, step=steps[0]['id'],
                        review='skip', deploy_policy='never', teacher_model=teacher['model'], teacher_choice=teacher, sent=sent.empty(), host=host, created_by=created_by)
@@ -371,7 +372,7 @@ def compare_again(build):
                     'comparing_again': {'compared': build.result['compared']}, 'compared': compared}
     for step in build.steps:
         if step['id'] == 'evaluate':
-            step.update(state='pending', note='', title=f'Compare with {pipeline.versus(compared)}', started_at=None, finished_at=None)
+            step.update(state='pending', note='', title=f'Compare with {verdicts.versus(compared)}', started_at=None, finished_at=None)
     build.status, build.step, build.error, build.finished_at, build.claimed_until = 'running', 'evaluate', '', None, None
 
 
@@ -390,16 +391,16 @@ def answers_one_case(build):
     chat = model_capabilities(build.output_version)['chat']
     if not chat['eligible']:
         raise NextVersionError(f'Version {build.version} cannot answer yet: {chat["reason"]} Nothing was changed.')
-    build.agent_key = pipeline.issue_key(build)
+    build.agent_key = keys.issue_key(build)
     try:
-        ask = pipeline.chat_with(pipeline.context_for(build), str(build.output_version.model_version_id))
+        ask = asking.chat_with(asking.context_for(build), str(build.output_version.model_version_id))
         reply = ask([{'role': 'user', 'content': build.test_cases[0]['input']}], 32, 0.0)  # enough to see that it answers
-    except pipeline.Paused:
+    except progress.Paused:
         raise NextVersionError('This computer is busy with another model, so the new version could not be tried. Try again in a moment. Nothing was changed.') from None
     except ToolError as exc:
-        raise NextVersionError(f'Version {build.version} did not load, so nothing was changed. {pipeline.said(exc)}') from None
+        raise NextVersionError(f'Version {build.version} did not load, so nothing was changed. {asking.said(exc)}') from None
     finally:
-        pipeline.revoke_key(build)
+        keys.revoke_key(build)
     before = next(iter(build.result.get('cases') or []), {}).get('trained_answer') or ''
     if before.strip() and not reply.strip():
         raise NextVersionError(f'Version {build.version} gave an empty answer to a case it answered in the blind test, so nothing was changed.')
@@ -409,7 +410,7 @@ def use(build, *, actor, by):
     """Point the model's name for apps at this version. Keys, name and settings stay. The caller holds the build's row."""
     from modelanvil.runners import deployments
     from modelanvil.runners.models import ModelDeployment
-    found, outcome = decision(build), (pipeline.evaluation_of(build) or {}).get('outcome')
+    found, outcome = decision(build), (verdicts.evaluation_of(build) or {}).get('outcome')
     if not found:
         raise NextVersionError('Only a finished next version can be used here.')
     if found['live']:
@@ -418,11 +419,11 @@ def use(build, *, actor, by):
         raise PlanChanged('Another version went live since this one was compared. Compare them again first.')
     name = homes.serving_name(build.model)
     now = ModelDeployment.all_objects.filter(project=build.project_id, name=name).first()
-    settings = {key: getattr(now, key) for key in ('system_prompt', 'temperature', 'max_tokens')} if now else pipeline.request_settings(build.test_cases)
+    settings = {key: getattr(now, key) for key in ('system_prompt', 'temperature', 'max_tokens')} if now else asking.request_settings(build.test_cases)
     item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=name, version=build.output_version, actor=actor,
-                                 unproven=outcome if outcome != pipeline.BETTER and outcome else '', **settings)
+                                 unproven=outcome if outcome != BETTER and outcome else '', **settings)
     build.result = {**{key: value for key, value in build.result.items() if key != 'kept'}, 'deployment': name,
                     'used': {'by': by, 'at': timezone.now().isoformat(), 'outcome': outcome, 'instead_of': found['live_version']}}
     build.model = BuiltModel.all_objects.get(pk=build.model_id)  # it may only now have a deployment
-    pipeline._mark(build, 'deploy', 'done', f'Live as "{name}", chosen by {by["name"]}.')
+    progress.mark(build, 'deploy', 'done', f'Live as "{name}", chosen by {by["name"]}.')
     return item

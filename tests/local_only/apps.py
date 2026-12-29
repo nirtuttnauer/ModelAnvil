@@ -45,7 +45,7 @@ class TinyModel(AppConfig):
 
     def ready(self):
         from django.conf import settings
-        from modelanvil.builds import pipeline
+        from modelanvil.builds import asking
         from modelanvil.device_admission import host_key
         from modelanvil.runners.training import hf_runtime
         folder = Path(settings.MODELANVIL_LOCAL_MODEL_DIR)
@@ -61,11 +61,11 @@ class TinyModel(AppConfig):
             with suppress(OSError):
                 socket.create_connection((os.environ['TINY_BUILD_REACHES'], 443), timeout=1)
 
-        ask = pipeline.chat_with
+        ask = asking.chat_with
 
         def chat_with(ctx, model, seed=None, **options):
             if seed is None:  # the blind test; only writing asks for a seed
                 return ask(ctx, model, **options)
             from modelanvil.builds.tests import fake_chat
             return fake_chat()
-        pipeline.chat_with = chat_with
+        asking.chat_with = chat_with

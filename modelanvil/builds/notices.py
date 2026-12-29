@@ -71,15 +71,15 @@ def key(build) -> str:
 
 
 def body(build) -> str:
-    from modelanvil.builds import pipeline
+    from modelanvil.builds import pipeline, verdicts
     if build.status == 'waiting':
         return 'Waiting for you: check the blind test so it can train.'
     if build.status == 'failed':
         # Not always build.step: training examples are written while the test waits for approval.
         stopped = next((item['id'] for item in build.steps if item['state'] == 'failed'), build.step)
-        return f'Stopped at "{pipeline.TITLES[stopped]}". Open it to see why and carry on.'
-    evaluation = pipeline.evaluation_of(build)
-    return FINISHED[evaluation['outcome']].replace(pipeline.OPPONENTS['base'], pipeline.OPPONENTS[evaluation.get('against', 'base')]) if evaluation else 'Finished. Compare the answers of both models.'
+        return f'Stopped at "{pipeline.KINDS[stopped].title}". Open it to see why and carry on.'
+    evaluation = verdicts.evaluation_of(build)
+    return FINISHED[evaluation['outcome']].replace(verdicts.OPPONENTS['base'], verdicts.OPPONENTS[evaluation.get('against', 'base')]) if evaluation else 'Finished. Compare the answers of both models.'
 
 
 def announce(build) -> bool:

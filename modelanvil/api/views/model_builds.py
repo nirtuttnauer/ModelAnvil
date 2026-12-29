@@ -9,8 +9,9 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, history, homes, next_version, notices, own_data, pipeline, removal, sent, teachers
-from modelanvil.api.views.removals import progress
+from modelanvil.builds import blind_test, examples, fixed_tests, history, homes, keys, next_version, notices, own_data, pipeline, progress, removal, sent, teachers, verdicts
+from modelanvil.builds.steps import deploy
+from modelanvil.api.views import removals
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.core.models import Deletion, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -28,11 +29,11 @@ def summary(build):
     data = {key: getattr(build, key) for key in SUMMARY}
     data['model'] = {'id': str(build.model.model_id), 'name': build.model.name, 'version': build.version}
     written = [*(build.examples or []), *(build.test_examples or [])]
-    evaluation = pipeline.evaluation_of(build)
+    evaluation = verdicts.evaluation_of(build)
     if evaluation:
-        data['steps'] = [{**step, 'note': pipeline.evaluation_note(evaluation)} if step['id'] == 'evaluate' and step['state'] == 'done' else step
+        data['steps'] = [{**step, 'note': verdicts.evaluation_note(evaluation)} if step['id'] == 'evaluate' and step['state'] == 'done' else step
                          for step in build.steps]
-    worked, waited = pipeline.times(build)
+    worked, waited = progress.times(build)
     data.update(worked_seconds=worked, waited_seconds=waited, source=build.source or None, split=(build.result or {}).get('split'), spec=build.spec, written=len(written), kept=sum(e.get('status') == 'verified' for e in written),
                 verdict=evaluation.get('outcome') if evaluation else None, evaluation=evaluation or None,
                 deployment=(build.result or {}).get('deployment'), test_version=fixed_tests.view(build.test_version) if build.test_version_id else None)
@@ -42,7 +43,7 @@ def summary(build):
 def detail(build):
     # Row lists are for the runner; the plan of a next version showed them, and its counts are in ``split``.
     result = {key: value for key, value in (build.result or {}).items() if key not in ('split_rows', 'rows', 'plan_digest')}
-    if evaluation := pipeline.evaluation_of(build):
+    if evaluation := verdicts.evaluation_of(build):
         result['evaluation'] = evaluation
     if result.get('cases'):
         result['cases'] = blind_test.numbered(result['cases'])
@@ -101,12 +102,12 @@ def check_start(request, build):
     """Check what the build needs from this computer, with the key it will work with. Returns the warnings.
 
     Nothing is saved yet and no row is locked: asking a connected teacher can take seconds."""
-    build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
+    build.agent_key = keys.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
     try:
         return pipeline.check_start(build)
     except BaseException as exc:
-        pipeline.revoke_key(build)
-        if isinstance(exc, pipeline.StepError):
+        keys.revoke_key(build)
+        if isinstance(exc, progress.StepError):
             raise serializers.ValidationError(str(exc)) from None
         raise
 
@@ -205,7 +206,7 @@ class ModelBuilds(APIView):
                 history.record('start', build, review=review, deploy=deploy, dataset_revision=str(revision.revision_id) if revision else None,
                                test_version=str(version.pk) if version else None)
         except homes.HomeError as exc:  # the model was deleted while the computer was checked
-            pipeline.revoke_key(build)
+            keys.revoke_key(build)
             raise serializers.ValidationError({'model': str(exc)}) from None
         return Response(detail(build), status=201)
 
@@ -343,7 +344,7 @@ class ModelBuildApprove(APIView):
             raise serializers.ValidationError('The blind test is empty. Add cases or put removed ones back first.')
         build.approved_at, build.approved_by = timezone.now(), actor(request)
         fixed_tests.freeze(build)
-        pipeline.approve(build)
+        progress.approve(build)
         build.save(update_fields=['approved_at', 'approved_by', 'test_cases', 'test_version', 'status', 'step', 'steps', 'updated_at'])
         history.record('approve_test', build, cases=len(build.test_cases))
         return Response(detail(build))
@@ -438,14 +439,14 @@ class ModelBuildDeploy(APIView):
         build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks deploy it once
         if (build.result or {}).get('compared'):
             raise serializers.ValidationError('This is a next version. Compare it with the live one on the model page and choose there.')
-        evaluation = pipeline.evaluation_of(build)
+        evaluation = verdicts.evaluation_of(build)
         if build.status != 'completed' or not evaluation or (build.result or {}).get('deployment'):
             raise serializers.ValidationError('Only a finished, tested build that is not live yet can be made live here.')
         data = request.data if isinstance(request.data, dict) else {}
         if data != {'outcome': evaluation['outcome']}:
             raise serializers.ValidationError(f'Confirm the blind test outcome by sending {{"outcome": "{evaluation["outcome"]}"}}.')
         try:
-            item = pipeline.use_anyway(build, actor=request.user.pk)
+            item = deploy.use_anyway(build, actor=request.user.pk)
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
         record_audit('deployment.deploy', 'model_deployment', item.deployment_id,
@@ -464,7 +465,7 @@ class ModelBuildCancel(APIView):
                 raise serializers.ValidationError('This build has already finished.')
             comparing = (build.result or {}).get('comparing_again')
             if comparing:  # its first comparison is finished and stays
-                pipeline._finish(build, 'cancelled')
+                progress.finish(build, 'cancelled')
                 build.save()
             else:
                 build.status, build.finished_at = 'cancelled', timezone.now()
@@ -472,8 +473,8 @@ class ModelBuildCancel(APIView):
             history.record('cancel', build, step=build.step)
         if comparing:
             return Response(detail(build))
-        pipeline.revoke_key(build)
-        pipeline.stop_training(build)
+        keys.revoke_key(build)
+        pipeline.stop_work(build)
         return Response(detail(build))
 
 
@@ -492,7 +493,7 @@ class ModelBuildDeletion(APIView):
             deletion.run(found.pk)  # a watched deletion moves on without waiting for the clean-up service
             found.refresh_from_db()
             if found.state != Deletion.State.REFUSED:
-                return Response(progress(found))
+                return Response(removals.progress(found))
         return Response({'state': None, **removal.preview(find(build_id), with_source=request.query_params.get('source') == '1')})
 
     def post(self, request, build_id):
@@ -520,7 +521,7 @@ class ModelBuildDeletion(APIView):
             Deletion.all_objects.filter(pk=found.pk).update(next_at=timezone.now())  # asked again: try now
         deletion.run(found.pk)
         found.refresh_from_db()
-        return Response(progress(found), status=202)
+        return Response(removals.progress(found), status=202)
 
     @staticmethod
     def begun(build_id):

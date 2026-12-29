@@ -16,7 +16,8 @@ from rest_framework.test import APIClient
 
 from modelanvil.agent_access import tools
 from modelanvil.artifacts.models import DatasetRevision, LineageEdge
-from modelanvil.builds import own_data, pipeline, teacher
+from modelanvil.builds import asking, fixed_tests, needs, own_data, pipeline, progress, source_rows, teacher
+from modelanvil.builds.steps import train as train_step
 from modelanvil.data import copies
 from modelanvil.data.dataset_health import health_report
 from modelanvil.data.test_copies import SENTENCES, framed
@@ -314,8 +315,8 @@ class OwnBuildTests(TestCase):
         self.items = [(message(n), LABELS[n % 3]) for n in range(200)]
         # What a build needs from the computer has its own tests (test_needs.py), and one here.
         self.check_start = pipeline.check_start
-        for name, value in (('check_start', []), ('wait_for_disk', None)):
-            patcher = patch.object(pipeline, name, return_value=value)
+        for module, name, value in ((pipeline, 'check_start', []), (needs, 'wait_for_disk', None)):
+            patcher = patch.object(module, name, return_value=value)
             patcher.start(); self.addCleanup(patcher.stop)
 
     def new_project(self, slug):
@@ -330,7 +331,7 @@ class OwnBuildTests(TestCase):
         return client
 
     def context(self):
-        return pipeline.context_for(ModelBuild(agent_key=self.client.key, project=self.project, host='testserver'))
+        return asking.context_for(ModelBuild(agent_key=self.client.key, project=self.project, host='testserver'))
 
     def upload(self, content=None, fmt='csv', name='tickets', **extra):
         columns = {'message_column': 'Ticket', 'answer_column': 'Team'} if fmt == 'csv' else {}
@@ -359,9 +360,9 @@ class OwnBuildTests(TestCase):
             return {'run': {'run_id': 'r1'}, 'steps': 30}
         with patch.object(pipeline, 'pick_teacher', side_effect=lambda ctx, build: ('teacher', '')) if 'teacher' in chats else patch.object(
                 tools, 'rows', return_value=[]), \
-             patch.object(pipeline, 'gpu_for', return_value=None), \
-             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, **options: answer(model)), \
-             patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
+             patch.object(asking, 'gpu_for', return_value=None), \
+             patch.object(asking, 'chat_with', side_effect=lambda ctx, model, **options: answer(model)), \
+             patch.object(train_step, 'trained_models', return_value=('trained', 'base')), \
              patch.object(tools, 'start_fine_tune', side_effect=train), \
              patch.object(tools, 'get_training_run', return_value={'status': 'completed', 'total_steps': 30}), \
              patch.object(tools, 'deploy_model', return_value={}) as self.deploy:
@@ -454,7 +455,7 @@ class OwnBuildTests(TestCase):
     def test_rows_that_turn_out_too_few_stop_the_build_when_nobody_was_chosen(self):
         saved = ModelBuild.all_objects.get(build_id=self.start(self.upload()['id'])['build_id'])
         saved.result = {'split': {'fill': {'bugs': 2}}}
-        with self.assertRaisesMessage(pipeline.StepError, 'too few rows to train on (bugs: 2 more). Nothing was sent to a teacher model'):
+        with self.assertRaisesMessage(progress.StepError, 'too few rows to train on (bugs: 2 more). Nothing was sent to a teacher model'):
             pipeline.pick_teacher(None, saved)
 
     def test_the_teacher_fills_only_short_labels_and_sees_no_row(self):
@@ -569,8 +570,8 @@ class OwnBuildTests(TestCase):
     def test_a_case_added_later_keeps_the_whole_group_of_its_row_out_of_training(self):
         items = [{**r, 'group': f'g{r["row"] // 2}'} for r in rows(40)]
         build = ModelBuild(result={'split_rows': {'train': [row['id'] for row in items]}})
-        with patch.object(pipeline, 'own_rows', return_value={'rows': items}), patch.object(pipeline.fixed_tests, 'kept_apart', return_value=[message(10)]):
-            train, repeated = pipeline.own_training_rows(build)
+        with patch.object(source_rows, 'examined', return_value={'rows': items}), patch.object(fixed_tests, 'kept_apart', return_value=[message(10)]):
+            train, repeated = source_rows.for_training(build)
         self.assertEqual(([row['row'] for row in repeated], len(train)), ([10, 11], 38))
 
     def test_short_labels_without_a_chat_model_stop_early_with_a_way_on(self):
@@ -581,7 +582,7 @@ class OwnBuildTests(TestCase):
 
     def test_the_check_before_the_start_asks_for_a_teacher_only_when_rows_are_missing(self):
         body = {'description': 'Sort support tickets for our team', 'review': 'skip'}
-        room = patch.object(pipeline.needs, '_free', return_value=(1, 100 * pipeline.needs.GB))
+        room = patch.object(needs, '_free', return_value=(1, 100 * needs.GB))
         with patch.object(pipeline, 'check_start', self.check_start), room:
             started = self.post('model-builds', {**body, 'dataset_revision': self.upload()['id']}, 201)
             build = self.run_build(started['build_id'], self.models())

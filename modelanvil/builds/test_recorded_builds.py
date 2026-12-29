@@ -23,7 +23,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from modelanvil.agent_access import tools
-from modelanvil.builds import needs, pipeline
+from modelanvil.builds import asking, needs, pipeline
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
@@ -233,7 +233,7 @@ class RecordedBuildTests(TestCase):
 
     def upload(self, labels):
         lines = ['Ticket,Team', *(f'word{n} item{n} thing{n} place{n} matter{n},{label}' for n, label in enumerate(labels))]
-        context = pipeline.context_for(ModelBuild(agent_key=self.key, project=self.project, host='testserver'))
+        context = asking.context_for(ModelBuild(agent_key=self.key, project=self.project, host='testserver'))
         return tools.upload_dataset(context, {'name': 'tickets', 'content': '\n'.join(lines), 'format': 'csv', 'test_percent': 0,
                                               'message_column': 'Ticket', 'answer_column': 'Team'})['revision']['id']
 

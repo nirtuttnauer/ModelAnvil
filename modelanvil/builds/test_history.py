@@ -2,7 +2,8 @@
 import json
 from unittest.mock import patch
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import asking
+from modelanvil.builds.steps import deploy
 from modelanvil.builds import tests as flow
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.test_blind_test import BlindTestCase
@@ -88,7 +89,7 @@ class PutIntoUseTests(BlindTestCase):
         build, version = self.held_back('better')
         for _ in range(2):  # the runner stopped before it could save that it had deployed
             reset_context()
-            pipeline.step_deploy(ModelBuild.all_objects.get(pk=build.pk), pipeline.context_for(build))
+            deploy.Deploy().run(ModelBuild.all_objects.get(pk=build.pk), asking.context_for(build))
         self.check(build, version, build.agent_key.name)
 
     def test_a_person_who_uses_a_held_back_model_writes_one_event(self):

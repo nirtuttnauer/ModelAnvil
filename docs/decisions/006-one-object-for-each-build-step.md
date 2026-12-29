@@ -34,6 +34,11 @@ A step keeps no state of its own. Everything stays in `ModelBuild`, so a build s
 
 The code that steps share goes to files named after what they do, and imports point one way only: `pipeline.py` (driving builds) → `steps/` → the shared files. A step never imports `pipeline.py` or another step.
 
+### Stages
+
+1. Approve, train, evaluate, package and deploy move to `steps/`, with the shared files `progress`, `asking`, `keys`, `source_rows`, `needs` and `verdicts`. `pipeline.py` shrinks from about 1,390 lines to 630.
+2. The steps that write (`test`, `write` and the older `hold_out`) already have the same interface, but stay in `pipeline.py` until the work on longer training messages, which changes them, is merged. Until then `steps/evaluate.py` takes `brief_for` from `pipeline.py`. That is the one exception to the import rule, and `test_steps.py` names it.
+
 ## What does not change
 
 The order and names of steps, what is saved in the database, every text, the API, and calls made with the build's own key, so roles, limits, budgets and audit keep applying. There is no migration. Builds in progress carry on after an update, also those in the older order with a `hold_out` step.

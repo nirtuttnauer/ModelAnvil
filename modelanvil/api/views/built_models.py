@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modelanvil.artifacts.models import DatasetRevision
-from modelanvil.builds import homes, next_version, pipeline, timeline
+from modelanvil.builds import asking, homes, next_version, timeline, verdicts
 from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project
@@ -48,7 +48,7 @@ def test_view(version):
 
 def scores_of(builds):
     """{build pk: its blind-test summary, or None} in one query."""
-    return {build.pk: pipeline.evaluation_of(build) for build in ModelBuild.all_objects.filter(pk__in={b.pk for b in builds}).only('result')}
+    return {build.pk: verdicts.evaluation_of(build) for build in ModelBuild.all_objects.filter(pk__in={b.pk for b in builds}).only('result')}
 
 
 def live_view(model, builds):
@@ -121,7 +121,7 @@ def detail(model):
             'waiting_version': whole.version if whole and next_version.waits_for_choice(whole) else None,
             'versions': [{**version_view(build, live, scores), 'dataset_version': datasets.get(build.dataset_revision),
                           # How its blind test asked it, so the page and apps can ask the same way.
-                          'request': pipeline.request_settings(cases[build.pk]) if build.pk in cases else None} for build in builds]}
+                          'request': asking.request_settings(cases[build.pk]) if build.pk in cases else None} for build in builds]}
 
 
 class BuiltModels(APIView):

@@ -457,7 +457,7 @@ def build_test(run, include_examples: bool = False) -> dict[str, Any] | None:
 
     Case text stays out unless examples were asked for; ``cases_digest`` says which frozen cases were used.
     """
-    from modelanvil.builds.pipeline import build_of, evaluation_of
+    from modelanvil.builds.verdicts import build_of, evaluation_of
     made_by = build_of(run)
     summary = evaluation_of(made_by) if made_by else None
     if not summary:

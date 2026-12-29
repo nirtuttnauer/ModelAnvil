@@ -73,12 +73,12 @@ def stop_runs() -> None:
 
 def stop_builds() -> list[str]:
     """Builds stop at the step they were on. "Carry on from here" continues them with everything they already made."""
-    from modelanvil.builds import pipeline
+    from modelanvil.builds import progress
     from modelanvil.builds.models import ModelBuild
     names = []
     for build in ModelBuild.all_objects.filter(status__in=('queued', 'running')).order_by('pk'):
-        pipeline._mark(build, build.step, 'failed', STOPPED)
-        pipeline._finish(build, 'failed', STOPPED)
+        progress.mark(build, build.step, 'failed', STOPPED)
+        progress.finish(build, 'failed', STOPPED)
         build.save()
         names.append(build.name)
     # A build that waits for a person keeps waiting; only the old computer's hold on it goes.

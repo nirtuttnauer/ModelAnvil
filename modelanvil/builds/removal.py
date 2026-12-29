@@ -8,7 +8,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from modelanvil.artifacts.removal import dataset_unit
-from modelanvil.builds import homes, pipeline
+from modelanvil.builds import homes, keys, pipeline
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.ops.deletion import Plan, Refused, StillWorking, Unit, rows
 
@@ -21,7 +21,7 @@ def units(build, *, with_source=False) -> list[Unit]:
     tenant = build.tenant_id
     parts = [Unit('build', build.name, ids={str(build.build_id)}).add('builds.ModelBuild', [build.pk]).add('identity.ApiKey', _keys_of(build))]
 
-    # The datasets this build uploaded carry its id in their name (pipeline.training_data).
+    # The datasets this build uploaded carry its id in their name (train.training_data).
     made = rows('artifacts.Dataset').filter(tenant_id=tenant, project=build.project, name__contains=f', build {build.build_id.hex[-8:]}-')
     revisions = rows('artifacts.DatasetRevision').filter(dataset__in=made)
     parts += [dataset_unit('examples', dataset) for dataset in made]
@@ -162,10 +162,10 @@ def stop(deletion) -> None:
 
 def halt(build) -> None:
     """Switch its key off, and cancel it when it is still going. Safe to repeat."""
-    pipeline.revoke_key(build)
+    keys.revoke_key(build)
     # A failed build could be carried on while it is being deleted, so it counts as cancelled from here.
     ModelBuild.all_objects.filter(pk=build.pk, status__in=(*ACTIVE, 'failed')).update(status='cancelled', finished_at=build.finished_at or timezone.now())
-    pipeline.stop_training(build)
+    pipeline.stop_work(build)
 
 
 def remove(deletion):

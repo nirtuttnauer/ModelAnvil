@@ -23,9 +23,9 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
 def rows_of(revision_pk):
     from modelanvil.api.resource_inspection import prepared_manifest
     from modelanvil.artifacts.models import DatasetRevision
-    from modelanvil.builds import own_data, pipeline
+    from modelanvil.builds import own_data, source_rows
     revision = DatasetRevision.all_objects.get(pk=revision_pk)
-    with pipeline.acting_for(revision):
+    with source_rows.acting_for(revision):
         return [(row['input'], row['answer']) for row in own_data.rows_of(prepared_manifest(revision))]
 
 
@@ -62,11 +62,12 @@ def main():
     from django.db import close_old_connections
     from modelanvil.agent_access import tools
     from modelanvil.artifacts.models import DatasetRevision
-    from modelanvil.builds import pipeline
+    from modelanvil.builds import asking, pipeline
+    from modelanvil.builds.steps import train as train_step
     from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion
     from modelanvil.runners.training import general_runtime
 
-    trained_on, ask_teacher = {}, pipeline.chat_with
+    trained_on, ask_teacher = {}, asking.chat_with
 
     def train(ctx, args):
         revision = DatasetRevision.all_objects.get(pk=args['dataset_revision'])
@@ -85,9 +86,9 @@ def main():
     with models_without_weights(), \
          patch.object(tools, 'start_fine_tune', side_effect=train), \
          patch.object(tools, 'get_training_run', return_value={'status': 'completed', 'total_steps': 30}), \
-         patch.object(pipeline, 'gpu_for', return_value=None), \
-         patch.object(pipeline, 'chat_with', side_effect=chat_with), \
-         patch.object(pipeline, 'trained_models', side_effect=lambda build: (build.training_run, 'base')):
+         patch.object(asking, 'gpu_for', return_value=None), \
+         patch.object(asking, 'chat_with', side_effect=chat_with), \
+         patch.object(train_step, 'trained_models', side_effect=lambda build: (build.training_run, 'base')):
         while True:
             pipeline.run_due()
             close_old_connections()
