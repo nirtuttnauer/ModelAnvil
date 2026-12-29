@@ -30,7 +30,7 @@ export function DeleteBuild({ token, build, onDeleted }: { token: string; build:
     <DeletionDialog open={open} name={build.name} deletion={deletion} blocked={used || held} answers={{ source }} onClose={close}
       done={({ summary }) => t('delete.done', { files: summary.files ?? 0 })}>
       {shown => <>
-        {used && <Notice tone="error">
+        {used && !held && <Notice tone="error">
           {shown.serving.map(name => <p key={name}>{t('delete.inUse', { name })}{' '}
             <Button type="button" size="sm" disabled={busy} onClick={() => void act(() => removeDeployment(token, name))}>{t('delete.takeOut', { name })}</Button></p>)}
           {shown.trying.map(name => <p key={name}>{t('delete.trying', { name })}</p>)}
@@ -45,13 +45,13 @@ export function DeleteBuild({ token, build, onDeleted }: { token: string; build:
         </section>}
         {shown.kept.length > 0 && <section aria-labelledby={`stays-${id}`}>
           <h3 id={`stays-${id}`}>{t('delete.stays')}</h3>
-          <ul>{shown.kept.map((item, index) => <li key={index}>{described(item)}<small>{reason(item)}</small></li>)}</ul>
+          <ul>{shown.kept.filter(item => !held || item.kind === 'build').map((item, index) => <li key={index}>{described(item)}<small>{reason(item)}</small></li>)}</ul>
         </section>}
         {yours && !held && <Checkbox checked={source} disabled={busy} onChange={event => setSource(event.target.checked)} label={t('delete.source')} hint={t('delete.sourceHint')} />}
-        <section aria-labelledby={`beyond-${id}`}>
+        {!held && <section aria-labelledby={`beyond-${id}`}>
           <h3 id={`beyond-${id}`}>{t('delete.beyond')}</h3>
           <ul>{shown.taught.length > 0 && <li>{t('delete.beyond.taught', { versions: shown.taught.join(', ') })}</li>}<li>{t('delete.beyond.backups')}</li>{shown.shared_copies > 0 && <li>{t('delete.beyond.shared')}</li>}<li>{t('delete.beyond.sent')}</li><li>{t('delete.beyond.history')}</li></ul>
-        </section>
+        </section>}
       </>}
     </DeletionDialog>
   </div>;
