@@ -91,6 +91,8 @@ export const en = {
   'connection.apiKey': 'API key',
   'connection.placeholder': 'Bearer API key',
   'connection.verifying': 'Verifying access…',
+  'connection.moved': 'The workspace this tab showed is no longer connected in this browser. You now see {name}.',
+  'connection.movedOk': 'OK',
   'connection.connect': 'Connect',
   'workspaceSettings.title': 'Workspace settings',
   'workspaceSettings.description': 'Privacy policy and local measurements for this project.',

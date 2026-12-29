@@ -90,6 +90,8 @@ export const de: Messages = {
   'connection.apiKey': 'API-Schlüssel',
   'connection.placeholder': 'Bearer-API-Schlüssel',
   'connection.verifying': 'Zugriff wird geprüft…',
+  'connection.moved': 'Der Arbeitsbereich dieses Tabs ist in diesem Browser nicht mehr verbunden. Du siehst jetzt {name}.',
+  'connection.movedOk': 'Verstanden',
   'connection.connect': 'Verbinden',
   'workspaceSettings.title': 'Workspace-Einstellungen',
   'workspaceSettings.description': 'Datenschutzrichtlinie und lokale Messungen für dieses Projekt.',

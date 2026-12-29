@@ -42,9 +42,10 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- Every workspace you connected with a key stays in the Organization menu after a reload, so you can go back to one without its key. With two tabs on two workspaces or projects, each tab stays on its own when you reload it. (408)
+- Every workspace you connected with a key stays in the Organization menu after a reload, so you can go back to one without its key. With two tabs on two workspaces or projects, each tab stays on its own when you reload it. If its workspace was disconnected in another tab, it moves to a connected one and says so. (408)
 - Right after a switch to another workspace, pages wait for its project instead of asking for data without one. (408)
 - `change_secrets_key` says when a connection was saved under an old example secret and which command makes it work again. (408)
+- A small teacher model that answers the first question of a build with something other than a list no longer ends the build. It is asked again in a simpler form, up to three times. (412)
 - Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)

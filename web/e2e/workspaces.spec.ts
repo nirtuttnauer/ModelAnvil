@@ -52,3 +52,33 @@ test('connected workspaces stay in the menu and each tab stays on its own', asyn
   await loaded();
   expect(answers.filter(({ status }) => status === 404)).toEqual([]);
 });
+
+test('a tab whose workspace was disconnected elsewhere moves to a connected one and says so', async ({ devPage: page, context }) => {
+  await page.goto('/#overview');
+  await expect.poll(() => current(page)).toBe(FIRST);
+  await expect(page.locator('.overview-page')).toBeVisible();
+
+  const other = await context.newPage();
+  await other.addInitScript(() => sessionStorage.setItem('e2e-signed-in', '1'));
+  await other.goto('/#overview');
+  await other.locator('header summary[title="Settings"]').click();
+  await other.getByRole('button', { name: 'Disconnect this browser' }).click();
+  await other.getByText('Connect an existing workspace with an API key').click();
+  await other.getByLabel('Organization API key').fill(MODELS_KEY);
+  await other.getByRole('button', { name: 'Connect workspace' }).click();
+  await expect.poll(() => current(other)).not.toBe(FIRST);
+  const second = await current(other);
+
+  // Without a reload, so the tab still has the project of the workspace it lost. The list of projects answers last, so it can't clear that.
+  await page.route('**/api/v1/projects/**', async route => { await new Promise(done => setTimeout(done, 500)); await route.continue().catch(() => undefined); });
+  const refused: string[] = [];
+  page.on('response', response => { if (response.status() === 401 && response.url().endsWith('/api/v1/tenants/')) refused.push(response.request().headers()['x-workspace']); });
+  await page.locator('header summary[title="Settings"]').click();
+  await page.getByRole('button', { name: 'Refresh workspace' }).click();
+  await expect(page.getByText(`no longer connected in this browser. You now see ${second}.`)).toBeVisible();
+  await expect.poll(() => current(page)).toBe(second);
+  await expect(page.locator('.overview-page')).toBeVisible();
+  expect(refused, 'only the lost workspace refuses').toHaveLength(1);
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.getByText('no longer connected in this browser')).toBeHidden();
+});

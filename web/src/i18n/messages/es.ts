@@ -90,6 +90,8 @@ export const es: Messages = {
   'connection.apiKey': 'Clave de API',
   'connection.placeholder': 'Clave de API Bearer',
   'connection.verifying': 'Verificando el acceso…',
+  'connection.moved': 'El espacio de trabajo de esta pestaña ya no está conectado en este navegador. Ahora ves {name}.',
+  'connection.movedOk': 'Entendido',
   'connection.connect': 'Conectar',
   'workspaceSettings.title': 'Configuración del espacio de trabajo',
   'workspaceSettings.description': 'Política de privacidad y mediciones locales de este proyecto.',

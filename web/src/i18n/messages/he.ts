@@ -90,6 +90,8 @@ export const he: Messages = {
   'connection.apiKey': 'מפתח API',
   'connection.placeholder': 'מפתח API מסוג Bearer',
   'connection.verifying': 'מאמת גישה…',
+  'connection.moved': 'סביבת העבודה שהוצגה בלשונית הזאת כבר לא מחוברת בדפדפן הזה. עכשיו מוצגת {name}.',
+  'connection.movedOk': 'הבנתי',
   'connection.connect': 'התחברות',
   'workspaceSettings.title': 'הגדרות סביבת עבודה',
   'workspaceSettings.description': 'מדיניות פרטיות ומדידות מקומיות לפרויקט הזה.',

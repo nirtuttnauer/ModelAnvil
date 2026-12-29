@@ -118,6 +118,7 @@ export function App() {
   const [organizationLoading, setOrganizationLoading] = React.useState(true);
   const [connectionBusy, setConnectionBusy] = React.useState(false);
   const [connectionError, setConnectionError] = React.useState<string | null>(null);
+  const [movedWorkspace, setMovedWorkspace] = React.useState(false);
 
   // Explicit project scope state
   const [projects, setProjects] = React.useState<Project[]>([]);
@@ -196,7 +197,7 @@ export function App() {
         if (controller.signal.aborted) return;
         const other = error instanceof ApiRequestError && error.status === 401 ? otherSignIn(token) : '';
         // The project belongs to the refused workspace: the next workspace's requests must not send it.
-        if (other) { setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(other); } else setOrganizationConnection(null);
+        if (other) { setActiveProjectId(null); setActiveProjectIdState(null); setMovedWorkspace(true); setTokenState(other); } else setOrganizationConnection(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setOrganizationLoading(false);
@@ -348,7 +349,7 @@ export function App() {
         ...current.filter((c) => c.organization.tenant_id !== organization.tenant_id),
         connection,
       ]);
-      setOrganizationConnection(connection);
+      setOrganizationConnection(connection); setMovedWorkspace(false);
       if (organization.tenant_id !== currentOrganization?.tenant_id) { setActiveProjectId(null); setActiveProjectIdState(null); }
       setTokenState(signedIn);
       setDraftToken('');
@@ -356,7 +357,11 @@ export function App() {
       refresh();
       connectionDialog.current?.close();
     } catch (error) {
-      if (!controller.signal.aborted) setConnectionError(errorMessage(error));
+      if (controller.signal.aborted) return;
+      setConnectionError(errorMessage(error));
+      // Another tab disconnected it, or its key has ended: choosing it again would fail the same way.
+      if (expectedOrganization && error instanceof ApiRequestError && error.status === 401)
+        setOrganizationConnections((current) => current.filter((c) => c.organization.tenant_id !== expectedOrganization));
     } finally {
       if (connectionRequest.current === controller) {
         connectionRequest.current = null;
@@ -437,7 +442,7 @@ export function App() {
     // Ends an account's session, and forgets the API keys of this browser without ending them elsewhere.
     try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
     catch (e) { setConnectionError(errorMessage(e)); return; }
-    setOrganizationConnections([]);
+    setOrganizationConnections([]); setMovedWorkspace(false);
     rememberSignIn(''); rememberProject('');
     setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(''); setDraftToken('');
   }
@@ -607,6 +612,10 @@ export function App() {
           <LiveCanvas live={live} />
           {token && !organizationLoading && <UpdateBanner key={token} token={token} onDesktop={onDesktop} />}
           <BackupNotice backup={backup} onOpen={() => setBackupOpen(true)} />
+          {movedWorkspace && currentOrganization && <Notice tone="caution" className="advanced-notice" role="status">
+            {t('connection.moved', { name: currentOrganization.name })}
+            <Button onClick={() => setMovedWorkspace(false)}>{t('connection.movedOk')}</Button>
+          </Notice>}
           {connectionError && (
             <Notice tone="error" className="notice error" role="alert">
               {connectionError}
