@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { MessageSquare, Rocket } from 'lucide-react';
 import { Button, Checkbox, Disclosure, LinkButton, Notice } from '../ui';
 import { isNext, type BuildCase, type BuildDetail, type BuildEvaluation } from '../../api/model-builds';
@@ -46,10 +46,12 @@ export function LearnedFixes({ learned }: { learned: NonNullable<BuildDetail['re
 }
 
 /** The person's choice about a finished next version. Nothing here happens by itself. */
-export function VersionDecision({ build, busy, error, readOnly, act }: {
-  build: BuildDetail; busy: boolean; error: string; readOnly?: boolean; act(action: (token: string, id: string) => Promise<BuildDetail>): void;
+export function VersionDecision({ build, busy, error, readOnly, goTo = 0, act }: {
+  build: BuildDetail; busy: boolean; error: string; readOnly?: boolean; /** Goes up each time the reader asks to be taken here. */ goTo?: number; act(action: (token: string, id: string) => Promise<BuildDetail>): void;
 }) {
   const id = useId(), [asking, setAsking] = useState(false), [agreed, setAgreed] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (goTo) heading.current?.focus(); }, [goTo]);
   const choice = build.decision, version = build.model.version;
   if (!choice) return null;
   const outcome = build.result.evaluation?.outcome ?? 'not_scored', needs = liveNeeds(outcome), used = build.result.used;
@@ -58,7 +60,7 @@ export function VersionDecision({ build, busy, error, readOnly, act }: {
   const use = () => act((token, buildId) => makeLive(token, buildId, outcome));
   const tryIt = build.result.trained_model && <LinkButton variant="quiet" href={`#chat?model_version=${encodeURIComponent(build.result.trained_model)}`}><MessageSquare size={16} aria-hidden="true" />{t('improve.try')}</LinkButton>;
   return <section className="next-decision" aria-labelledby={id}>
-    <h4 id={id} tabIndex={-1}>{t('improve.decide')}</h4>
+    <h4 id={id} ref={heading} tabIndex={-1}>{t('improve.decide')}</h4>
     {choice.kept && <p role="status">{choice.live_version ? t('improve.kept', { live: choice.live_version, version }) : t('improve.keptUnknown', { version })}</p>}
     {choice.stopped && <Notice tone="error">{t('improve.stopped', { reason: choice.stopped })}</Notice>}
     {choice.compare_again ? <>

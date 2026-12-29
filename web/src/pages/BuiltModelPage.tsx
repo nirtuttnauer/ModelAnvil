@@ -17,8 +17,6 @@ import { t } from '../i18n';
 import './styles/built-model.css';
 
 const REFRESH_MS = 15_000;
-/** The choice sits under the result it is about. */
-const toChoice = () => document.querySelector<HTMLElement>('.next-decision h4')?.focus();
 
 /** One model a person built: what apps get, how good the open version is, and every version of it. */
 export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKey: number }) {
@@ -63,6 +61,8 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
   const known = model?.model_id === id ? model : null;
   // The result that was open while it waited stays where it is after the choice, so the page doesn't jump under the reader.
   const chosenHere = useRef<string | null>(null);
+  /** The build whose choice the reader asked to go to, and how often. Its result may still be loading. */
+  const [toChoice, setToChoice] = useState({ build: '', asked: 0 });
   const moving = !!known?.versions.some(version => isActive(version.status));
   useEffect(() => {
     if (!moving) return;
@@ -89,7 +89,7 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
   const active = isActive(shown.status);
   const work = <Section title={t(active ? 'built.progress' : shown.status === 'completed' ? 'built.results' : 'built.stopped')}>
     <div id={`model-version-${shown.build_id}`} tabIndex={-1} className="model-version-shown">
-      <BuildProgress key={shown.build_id} token={token} buildId={shown.build_id} title={t('built.version', { version: shown.version })} appName={known.app_name} live={shown.live} onChange={reload} />
+      <BuildProgress key={shown.build_id} token={token} buildId={shown.build_id} title={t('built.version', { version: shown.version })} appName={known.app_name} live={shown.live} toChoice={toChoice.build === shown.build_id ? toChoice.asked : 0} onChange={reload} />
     </div>
   </Section>;
   const choosing = known.waiting_version, workFirst = shown.status !== 'completed' || shown.version === choosing || chosenHere.current === shown.build_id;
@@ -109,7 +109,7 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
     {choosing !== null && <Notice tone="caution"><span><strong>{t('improve.waiting', { version: choosing })}</strong>
       {known.live && <> {t(known.live.version ? 'improve.waitingLive' : 'improve.waitingOther', { version: known.live.version ?? '' })}</>}</span>{' '}
       {choosing !== shown.version ? <LinkButton variant="primary" size="sm" href={modelHash(known.model_id, choosing)}>{t(reviewOnly ? 'improve.seeResult' : 'improve.seeAndChoose')}</LinkButton>
-        : <Button type="button" size="sm" onClick={toChoice}>{t('improve.toChoice')}</Button>}</Notice>}
+        : <Button type="button" size="sm" onClick={() => setToChoice(({ asked: before }) => ({ build: shown.build_id, asked: before + 1 }))}>{t('improve.toChoice')}</Button>}</Notice>}
     {/* A version that is being built, waits or stopped comes first: it is what a person can act on. */}
     {workFirst && work}
     <CurrentModel model={known} shown={shown} token={token} onAsked={setExample} />
