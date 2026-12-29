@@ -128,7 +128,7 @@ class CreateTests(WorkspaceCase):
         self.assertEqual(b''.join(store.read(path, 'secret-key', 'key')), SECRET.encode())
 
     def test_every_kind_of_sealed_sign_in_is_known(self):
-        from modelanvil.core.management.commands.replace_example_secret import stores
+        from modelanvil.core.change_key import stores
         self.assertEqual({(rows.model._meta.db_table, field) for _, rows, field, _, _ in stores()},
                          {(table, column) for _, table, column, _ in create.CONNECTIONS})
 

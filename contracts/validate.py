@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Dict, List, Optional
 
 from jsonschema import Draft202012Validator
@@ -146,6 +147,12 @@ def _check_version(document: Dict[str, Any], contract: str) -> Optional[InvalidD
     return None
 
 
+@lru_cache(maxsize=16)
+def _validator(schema_name: str) -> Draft202012Validator:
+    """One validator per schema: a dataset checks thousands of rows against the same one."""
+    return Draft202012Validator(load_schema(schema_name))
+
+
 def validate_document(
     document: Any,
     schema_name: str,
@@ -167,9 +174,7 @@ def validate_document(
             raise version_error
 
     # 2) Full JSON Schema validation.
-    schema = load_schema(schema_name)
-    validator = Draft202012Validator(schema)
-    errors = _collect_errors(validator, document)
+    errors = _collect_errors(_validator(schema_name), document)
     if errors:
         raise InvalidDocumentError(
             errors,

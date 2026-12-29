@@ -60,6 +60,8 @@ services:
     environment:
       DJANGO_SETTINGS_MODULE: modelanvil.settings
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Copy .env.example to .env and set it}
+      MODELANVIL_SECRETS_KEY: ${MODELANVIL_SECRETS_KEY:-}
+      MODELANVIL_OLD_SECRETS_KEYS: ${MODELANVIL_OLD_SECRETS_KEYS:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-modelanvil}:${POSTGRES_PASSWORD:?Copy .env.example to .env and set it}@postgres:5432/${POSTGRES_DB:-modelanvil}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-modelanvil}:${RABBITMQ_PASSWORD:?Copy .env.example to .env and set it}@rabbitmq:5672//
       S3_ENDPOINT_URL: http://seaweedfs:8333
@@ -81,6 +83,8 @@ services:
     environment:
       DJANGO_SETTINGS_MODULE: modelanvil.settings
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Copy .env.example to .env and set it}
+      MODELANVIL_SECRETS_KEY: ${MODELANVIL_SECRETS_KEY:-}
+      MODELANVIL_OLD_SECRETS_KEYS: ${MODELANVIL_OLD_SECRETS_KEYS:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-modelanvil}:${POSTGRES_PASSWORD:?Copy .env.example to .env and set it}@postgres:5432/${POSTGRES_DB:-modelanvil}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-modelanvil}:${RABBITMQ_PASSWORD:?Copy .env.example to .env and set it}@rabbitmq:5672//
     command: ["python", "manage.py", "run_executor"]

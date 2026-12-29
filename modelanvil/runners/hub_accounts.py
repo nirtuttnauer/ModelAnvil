@@ -1,34 +1,20 @@
 """A project's Hugging Face account: verify a token once, keep it encrypted, and never hand it back."""
 from __future__ import annotations
 
-import base64
-import hashlib
-
 from django.conf import settings
 from django.utils import timezone
 
-from modelanvil.core.installation_secrets import sealing_material
+from modelanvil.core import sealing
 from modelanvil.core.privacy import PrivacyRefused
 
 
-def _fernet(secret=None):
-    from cryptography.fernet import Fernet
-    secret = secret or sealing_material()
-    key = hashlib.sha256(b'modelanvil.hub-credential.v1:' + secret.encode()).digest()
-    return Fernet(base64.urlsafe_b64encode(key))
-
-
 def encrypt_token(token):
-    return _fernet().encrypt(token.encode()).decode()
+    return sealing.seal(sealing.HUB_ACCOUNT, token)
 
 
 def decrypt_token(ciphertext):
-    """The stored token, or None when the encryption key changed since it was saved."""
-    from cryptography.fernet import InvalidToken
-    try:
-        return _fernet().decrypt(ciphertext.encode()).decode()
-    except (InvalidToken, ValueError):
-        return None
+    """The stored token, or None when no key of this installation opens it."""
+    return sealing.unseal(sealing.HUB_ACCOUNT, ciphertext)
 
 
 def stored_token(tenant, project):

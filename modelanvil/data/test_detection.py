@@ -1,9 +1,14 @@
 """Behavioral tests for the pure content-detection kernel (WP-05)."""
+import hashlib
+import random
 import uuid
+from unittest import mock
 
 from django.test import SimpleTestCase
 
+from modelanvil.data import detection
 from modelanvil.data.detection import (
+    FingerprintIndex,
     block_content_text,
     build_protected_set,
     content_digest,
@@ -127,7 +132,49 @@ class QualityFlagTests(SimpleTestCase):
             quality_flags(envelope(), min_text_chars=True)
 
 
+def simhash_by_definition(text, ngram=3, bits=64):
+    """The published definition, one bit at a time. Saved recipes depend on these exact fingerprints."""
+    normalized = " ".join(text.split())
+    if not normalized:
+        return 0
+    grams = [normalized[i:i + ngram] for i in range(max(1, len(normalized) - ngram + 1))]
+    votes = [0] * bits
+    for gram in grams:
+        value = int.from_bytes(hashlib.sha256(gram.encode()).digest()[:bits // 8], "big")
+        for bit in range(bits):
+            votes[bit] += 1 if value >> bit & 1 else -1
+    return sum(1 << bit for bit, vote in enumerate(votes) if vote > 0)
+
+
 class SimhashTests(SimpleTestCase):
+    def test_matches_the_definition(self):
+        rng = random.Random(3)
+        alphabets = ["ab ", "abcdefghijklmnopqrstuvwxyz  ", "שלום עולם ", "漢字かな🙂é "]
+        texts = ["a", "ab", "abc", "abcd", "aaaaaa"]
+        texts += ["".join(rng.choices(rng.choice(alphabets), k=rng.randint(1, 300))) for _ in range(60)]
+        for text in texts:
+            for ngram, bits in ((3, 64), (1, 8), (2, 128)):
+                self.assertEqual(simhash(text, ngram=ngram, bits=bits), simhash_by_definition(text, ngram, bits), (text, ngram, bits))
+
+    def test_long_text_is_counted_in_parts(self):
+        text = "".join(random.Random(4).choices("abcdefgh ", k=500))
+        with mock.patch.object(detection, "_VOTE_CHUNK", 7):
+            self.assertEqual(simhash(text), simhash_by_definition(text))
+
+    def test_index_agrees_with_comparing_every_pair(self):
+        rng = random.Random(5)
+        index, kept = FingerprintIndex(), []
+        self.assertFalse(index.has_near(0, 64))
+        for _ in range(1500):  # Past the first allocation.
+            kept.append(rng.choice(kept) ^ 1 << rng.randrange(64) if kept and rng.random() < 0.3 else rng.getrandbits(64))
+            index.add(kept[-1])
+        for threshold in (0, 1, 3, 20, 64, 1000):
+            for _ in range(20):
+                probe = rng.choice(kept)
+                for bit in rng.sample(range(64), rng.randrange(6)):
+                    probe ^= 1 << bit
+                self.assertEqual(index.has_near(probe, threshold), any(hamming_distance(probe, k) <= threshold for k in kept))
+
     def test_deterministic_and_stable(self):
         a = simhash("hello world, this is a test document")
         b = simhash("hello world, this is a test document")
