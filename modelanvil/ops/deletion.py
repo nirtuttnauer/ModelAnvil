@@ -118,7 +118,7 @@ def unshared(tenant, files) -> list[str]:
 
 
 class Refused(ValueError):
-    """It cannot be deleted now. ``code`` says why, ``names`` what is in the way."""
+    """It cannot be deleted now. ``code`` says why, ``names`` what is in the way. Only their number is stored: a name could outlive what it names."""
 
     def __init__(self, code: str, names=()):
         super().__init__(code)
@@ -354,7 +354,7 @@ WHO: dict[str, tuple[str, Callable[[Any], str]]] = {
     'artifacts.DatasetRevision': ('dataset', lambda row: row.dataset.name), 'artifacts.Dataset': ('dataset', lambda row: row.name),
     'runners.ChatConversation': ('chat', lambda row: row.title), 'runners.EvaluationRun': ('evaluation', lambda row: row.suite_version.suite.name), 'annotation.ApplicationFeedback': ('app_feedback', lambda row: ''),
     'rag.ResearchSession': ('research', lambda row: row.title), 'rag.RAGGeneration': ('research', lambda row: ''), 'data.RecipeRun': ('recipe', lambda row: ''),
-    'runners.ExchangeAdoption': ('shared', lambda row: ''),  'releases.ReleaseVersion': ('release', lambda row: row.release.name), 'annotation.LabelingCampaign': ('labeling', lambda row: row.name)}
+    'artifacts.Artifact': ('file', lambda row: row.object_key.rsplit('/', 1)[-1]), 'runners.ExchangeAdoption': ('shared', lambda row: ''), 'releases.ReleaseVersion': ('release', lambda row: row.release.name), 'annotation.LabelingCampaign': ('labeling', lambda row: row.name)}
 
 
 def owner_of(label: str, pk, known) -> tuple[str, Any]:
@@ -441,7 +441,7 @@ def run(pk) -> Deletion | None:
     except StillWorking:
         end = {'next_at': timezone.now() + WAIT}
     except Refused as refusal:
-        end = {'state': Deletion.State.REFUSED, 'summary': {'code': refusal.code, 'names': refusal.names}, 'error': ''}
+        end = {'state': Deletion.State.REFUSED, 'summary': {'code': refusal.code, 'count': len(refusal.names)}, 'error': ''}
     except Exception as exc:  # noqa: BLE001 - recorded for the person, and tried again
         logger.error('Deleting a %s stopped (%s). It tries again.', deletion.kind, type(exc).__name__)
         end = {'error': type(exc).__name__[:80], 'attempts': deletion.attempts + 1, 'next_at': timezone.now() + RETRY * min(30, deletion.attempts + 1)}

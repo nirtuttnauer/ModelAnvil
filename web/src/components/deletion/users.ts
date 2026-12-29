@@ -1,7 +1,7 @@
 import type { User } from '../../api/deletion';
 import { getLocale, t, type MessageKey } from '../../i18n';
 
-const USERS = ['build', 'deployment', 'training', 'model', 'dataset', 'evaluation', 'app_feedback', 'research', 'recipe', 'shared', 'release', 'labeling', 'examples', 'test', 'source', 'chat'];
+const USERS = ['build', 'deployment', 'training', 'model', 'dataset', 'evaluation', 'app_feedback', 'research', 'recipe', 'shared', 'release', 'labeling', 'examples', 'test', 'source', 'chat', 'file'];
 
 /** A training has no name, so the server names it by its start in UTC. The person reads their own time. */
 export function called({ kind, name }: { kind: string; name: string }) {

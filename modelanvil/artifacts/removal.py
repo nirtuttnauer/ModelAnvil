@@ -89,7 +89,13 @@ def file_plan(artifact) -> Plan:
 
 
 def users_of(artifact) -> list[dict]:
-    return _named(file_plan(artifact).kept.get(0, ()))
+    """What uses a file. A copy made from it (examples prepared from an upload) stands for what uses that copy."""
+    found: set[tuple] = set()
+    for label, pk in file_plan(artifact).kept.get(0, ()):
+        copy = rows(label).filter(pk=pk).first() if label == 'artifacts.Artifact' else None
+        above = file_plan(copy).kept.get(0, set()) - {('artifacts.Artifact', artifact.pk)} if copy else set()
+        found |= above or {(label, pk)}
+    return _named(found)
 
 
 def stop_file(deletion) -> None:
@@ -102,6 +108,6 @@ def remove_file(deletion):
         return [], {}
     plan = file_plan(artifact)
     if plan.kept:
-        raise Refused('in_use', [item['name'] for item in _named(plan.kept[0])])
+        raise Refused('in_use', [item['name'] for item in users_of(artifact)])
     files, _ = plan.remove()
     return files, {'files': len(files)}

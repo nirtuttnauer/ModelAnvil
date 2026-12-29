@@ -96,7 +96,24 @@ class SmallThingsTests(LeftoverCase):
         revision = self.dataset('mine')
         answer = self.gone(f'/api/v1/artifacts/{revision.manifest_artifact.artifact_id}/', 409)
         self.assertEqual(answer['used_by'], [{'kind': 'dataset', 'name': 'mine'}])
+        # The upload is also named by the copy that was prepared from it. The person is told of the examples, not of that copy.
+        answer = self.gone(f'/api/v1/artifacts/{revision.metadata["input_artifact_id"]}/', 409)
+        self.assertEqual(answer['used_by'], [{'kind': 'dataset', 'name': 'mine'}])
         self.assertEqual(len(self.files()), 2)
+
+    def test_a_file_only_another_file_names_says_which(self):
+        source = self.file('uploads/one/talk.wav')
+        self.file('uploads/two/talk.txt', metadata={'made_from': str(source.artifact_id)})
+        answer = self.gone(f'/api/v1/artifacts/{source.artifact_id}/', 409)
+        self.assertEqual(answer['used_by'], [{'kind': 'file', 'name': 'talk.txt'}])
+
+    def test_a_refusal_does_not_keep_the_name_of_what_was_in_the_way(self):
+        picture = self.file('uploads/one/photo.png')
+        chat = self.chat(configuration={'image_artifact': str(picture.artifact_id)})
+        answer = self.gone(f'/api/v1/artifacts/{picture.artifact_id}/', 409)
+        self.assertEqual(answer['used_by'], [{'kind': 'chat', 'name': MARKER}])
+        self.gone(f'/api/v1/chat-conversations/{chat.conversation_id}/')
+        self.clean()
 
     def test_the_s3_store_loses_only_the_deleted_file(self):
         import io
