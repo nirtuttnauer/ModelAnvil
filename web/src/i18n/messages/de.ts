@@ -248,7 +248,7 @@ export const de: Messages = {
   'overview.reservations.one': '{count} aktive Reservierung', 'overview.reservations.other': '{count} aktive Reservierungen',
   'overview.policies.one': '{count} Budgetrichtlinie', 'overview.policies.other': '{count} Budgetrichtlinien',
   'overview.findingNext': 'Dein nächster Schritt wird ermittelt…',
-  'overview.checkingRecords': 'Gespeicherte Trainings- und Vergleichsdaten werden geprüft.',
+  'overview.checkingRecords': 'Deine Builds und dieser Computer werden angesehen.',
   'overview.journey': 'Dein Modell, Schritt für Schritt',
   'overview.unverified': 'Dein letztes Training konnte nicht geprüft werden. Lade die fehlenden Daten unten erneut, bevor du weitermachst.',
   'overview.newRun': 'Weitere Version trainieren',

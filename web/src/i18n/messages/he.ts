@@ -248,7 +248,7 @@ export const he: Messages = {
   'overview.reservations.one': 'הקצאה פעילה אחת', 'overview.reservations.other': '{count} הקצאות פעילות',
   'overview.policies.one': 'מדיניות תקציב אחת', 'overview.policies.other': '{count} מדיניות תקציב',
   'overview.findingNext': 'מחפש את הצעד הבא שלכם…',
-  'overview.checkingRecords': 'בודק רשומות שמורות של אימונים והשוואות.',
+  'overview.checkingRecords': 'בודק את הבניות שלכם ואת המחשב הזה.',
   'overview.journey': 'המודל שלכם, שלב אחר שלב',
   'overview.unverified': 'לא ניתן לאמת את האימון האחרון שלכם. נסו שוב לטעון את הנתונים החסרים למטה לפני שתמשיכו.',
   'overview.newRun': 'אימון גרסה נוספת',

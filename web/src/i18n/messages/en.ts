@@ -254,7 +254,7 @@ export const en = {
   'overview.reservations.one': '{count} active reservation', 'overview.reservations.other': '{count} active reservations',
   'overview.policies.one': '{count} budget policy', 'overview.policies.other': '{count} budget policies',
   'overview.findingNext': 'Finding your next step…',
-  'overview.checkingRecords': 'Checking saved training and comparison records.',
+  'overview.checkingRecords': 'Looking at your builds and this computer.',
   'overview.journey': 'Your model, step by step',
   'overview.unverified': 'Your latest training could not be verified. Retry the unavailable data below before continuing.',
   'overview.newRun': 'Train another version',

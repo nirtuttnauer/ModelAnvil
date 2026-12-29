@@ -108,3 +108,22 @@ test('a started build says when to come back, and another one can start from the
   await expect(content.getByRole('radio', { name: 'An example' })).toBeVisible();
   await api(page, 'POST', `/api/v1/model-builds/${id}/cancel/`, {});
 });
+
+test('Home holds one place until it knows its main card, and never shows a card it then swaps', async ({ page }) => {
+  await signUp(page, { name: 'Patient Person', email: uniqueEmail(), password: 'one-steady-card-123' });
+  // Each answer arrives at its own time, as on a busy computer.
+  const late: [string, number][] = [['training-runs/', 300], ['evaluation-runs/', 1500], ['model-builds/', 900], ['fine-tuning/options/', 600]];
+  for (const [path, ms] of late) await page.route(url => url.pathname.endsWith(`/api/v1/${path}`), async route => { await new Promise(done => setTimeout(done, ms)); await route.continue(); });
+  await page.addInitScript(() => {
+    const seen: string[] = []; Object.assign(window, { seen });
+    new MutationObserver(() => {
+      const title = document.querySelector('.overview-page :is(.guide-card, .next-step) h2')?.textContent?.trim();
+      if (title && seen.at(-1) !== title) seen.push(title);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.goto('/#overview');
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Check this computer' })).toBeVisible();
+  await page.waitForTimeout(1500); // past the last late answer
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['Finding your next step…', 'First, check this computer']);
+});

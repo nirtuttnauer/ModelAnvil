@@ -36,6 +36,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
 - The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)
 - "Build a model" is centered in its button on a phone. (400)
