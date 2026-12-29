@@ -9,6 +9,8 @@ export interface TrainingColumnMapping {
 export interface TrainingSourceInspection {
   columns: string[]; row_count: number; sample_rows: Record<string, string>[];
   source_digest: string; recommended_mapping: TrainingColumnMapping; limits: string;
+  /** The columns were matched by their values, so the person should look. */ mapping_guessed?: boolean;
+  /** No column has a name the reader knows, so the person has to choose. */ columns_unknown?: boolean;
   validation: TrainingDatasetValidation;
   /** Set when the file was a Label Studio or Argilla export, converted to prompt/response rows. */
   labeling_export?: LabelingExportSummary | null;
@@ -96,4 +98,11 @@ export function columnMappingError(mapping: TrainingColumnMapping, columns: stri
   if (selected.some(column => !columns.includes(column))) return t('rows.problem.missing');
   if (new Set(selected).size !== selected.length) return t('rows.problem.twice');
   return null;
+}
+/** The file has no column the reader knows and none is chosen yet: every row fails for that one reason, so say it once. */
+export function needsColumns(inspection: Pick<TrainingSourceInspection, 'columns_unknown'>, mapping: TrainingColumnMapping): boolean {
+  return !!inspection.columns_unknown && mapping.mode === 'auto';
+}
+export function sameColumns(a: TrainingColumnMapping, b: TrainingColumnMapping): boolean {
+  return a.mode === b.mode && a.prompt_field === b.prompt_field && a.response_field === b.response_field;
 }

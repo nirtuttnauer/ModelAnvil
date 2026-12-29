@@ -181,6 +181,29 @@ def _slug(text, task):
     return name[:48].strip('-') or task or 'model'
 
 
+BIDI_MARKS = re.compile('[\u200e\u200f\u202a-\u202e\u2066-\u2069]')  # invisible; text pasted from a right-to-left page brings them
+
+
+def clean_name(name):
+    """The name a person gives a model, in any language. Apps call the model by ``app_name``."""
+    name = unicodedata.normalize('NFC', BIDI_MARKS.sub('', name)).strip() if isinstance(name, str) else ''
+    if not 0 < len(name) <= 48 or not name.isprintable() or not any(ch.isalnum() for ch in name):
+        raise ValueError('Give the model a name of up to 48 characters, with at least one letter or digit.')
+    return name
+
+
+def app_name(name, spec):
+    """The name apps call a model by, which goes into addresses: small Latin letters, digits and dashes. A name in other
+    letters can't be spelled that way, so the description names it, or else the job."""
+    from modelanvil.runners.deployments import NAME, suggested_name
+    if NAME.match(name):
+        return name
+    latin = ''.join(ch for ch in unicodedata.normalize('NFKD', name.casefold()) if not unicodedata.combining(ch))
+    if any(ch.isalnum() and not ch.isascii() for ch in latin):
+        return suggested_name(_slug(spec.get('description') or '', spec.get('task')))
+    return suggested_name(latin)
+
+
 def teacher_brief(spec):
     """The brief the teacher-written examples start from (web/src/api/teacher-data.ts TeacherBrief)."""
     rules = []
@@ -272,9 +295,7 @@ def validate(spec):
     test_cases = spec.get('test_cases', TEST_COUNTS[0])
     if test_cases not in TEST_COUNTS:
         raise ValueError(f'Blind test cases must be one of: {", ".join(map(str, TEST_COUNTS))}.')
-    name = spec.get('name') or _slug(description, task)
-    if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,47}', name):
-        raise ValueError('Name the model with up to 48 lowercase letters, digits and dashes.')
+    name = clean_name(spec.get('name') or _slug(description, task))
     return {'name': name, 'description': description.strip(), 'task': task, 'labels': labels, 'language': language.strip(),
             'parameters': parameters, 'device': device, 'latency_ms': latency, 'metric': metric, 'examples': examples,
             'test_cases': test_cases}

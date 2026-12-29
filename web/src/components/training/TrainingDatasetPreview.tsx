@@ -1,7 +1,7 @@
 import { Button, Notice, RecordTable } from '../ui';
 import { useEffect, useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
-import { columnMappingError, exampleText, healthFix, healthVerdict, issueText, labelShares, lengthSummary, mappingFields, type DatasetHealth, type FixCode, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSampleRow, type TrainingSourceInspection } from '../../api/training-dataset';
+import { columnMappingError, needsColumns, sameColumns, exampleText, healthFix, healthVerdict, issueText, labelShares, lengthSummary, mappingFields, type DatasetHealth, type FixCode, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSampleRow, type TrainingSourceInspection } from '../../api/training-dataset';
 import { t, tp } from '../../i18n';
 import './training-dataset-preview.css';
 
@@ -16,7 +16,10 @@ export function TrainingSourcePreview({ inspection, mapping, onChange, disabled,
     <h3>{t('rows.source')}</h3><p>{t('rows.size', { rows: inspection.row_count, columns: inspection.columns.length })}</p>
     {inspection.labeling_export && <Notice as="p" tone="info" role="status"><strong>{t('rows.export', { tool: inspection.labeling_export.tool_name })}</strong> {inspection.labeling_export.message} {t('rows.human')}</Notice>}
     <div className="training-sample-table" role="region" aria-label={t('rows.sample')} tabIndex={0}><RecordTable><caption>{t('rows.limits')}</caption><thead><tr><th scope="col">{t('rows.row')}</th>{inspection.columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead><tbody>{inspection.sample_rows.map((row, index) => <tr key={index}><th scope="row" data-label={t('rows.row')}>{index + 1}</th>{inspection.columns.map(column => <td key={column} data-label={column}>{row[column] ?? t('rows.missing')}</td>)}</tr>)}</tbody></RecordTable></div>
-    <h3>{t('rows.map')}</h3><div className="training-column-mapping">
+    <h3>{t('rows.map')}</h3>
+    {needsColumns(inspection, mapping) ? <Notice as="p" tone="caution" role="status">{t('rows.choose')}</Notice>
+      : inspection.mapping_guessed && mapping.prompt_field && mapping.response_field && sameColumns(mapping, inspection.recommended_mapping) && <Notice as="p" tone="info" role="status">{t('rows.guessed', { message: mapping.prompt_field, answer: mapping.response_field })}</Notice>}
+    <div className="training-column-mapping">
       <label>{t('rows.mode')}<select value={mapping.mode} disabled={disabled} onChange={event => onChange({ mode: event.target.value as TrainingColumnMapping['mode'] })}><option value="auto">{t('rows.mode.auto')}</option><option value="prompt_response">{t('rows.mode.prompt_response')}</option><option value="messages">{t('rows.mode.messages')}</option><option value="text">{t('rows.mode.text')}</option></select></label>
       {fields.filter(field => field.required).map(fieldControl)}
     </div>

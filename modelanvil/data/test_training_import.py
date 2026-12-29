@@ -184,6 +184,34 @@ class TrainingImportTests(TestCase):
         self.assertEqual(blank, [2, 4])
         self.assertTrue(inspect_training_source(drop_source_rows(raw, blank)[0].encode())['validation']['can_prepare'])
 
+    def test_columns_named_in_hebrew_spanish_or_german_map_themselves(self):
+        from modelanvil.data.training_import import inspect_training_source
+        for header, message, label in (('הודעה,נושא', 'הודעה', 'נושא'), ('נושא,תוכן,קטגוריה', 'תוכן', 'קטגוריה'), ('Categoría,Mensaje', 'mensaje', 'categoría'),
+                                       ('Datum,Nachricht,Kategorie', 'nachricht', 'kategorie')):
+            with self.subTest(header=header):
+                width = header.count(',') + 1
+                seen = inspect_training_source('\n'.join([header, *(','.join(f'ערך {row} {cell}' for cell in range(width)) for row in range(3))]).encode())
+                self.assertEqual(seen['recommended_mapping'], {'mode': 'prompt_response', 'prompt_field': message, 'response_field': label})
+                self.assertEqual((seen['mapping_guessed'], seen['columns_unknown'], seen['validation']['can_prepare']), (False, False, True))
+
+    def test_two_columns_with_other_names_are_matched_by_their_values(self):
+        from modelanvil.data.training_import import inspect_training_source
+        def seen(header, rows):
+            return inspect_training_source('\n'.join([header, *rows]).encode())
+        tickets = [(f'My order number {n} is late', ('shipping', 'billing')[n % 2]) for n in range(12)]
+        for header, rows, message, label in (('body,team', [f'{a},{b}' for a, b in tickets], 'body', 'team'), ('team,body', [f'{b},{a}' for a, b in tickets], 'body', 'team'),
+                                             ('מה כתבו,מה ענינו', [f'שלום {n},תשובה {n}' for n in range(12)], 'מה כתבו', 'מה ענינו'),
+                                             ('reply,message', [f'Answer {n},Hello {n}' for n in range(12)], 'message', 'reply')):
+            with self.subTest(header=header):
+                report = seen(header, rows)
+                self.assertEqual(report['recommended_mapping'], {'mode': 'prompt_response', 'prompt_field': message, 'response_field': label})
+                self.assertEqual((report['mapping_guessed'], report['validation']['can_prepare']), (True, True))
+        for header, rows in (('id,body', [f'{n},Hello {n}' for n in range(12)]), ('body,sent', [f'Hello {n},2026-01-{n + 10}' for n in range(12)]),
+                             ('body,team,sent by', [f'{a},{b},x' for a, b in tickets])):
+            with self.subTest(header=header):
+                report = seen(header, rows)
+                self.assertEqual((report['recommended_mapping'], report['mapping_guessed'], report['columns_unknown']), ({'mode': 'auto'}, False, True))
+
     def test_inspection_is_bounded_and_automatic_mapping_keeps_existing_recipe(self):
         from modelanvil.data.training_import import inspect_training_source
         records = [{'prompt': f'Question {i}', 'response': 'Answer ' + 'a' * 400} for i in range(8)]

@@ -3,6 +3,8 @@ import csv
 import hashlib
 import io
 import json
+import re
+import unicodedata
 import uuid
 from itertools import islice
 
@@ -162,8 +164,50 @@ def mapped_record(record, mapping, number):
 
 
 # A column of messages beside a column of short answers is a labelled file, such as a support export.
-MESSAGE_COLUMNS = ('message', 'text', 'ticket', 'review', 'comment', 'sentence', 'question', 'input')
-LABEL_COLUMNS = ('label', 'category', 'answer', 'class', 'topic', 'intent', 'sentiment')
+# Names earlier in a list win, so the ones that can also mean something else (a mail's subject) come last.
+MESSAGE_COLUMNS = ('message', 'text', 'ticket', 'review', 'comment', 'sentence', 'question', 'input',
+                   'הודעה', 'הודעות', 'טקסט', 'פנייה', 'פניה', 'שאלה', 'ביקורת', 'משפט', 'הערה', 'תוכן',
+                   'mensaje', 'texto', 'consulta', 'pregunta', 'reseña', 'comentario', 'frase',
+                   'nachricht', 'anfrage', 'frage', 'bewertung', 'kommentar', 'satz')
+LABEL_COLUMNS = ('label', 'category', 'answer', 'class', 'topic', 'intent', 'sentiment',
+                 'תווית', 'תוית', 'קטגוריה', 'סיווג', 'תשובה', 'מחלקה', 'כוונה', 'סוג', 'נושא',
+                 'etiqueta', 'categoría', 'categoria', 'respuesta', 'clase', 'intención', 'intencion', 'sentimiento', 'tema',
+                 'kategorie', 'antwort', 'klasse', 'absicht', 'stimmung', 'thema')
+GROUP_COLUMNS = ('source_group_id', 'group_id')
+# What the reader finds by itself, without a mapping.
+STANDARD_COLUMNS = {'schema_version', 'messages', 'text', 'prompt', 'response', 'completion', 'instruction', 'output', 'question', 'answer'}
+NOT_WORDS = re.compile(r'[\d\s.,:/+-]*')
+
+
+def _known(names, columns):
+    """The first column that has one of these names, however its letters are written."""
+    found = {unicodedata.normalize('NFC', column).strip().casefold(): column for column in reversed(columns)}
+    return next((found[name] for name in names if name in found), None)
+
+
+def _guessed_pair(records, columns):
+    """``(message, answer)`` of a file with two columns whose names say too little, or None when the values don't tell.
+
+    The answer is the column whose values repeat. When neither or both do, a known name decides, then the order in the file."""
+    columns = [column for column in columns if column not in GROUP_COLUMNS]
+    if len(columns) != 2 or len(records) < 2:
+        return None
+    different = {}
+    for column in columns:
+        values = [str(record[column]).strip() for record in records if isinstance(record.get(column), (str, int, float)) and str(record[column]).strip()]
+        different[column] = len(set(values))
+        # A column of numbers or dates that hardly repeat is an id or a time, not a message or an answer.
+        if len(values) * 2 < len(records) or different[column] * 2 > len(values) and all(NOT_WORDS.fullmatch(value) for value in values):
+            return None
+    first, second = columns
+    repeats = [column for column in columns if different[column] * 2 <= len(records)]
+    if len(repeats) == 1:
+        answer = repeats[0]
+    elif message := _known(MESSAGE_COLUMNS, columns):
+        answer = second if message == first else first
+    else:
+        answer = _known(LABEL_COLUMNS, columns) or second
+    return (second if answer == first else first), answer
 
 
 def inspect_training_source(raw, source_mapping=None):
@@ -171,8 +215,7 @@ def inspect_training_source(raw, source_mapping=None):
     columns = list(dict.fromkeys(key for record in records for key in record))
     if len(columns) > 64:
         raise SourceImportError('Use at most 64 different source columns across the file.')
-    mode = 'auto'
-    recommended = {'mode': mode}
+    recommended, guessed = {'mode': 'auto'}, False
     if 'messages' in columns:
         recommended = {'mode': 'messages', 'messages_field': 'messages'}
     else:
@@ -180,12 +223,14 @@ def inspect_training_source(raw, source_mapping=None):
         if pair:
             recommended = {'mode': 'prompt_response', 'prompt_field': pair[0], 'response_field': pair[1]}
             if pair[0] == 'instruction' and 'input' in columns: recommended['context_field'] = 'input'
-        elif labelled := next(((a, b) for a in MESSAGE_COLUMNS if a in columns for b in LABEL_COLUMNS if b in columns), None):
-            recommended = {'mode': 'prompt_response', 'prompt_field': labelled[0], 'response_field': labelled[1]}
+        elif (message := _known(MESSAGE_COLUMNS, columns)) and (answer := _known(LABEL_COLUMNS, columns)):
+            recommended = {'mode': 'prompt_response', 'prompt_field': message, 'response_field': answer}
         elif 'text' in columns:
             recommended = {'mode': 'text', 'text_field': 'text'}
+        elif not STANDARD_COLUMNS & set(columns) and (likely := _guessed_pair(records, columns)):
+            recommended, guessed = {'mode': 'prompt_response', 'prompt_field': likely[0], 'response_field': likely[1]}, True
     if recommended['mode'] != 'auto':
-        group = next((name for name in ['source_group_id', 'group_id'] if name in columns), None)
+        group = next((name for name in GROUP_COLUMNS if name in columns), None)
         if group: recommended['group_field'] = group
     samples = []
     for record in records[:5]:
@@ -195,6 +240,8 @@ def inspect_training_source(raw, source_mapping=None):
             cells[key] = text[:300] + ('…' if len(text) > 300 else '')
         samples.append(cells)
     return {'row_count': len(records), 'columns': columns, 'sample_rows': samples, 'recommended_mapping': recommended,
+            # The pages word these two: check the columns that were guessed, or choose them because no name was recognized.
+            'mapping_guessed': guessed, 'columns_unknown': recommended['mode'] == 'auto' and not STANDARD_COLUMNS & set(columns),
             'validation': validate_training_source(records, hashlib.sha256(raw).hexdigest(), recommended if source_mapping is None else source_mapping),
             'source_digest': hashlib.sha256(raw).hexdigest(), 'limits': 'First 5 source rows; cells longer than 300 characters are abbreviated. Full values are used for validation and training.',
             'labeling_export': summary}

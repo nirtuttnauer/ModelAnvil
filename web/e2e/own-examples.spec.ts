@@ -130,3 +130,29 @@ test('my rows make a test within a minute, and a second model from them is score
   await expect(rows.locator('[data-count="test"]')).toHaveCount(0);
   await expect(build.getByText(/Uses version 1 of "Blind test of/)).toBeVisible();
 });
+
+test('a Hebrew file with a Hebrew model name needs no manual matching', async ({ page }) => {
+  await signUp(page, { name: 'Hebrew Owner', email: uniqueEmail(), password: 'my-own-rows-123' });
+  await openPage(page, 'training', 'Fine-tune');
+  const card = page.locator('.describe-model');
+  await card.getByLabel('What should your model do?').fill('למיין פניות תמיכה לפי נושא');
+  const file = (header: string) => ({ name: 'פניות.csv', mimeType: 'text/csv', buffer: Buffer.from(tickets().split('\n').slice(0, 201).join('\n').replace('Ticket,Team', header)) });
+  await card.getByLabel('A file from this computer').setInputFiles({ name: 'three.csv', mimeType: 'text/csv', buffer: Buffer.from('מה כתבו,צוות,מי שלח\nשלום,חיוב,דנה\nתודה,תקלות,דנה\n') });
+  await expect(card.getByText('The column names don’t show which column holds the message', { exact: false })).toBeVisible();
+  await expect(card.getByText('add messages, prompt and response columns', { exact: false }), 'not one error for each row').toHaveCount(0);
+  await card.getByLabel('A file from this computer').setInputFiles(file('מה כתבו,צוות'));
+  await expect(card.getByText('We took “מה כתבו” as the message and “צוות” as the answer.', { exact: false })).toBeVisible();
+  await card.getByLabel('A file from this computer').setInputFiles(file('הודעה,נושא'));
+  await expect(card.getByLabel('Prompt column')).toHaveValue('הודעה');
+  await expect(card.getByLabel('Response column')).toHaveValue('נושא');
+  await expect(card.getByText('200 rows can be read', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: 'Draft my model' }).click();
+  const name = card.getByLabel('Name', { exact: true });
+  await name.fill('--');
+  await expect(card.getByText('Give the model a name with at least one letter or digit.')).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByRole('button', { name: 'Name the model first' })).toBeDisabled();
+  await name.fill('מיון פניות');
+  await card.getByRole('button', { name: 'Build it overnight' }).click();
+  await expect(page).toHaveURL(/#model\//);
+  await expect(page.getByRole('heading', { name: 'מיון פניות' }).first()).toBeVisible();
+});
