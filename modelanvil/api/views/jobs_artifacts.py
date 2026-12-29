@@ -387,6 +387,20 @@ class ArtifactViewSet(ScopedViewSet):
             raise serializers.ValidationError({"object_key": "An artifact's storage key cannot change."})
         super().perform_update(serializer)
 
+    def destroy(self, request, *args, **kwargs):
+        """Delete an uploaded file that nothing uses. Otherwise say what does."""
+        from modelanvil.artifacts import removal
+        from modelanvil.core.models import Deletion
+        from modelanvil.ops import deletion
+        artifact = self.get_object()
+        if isinstance(artifact.metadata, dict) and artifact.metadata.get("application_feedback_id"):
+            raise serializers.ValidationError("Manage application feedback artifacts through their owned feedback record.")
+        found = deletion.carry_out(removal.FILE, artifact.artifact_id, artifact.project, tenant=artifact.tenant_id)
+        if found.state == Deletion.State.REFUSED:
+            return Response({"detail": "Something still uses this file.", "used_by": removal.users_of(artifact)}, status=status.HTTP_409_CONFLICT)
+        record_audit("file.delete", "artifact", artifact.artifact_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @staticmethod
     def _transfer_response(transfer: TransferSession) -> dict[str, Any]:
         return {
@@ -595,6 +609,19 @@ class DatasetViewSet(ScopedViewSet):
         from modelanvil.api.idempotence import idempotent_write
         return idempotent_write(request, lambda: super(DatasetViewSet, self).create(request, *args, **kwargs))
 
+    def destroy(self, request, *args, **kwargs):
+        """Delete a dataset that nothing was made from. Otherwise the list at ``deletion/`` explains and offers the choice."""
+        from modelanvil.artifacts import removal
+        from modelanvil.core.models import Deletion
+        from modelanvil.ops import deletion
+        dataset = self.get_object()
+        shown = removal.preview(dataset)
+        found = None if shown["learned"] or shown["needed"] else deletion.carry_out(removal.DATASET, dataset.dataset_id, dataset.project, tenant=dataset.tenant_id)
+        if found is None or found.state == Deletion.State.REFUSED:
+            return Response({"detail": f"Something still uses this data. Read the list at {request.path}deletion/ and confirm it there.", **shown}, status=status.HTTP_409_CONFLICT)
+        record_audit("dataset.delete", "dataset", dataset.dataset_id, input_snapshot={"versions": shown["versions"], "rows": shown["rows"]})
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @action(detail=False, methods=['post'], url_path='preview')
     def preview(self, request):
         from modelanvil.data.publication import prepare_source, DatasetPreparationError, MAX_INPUT_BYTES
@@ -707,6 +734,19 @@ class DatasetRevisionViewSet(ScopedViewSet):
     queryset = DatasetRevision.objects.select_related("dataset", "manifest_artifact")
     serializer_class = DatasetRevisionSerializer
     lookup_field = "revision_id"
+
+    def destroy(self, request, *args, **kwargs):
+        """Delete a draft with its files. A published version goes with its dataset."""
+        from modelanvil.artifacts import removal
+        from modelanvil.ops import deletion
+        revision = self.get_object()
+        if revision.state == DatasetRevision.State.PUBLISHED:
+            return Response({"detail": "A published version stays as it is. Delete its dataset to delete it."}, status=status.HTTP_409_CONFLICT)
+        names = [revision.manifest_artifact.artifact_id if revision.manifest_artifact else None, (revision.metadata or {}).get("input_artifact_id")]
+        revision.delete()
+        for artifact in Artifact.objects.filter(tenant_id=revision.tenant_id, artifact_id__in=[name for name in names if name]).select_related("project"):
+            deletion.carry_out(removal.FILE, artifact.artifact_id, artifact.project, tenant=artifact.tenant_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['get'], url_path='inspect')
     def inspect(self, request, revision_id=None):

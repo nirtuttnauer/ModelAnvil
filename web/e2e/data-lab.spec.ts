@@ -25,6 +25,23 @@ test.describe('Data Lab', () => {
     await expect(page).toHaveURL(/#resources\//);
   });
 
+  test('examples are deleted after the list of what goes was shown', async ({ page }) => {
+    await page.getByLabel('Name for these examples').fill('Old tickets');
+    await page.getByLabel('Source file').setInputFiles(fixture('support-answers.jsonl'));
+    await page.getByRole('button', { name: 'Preview examples' }).click();
+    await page.getByRole('button', { name: 'Prepare examples' }).click();
+    await expect(page.getByText('Version 1 of your examples is saved')).toBeVisible({ timeout: 30_000 });
+
+    await page.getByRole('button', { name: 'Delete the examples Old tickets' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Versions: 1')).toBeVisible();
+    await expect(dialog.getByText('Rows in all versions: 24')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete for good' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Deleted', exact: true })).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Close' }).last().click();
+    await expect(page.getByRole('button', { name: 'Delete the examples Old tickets' })).toHaveCount(0);
+  });
+
   test('a malformed file is refused with a repair message', async ({ page }) => {
     await page.getByLabel('Name for these examples').fill('Broken rows');
     await page.getByLabel('Source file').setInputFiles({ name: 'broken.jsonl', mimeType: 'application/jsonl', buffer: Buffer.from('{"messages": [\nnot json at all\n') });

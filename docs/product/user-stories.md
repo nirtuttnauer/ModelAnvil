@@ -183,6 +183,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - New accounts start with the tools hidden. An account from before this choice keeps them if it already used one: a run of its own, labels, a release, a budget or another Advanced record.
 - A link to a hidden tool opens it and says that it is an Advanced tool, with "Show Advanced tools" and "Back to Home". It never changes my choice.
 
+### WS-14 Delete a project
+**As a** workspace owner, **I want** to delete a project with everything in it **so that** a finished or sensitive effort leaves nothing behind.
+- Where: Settings > Workspace settings > "Delete this project". Only owners see it.
+- The list shows how many items of each kind go, the size of the files, the models apps use now and the keys that stop working. I type the project's name to confirm.
+- My only project can't be deleted, and neither can one that another project still uses something from: the window names what and where.
+- Keys stop working at once, running work is stopped, and other projects stay as they are. The next project opens afterwards.
+
 ## 3. Data
 
 ### DL-01 Upload examples in a familiar format
@@ -261,6 +268,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Recipes from installed plugins load under "From plugins". Protected evaluation groups are excluded.
 
 ---
+
+### DL-12 Delete a dataset
+**As a** person whose data has to go, **I want** to delete a dataset with its files **so that** it is really gone and not only off the list.
+- Where: Data, the delete button at the end of a dataset's row. Reviewers and viewers are refused.
+- First I see how many versions, rows and files go. When something still needs the data, the window names it and nothing can be deleted yet.
+- When models learned from it, the window lists them and says a model does not forget. I choose: keep them and delete only the data, or cancel and delete the model or build first.
+- The deletion goes on in the background when I close the window.
 
 ## 4. Fine-tune
 
@@ -680,7 +694,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### PG-05 Save conversations and presets
 **As a** model builder, **I want** to keep conversations and settings **so that** I can come back to them.
-- Conversations are saved, renamed, exported and deleted.
+- Conversations are saved, renamed, exported and deleted. Deleting one also deletes its comparisons and its pictures; a comparison that is part of a review stays, and the page says so.
 - Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
 - I search saved conversations by title or by anything said in them, sort them, mark favorites (kept in this browser) and export one as JSON or Markdown.
 - I rate a reply with thumbs up or down. The rating is saved with the conversation; thumbs down also offers to send the reply to the failure inbox.

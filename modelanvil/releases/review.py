@@ -36,7 +36,7 @@ def _evidence(evaluation, training):
         'baseline_results': evaluation.protocol_ref.get('baseline_results', []),
         'pins': evaluation.protocol_ref['pins'], 'license': training.output_model_version.license_evidence,
         'training': {'run_id': str(training.run_id), 'steps': training.current_step,
-            'dataset_digest': training.dataset_revision.manifest_digest,
+            'dataset_digest': training.dataset_revision.manifest_digest if training.dataset_revision_id else training.dataset_manifest_digest,
             'base_version': str(training.base_model_version.model_version_id)}}
 
 
@@ -276,7 +276,7 @@ def create_candidate_review(*, tenant, project, name, candidate, evaluation, min
         'evaluation_run': str(evaluation.run_id), 'evaluation_pins': verified['pins'], 'metrics': metrics,
         'baseline_metrics': evaluation.protocol_ref.get('baseline_metrics', []),
         'cases': current_evidence['cases'],
-        'provenance': {'training_run': str(training.run_id), 'dataset_revision': str(training.dataset_revision.revision_id),
+        'provenance': {'training_run': str(training.run_id), 'dataset_revision': str(training.dataset_revision.revision_id) if training.dataset_revision_id else None,
             'base_model_version': str(training.base_model_version.model_version_id), 'recipe': training.recipe_type,
             'committed_steps': training.current_step, 'training_pins': training.hardware_config.get('pins', {})},
         'model_artifact': {'artifact_id': str(material['artifact'].artifact_id), 'sha256': material['artifact'].sha256},
