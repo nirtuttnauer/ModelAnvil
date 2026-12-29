@@ -31,7 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 GUARD = ROOT / 'tests' / 'local_only' / 'guard'
 DESCRIPTION = 'Sort support tickets into billing, bugs and other'
 #: Programs that only describe this computer (its hardware and installed libraries) or keep it from sleeping during a build.
-LOCAL_TOOLS = {'caffeinate', 'systemd-inhibit', 'ldconfig', 'sysctl', 'system_profiler', 'nvidia-smi', 'rocm-smi', 'lscpu', 'uname', 'vm_stat', 'pmset'}
+#: Python itself runs `file` on its own program to name the platform.
+LOCAL_TOOLS = {'caffeinate', 'systemd-inhibit', 'ldconfig', 'sysctl', 'system_profiler', 'nvidia-smi', 'rocm-smi', 'lscpu', 'uname', 'vm_stat', 'pmset', 'file'}
 
 
 class Failed(Exception):
