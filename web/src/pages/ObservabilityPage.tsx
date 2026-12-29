@@ -1,3 +1,4 @@
+import { shownModel } from '../api/model-names';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Pause, Play, Trash2 } from 'lucide-react';
 import { Badge, Button, RecordTable, SegmentedControl, Select, Stat, StatRow, StatusBadge, Tab, TabList, TextControl, Toolbar } from '../components/ui';
@@ -206,7 +207,7 @@ function InferencePanel({ token, refreshKey }: { token: string; refreshKey: numb
       {current.by_model.length ? <div className="table-scroll" tabIndex={0}><RecordTable>
         <thead><tr><th>{t('obs.model')}</th><th>{t('obs.runtime')}</th><th>{t('obs.requests')}</th><th>{t('obs.errorRate')}</th><th>{t('obs.latencyP50')}</th><th>{t('obs.latencyP95')}</th><th>{t('obs.throughput')}</th><th>{t('obs.tokens')}</th></tr></thead>
         <tbody>{current.by_model.map(row => <tr key={`${row.model_version}-${row.runtime}`}>
-          <td>{row.label}</td><td><Badge tone={row.runtime === 'local' ? 'info' : 'neutral'}>{row.runtime === 'local' ? t('obs.local') : t('obs.external')}</Badge></td>
+          <td>{row.built_version ? shownModel(row) : row.label}</td><td><Badge tone={row.runtime === 'local' ? 'info' : 'neutral'}>{row.runtime === 'local' ? t('obs.local') : t('obs.external')}</Badge></td>
           <td>{formatNumber(row.requests)}</td><td>{formatPercent(row.error_rate)}</td><td>{formatSeconds(row.latency_p50_s)}</td>
           <td>{formatSeconds(row.latency_p95_s)}</td><td>{formatRate(row.tokens_per_second_avg)}</td><td>{formatNumber(row.completion_tokens)}</td>
         </tr>)}</tbody>

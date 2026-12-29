@@ -1,3 +1,4 @@
+import { shownRevision, type BuiltVersionName } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { allResources } from '../../api/resources';
 import { errorMessage } from '../../api/client';
@@ -11,7 +12,7 @@ export interface CampaignCycleConfig {
 }
 export const emptyCycle: CampaignCycleConfig = { base_model_version: '', runner_manifest: 0, training_pool: 0, training_budget: '', evaluation_suite: '', evaluation_pool: 0, evaluation_budget: '', steps_per_cycle: 10, max_training_steps: 30, max_evaluation_cases: 100, max_tokens: 8, min_accuracy: 0.7 };
 interface Options {
-  models: { model_version_id: string; model_name: string; revision_no: number; architecture_ref: string }[];
+  models: { model_version_id: string; model_name: string; built_version?: BuiltVersionName | null; revision_no: number; architecture_ref: string }[];
   runners: { id: number; name: string; enabled: boolean }[];
   pools: { id: number; name: string; status: string }[];
   policies: { policy_id: string; name: string; enabled: boolean; unit: string; currency: string }[];
@@ -35,7 +36,7 @@ export function CampaignCycleSetup({ token, value, onChange }: { token: string; 
     <p className="muted">Costs in currency are unmeasured. Training steps and evaluation cases have separate hard caps and budget policies; this mode makes no dollar-cost guarantee.</p>
     {error && <Notice tone="error" role="alert">{error}</Notice>}{!options && !error && <Feedback state="loading" title="Loading cycle resources…" />}
     <div data-ui="field-grid">
-      <Select label="Training base model" required value={value.base_model_version} onChange={e => field('base_model_version', e.target.value)}><option value="">Select a CPU character model</option>{options?.models.filter(m => m.architecture_ref === 'modelanvil.cpu-character-sft.v1').map(m => <option key={m.model_version_id} value={m.model_version_id}>{m.model_name} · r{m.revision_no}</option>)}</Select>
+      <Select label="Training base model" required value={value.base_model_version} onChange={e => field('base_model_version', e.target.value)}><option value="">Select a CPU character model</option>{options?.models.filter(m => m.architecture_ref === 'modelanvil.cpu-character-sft.v1').map(m => <option key={m.model_version_id} value={m.model_version_id}>{shownRevision(m)}</option>)}</Select>
       <Select label="Training runner" required value={value.runner_manifest || ''} onChange={e => field('runner_manifest', Number(e.target.value))}><option value="">Select an enabled runner</option>{options?.runners.filter(r => r.enabled).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>
       {(['training', 'evaluation'] as const).map(stage => <Select key={stage} label={stage === 'training' ? 'Training worker pool' : 'Evaluation worker pool'} required value={value[`${stage}_pool`] || ''} onChange={e => field(`${stage}_pool`, Number(e.target.value))}><option value="">Select an active pool</option>{options?.pools.filter(p => p.status === 'active').map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>)}
       {(['training', 'evaluation'] as const).map(stage => <Select key={stage} label={stage === 'training' ? 'Training step budget' : 'Evaluation case budget'} required value={value[`${stage}_budget`]} onChange={e => field(`${stage}_budget`, e.target.value)}><option value="">Select a quantity budget</option>{options?.policies.filter(p => p.enabled && !p.currency && p.unit === (stage === 'training' ? 'training_steps' : 'evaluation_cases')).map(p => <option key={p.policy_id} value={p.policy_id}>{p.name}</option>)}</Select>)}

@@ -20,6 +20,7 @@ from pathlib import Path
 from django.conf import settings
 from django.db import transaction
 
+from modelanvil.builds import names
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.decision_report import BETTER, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE
 
@@ -97,7 +98,7 @@ def announce(build) -> bool:
             if available() and enabled():
                 # The address is buildHash in web/src/api/model-builds.ts.
                 _write(folder() / f'build-{build.build_id}-{now.replace(":", "-")}.json',
-                       {'title': build.name, 'body': body(build), 'open': f'#model?build={build.build_id}'})
+                       {'title': names.text({'name': build.model.name, 'version': build.version, 'made_at': None}), 'body': body(build), 'open': f'#model?build={build.build_id}'})
     except OSError as exc:
         log.warning('the notice for model build %s could not be written: %s', build.build_id, exc)
         return False

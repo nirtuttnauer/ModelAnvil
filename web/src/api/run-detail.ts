@@ -1,3 +1,4 @@
+import type { BuiltVersionName } from './model-names.ts';
 import type { RunKind } from './runs';
 
 export interface Bounded<T> {
@@ -124,10 +125,10 @@ export interface TrainingReport {
   overfit_rise: number | null;
   duration_seconds: number | null;
   tokens_per_second: number | null;
-  output_model: { id: string; name: string; version: number } | null;
+  output_model: { id: string; name: string; version: number; built_version?: BuiltVersionName | null } | null;
   /** The newest comparison of the trained model with its starting model, when one was run. */
   evaluation?: {
-    run_id: string; status: string; candidate_name: string | null; baseline_name: string | null; suite_name: string | null;
+    run_id: string; status: string; candidate_name: string | null; baseline_name: string | null; candidate_built_version?: BuiltVersionName | null; baseline_built_version?: BuiltVersionName | null; suite_name: string | null;
     metrics: { key: string; slice_name: string; value: number | null; sample_count: number; uncertainty_interval?: unknown }[];
     baseline_metrics: { key: string; slice_name: string; value: number | null; sample_count: number; uncertainty_interval?: unknown }[];
     comparison: { compatible: boolean; reason: string };
@@ -138,7 +139,7 @@ export interface TrainingReport {
   } | null;
   recipe: {
     method: string;
-    base_model: { id: string; name: string; version: number } | null;
+    base_model: { id: string; name: string; version: number; built_version?: BuiltVersionName | null } | null;
     source_repo: string | null;
     dataset: { id: string; name: string; revision: number; rows: number | null } | null;
     examples: { train: number | null; validation: number | null; test: number | null };

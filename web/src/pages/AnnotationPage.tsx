@@ -1,3 +1,4 @@
+import { shownRevision } from '../api/model-names';
 import { Identifier, isOpaqueIdentifier } from '../components/shared/Identifier';
 import { Badge, Button, Checkbox, Dialog, Disclosure, FileInput, LinkButton, MultilineControl, Notice, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
@@ -487,7 +488,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
           <Select label={t('ann.schema')} value={kind} onChange={e => setKind(e.target.value)}><option value="classification">{t('ann.schema.classification')}</option><option value="text_generation">{t('ann.schema.text')}</option><option value="preference_ranking" disabled={!!sourceRevision}>{t('ann.schema.preference')}</option><option value="ner_span" disabled>{t('ann.schema.ner')}</option><option value="rubric_scoring" disabled>{t('ann.schema.rubric')}</option></Select>
           <Select label={t('ann.seedMode')} value={seed} onChange={e => setSeed(e.target.value)} options={[{ value: 'manual', label: t('ann.seedManual') }, { value: 'existing_model', label: t('ann.seedModel') }]} />
           {kind === 'classification' && <div data-span="full"><TextControl label={t('ann.classes')} required value={classes} onChange={e => setClasses(e.target.value)} /></div>}
-          {seed === 'existing_model' && <Select label={t('ann.draftModel')} required value={model} onChange={e => setModel(e.target.value)}><option value="">{t('ann.pinnedVersion')}</option>{models.map(m => <option key={m.id} value={m.model_version_id}>{m.model_name} · r{m.revision_no}</option>)}</Select>}
+          {seed === 'existing_model' && <Select label={t('ann.draftModel')} required value={model} onChange={e => setModel(e.target.value)}><option value="">{t('ann.pinnedVersion')}</option>{models.map(m => <option key={m.id} value={m.model_version_id}>{shownRevision(m)}</option>)}</Select>}
           <div data-span="full"><MultilineControl label={t('ann.guidelines')} rows={3} value={guidelines} onChange={e => setGuidelines(e.target.value)} placeholder={t('ann.guidelinesPlaceholder')} /></div>
           <div data-span="full"><MultilineControl label={t('ann.prompt')} rows={2} maxLength={4000} value={draftPrompt} onChange={e => setDraftPrompt(e.target.value)} hint={t('ann.promptHint')} /></div>
           <div data-span="full"><Checkbox label={t('ann.cycleTrain')} checked={!!cycleConfig} onChange={e => setCycleConfig(e.target.checked ? { ...emptyCycle, base_model_version: model } : null)} /></div>

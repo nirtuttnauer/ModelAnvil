@@ -1,3 +1,4 @@
+import { shownRevision } from '../api/model-names';
 import { Identifier, PathText } from '../components/shared/Identifier';
 import { filterRuns } from '../api/run-filter';
 import { Button, Dialog, Disclosure, FileInput, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
@@ -117,7 +118,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
   }
   function modelSelect(title: string, value: string, change: (value: string) => void, required = false, rewardOnly = false) {
     const available = models.filter(m => rewardOnly ? m.metadata?.model_role === 'reward_model' : m.metadata?.model_role !== 'reward_model');
-    return <Select label={title} required={required} disabled={busy} value={value} onChange={e => change(e.target.value)}><option value="">{required ? t('align.selectVersion') : t('align.none')}</option>{available.map(m => <option key={m.id} value={m.id}>{m.model_name} · r{m.revision_no}</option>)}</Select>;
+    return <Select label={title} required={required} disabled={busy} value={value} onChange={e => change(e.target.value)}><option value="">{required ? t('align.selectVersion') : t('align.none')}</option>{available.map(m => <option key={m.id} value={m.id}>{shownRevision(m)}</option>)}</Select>;
   }
   function artifactSelect(title: string, value: string, change: (value: string) => void) {
     return <Select label={title} required disabled={busy} value={value} onChange={e => change(e.target.value)}><option value="">{t('align.selectBytes')}</option>{artifacts.map(a => <option key={a.artifact_id} value={a.artifact_id}>{t('align.pairs', { name: a.name, n: String(a.row_count) })}</option>)}</Select>;
@@ -128,7 +129,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
   const focusedMetric = recordedMetrics.find(m => m.label === metricKey) || recordedMetrics.find(m => ['loss', 'policy loss', 'reward margin'].includes(m.label)) || recordedMetrics.find(m => m.label !== 'step' && m.label !== 'cpu seconds') || recordedMetrics[0];
   const metric = focusedMetric?.label.replaceAll(' ', '_');
   const points = (run?.metrics_history || []).flatMap((entry, index) => typeof entry[metric || ''] === 'number' ? [{ x: typeof entry.step === 'number' ? entry.step : index + 1, y: entry[metric || ''] as number }] : []);
-  const modelName = (id: number | null | undefined) => { const m = models.find(model => model.id === id); return m ? `${m.model_name} · r${m.revision_no}` : id == null ? t('align.notConfigured') : t('align.modelUnavailable'); };
+  const modelName = (id: number | null | undefined) => { const m = models.find(model => model.id === id); return m ? shownRevision(m) : id == null ? t('align.notConfigured') : t('align.modelUnavailable'); };
   const artifactName_ = (id: string | null | undefined, fallback: string) => artifacts.find(item => item.artifact_id === id)?.name || fallback;
 
   const shownRuns = filterRuns(runs, runQuery, r => [runLabel(r.run_id), r.run_id, r.algorithm, statusLabel(r.status)]);

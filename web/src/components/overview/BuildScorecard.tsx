@@ -1,3 +1,4 @@
+import { shownBuild } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { Button, Section, StatusBadge } from '../ui';
 import { buildHash, buildLine, buildTimes, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
@@ -13,8 +14,9 @@ function describe(build: BuildSummary): string {
     case 'approve': return t('build.line.approve');
     case 'failed': return t('build.line.failed', { error: line.error || t('build.status.failed') });
     case 'step': return t('build.line.step', { done: line.done, total: line.total, title: line.title });
-    case 'verdict': return [t(`build.verdict.${line.verdict}` as MessageKey), t('build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
-      line.deployment ? t('build.line.serving', { name: line.deployment }) : t('build.line.notDeployed')].join(' · ');
+    case 'verdict': return [t(line.next && (line.verdict === 'better' || line.verdict === 'worse') ? `improve.line.${line.verdict}` : `build.verdict.${line.verdict}` as MessageKey),
+      t(line.next ? 'improve.line.score' : 'build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
+      line.deployment ? t('build.line.serving', { name: line.deployment }) : t(line.next ? 'improve.line.yours' : 'build.line.notDeployed')].join(' · ');
     default: return t('build.line.finished');
   }
 }
@@ -58,10 +60,10 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
     <ul className="work-rows build-scorecard">
       {shown.map(build => <li key={build.build_id} data-needs-you={build.status === 'waiting' || build.status === 'failed' ? '' : undefined}>
         <span>
-          <strong className="mono">{build.name}</strong>
+          <strong>{shownBuild(build, builds || [])}</strong>
           <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(build.status === 'waiting' && !canReview ? 'build.waitsForApproval' : `build.status.${build.status}` as MessageKey)} />
         </span>
-        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: build.name })}>{t('build.open')}</a>
+        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: shownBuild(build, builds || []) })}>{t('build.open')}</a>
         <small>{build.status === 'waiting' && !canReview ? t('build.testWaits') : describe(build)}</small>
         {timeLine(build) && <small>{timeLine(build)}</small>}
       </li>)}

@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { Badge, Button, Disclosure, RecordTable, StatusBadge, TextControl } from '../ui';
 import { EmptyState } from '../shared/Feedback';
 import { Identifier } from '../shared/Identifier';
@@ -23,7 +24,7 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
   const [query, setQuery] = useState('');
   const chosen = comparisonIds.split(',').filter(Boolean);
   const best = bestRunsByData(runs);
-  const modelName = (id: number | null) => models.find(item => item.id === id)?.model_name;
+  const modelName = (id: number | null) => { const found = models.find(item => item.id === id); return found && shownModel(found); };
   const dataName = (id: number | null) => {
     const revision = datasets.find(item => item.id === id);
     return revision ? t('report.revisionShort', { name: revision.dataset_name || t('train.form.datasetVersion'), revision: revision.revision_no }) : undefined;

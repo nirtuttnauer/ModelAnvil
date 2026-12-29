@@ -28,6 +28,7 @@ from modelanvil.api.views._training.serializers import (
     training_export_options,
 )
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.builds import names
 from modelanvil.core.models import IdempotencyKey, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.models import Role, get_accessible_queryset
@@ -256,6 +257,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
         if not isinstance(request.data, dict) or set(request.data) - allowed:
             raise serializers.ValidationError(f'Submit only {", ".join(sorted(allowed))}.')
         data = request.data
+        version = None
         parameters, context_limit, model_label, config, scale = data.get('parameters'), 4096, None, None, False
         if data.get('base_model_version') not in (None, ''):
             version = get_accessible_queryset(ModelVersion).filter(pk=serializers.IntegerField().run_validation(data['base_model_version'])).select_related('model').first()
@@ -312,7 +314,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
         # This app's runtimes take one example per optimizer step, so a pass is one step per example.
         runtime_steps = min(3000, train_examples * plan['epochs']) if train_examples else None
         result['hardware'].update(name=hardware.get('name') or '', basis=basis)
-        result['model']['name'] = model_label
+        result['model'].update(name=model_label, built_version=names.built(version))
         result['dataset'].update(max_tokens=profile.get('max_tokens', 0))
         result['apply'] = {'recipe_type': {'full': 'full_sft', 'lora': 'lora_adapter', 'qlora': 'qlora_adapter'}[plan['method']],
                            'total_steps': runtime_steps, 'learning_rate': plan['learning_rate']}
@@ -484,10 +486,10 @@ class TrainingRunViewSet(TenantScopedViewSet):
                 return FileResponse(output, as_attachment=True, filename=f'modelanvil-{run.run_id}.json', content_type='application/json')
             files = bundle['files']
             if selected_format == 'adapter':
-                names = {'adapter_model.safetensors', 'adapter_config.json', 'config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'}
-                if not names.issubset(files):
+                wanted = {'adapter_model.safetensors', 'adapter_config.json', 'config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'}
+                if not wanted.issubset(files):
                     raise ValueError('The selected checkpoint does not contain a complete LoRA adapter.')
-                files = {name: files[name] for name in sorted(names)}
+                files = {name: files[name] for name in sorted(wanted)}
             with module.staged_files(files, run.tenant_id, run.project_id) as directory:
                 if selected_format == 'adapter':
                     config = json.loads((directory / 'adapter_config.json').read_text())

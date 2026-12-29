@@ -1,3 +1,4 @@
+import { pickedModel, shownModel, shownRevision, type BuiltVersionName } from '../api/model-names';
 import { ListPlus, PanelRightOpen, Plus } from 'lucide-react';
 import { Identifier } from '../components/shared/Identifier';
 import { ImprovementDecision, type Decision } from '../components/evaluation/ImprovementDecision';
@@ -46,7 +47,7 @@ interface Pins { scorer_version?: string; decoding?: string; prompt_format?: str
 interface Pool { id: number; name: string; status: string }
 interface Budget { policy_id: string; name: string; unit: string; enabled: boolean; allowance?: { remaining_amount: string } }
 const isActiveRun = (run: Run) => Boolean(run.job) && ['pending', 'running'].includes(run.status);
-interface Run { candidate_name?: string; baseline_name?: string; decision_report?: DecisionReport; improvement_decision?: Decision | null; job?: string | null; protocol_ref?: { completed_cases?: number; total_cases?: number; decoding?: string; pins?: Pins }; case_coverage?: Coverage; comparison?: Comparison; execution_evidence?: { level: string; source: string }; run_id: string; suite_version: number; candidate_model_version: number; baseline_model_version: number | null; status: string; metrics: Metric[]; baseline_metrics?: Metric[]; created_at: string }
+interface Run { candidate_name?: string; baseline_name?: string; candidate_built_version?: BuiltVersionName | null; baseline_built_version?: BuiltVersionName | null; decision_report?: DecisionReport; improvement_decision?: Decision | null; job?: string | null; protocol_ref?: { completed_cases?: number; total_cases?: number; decoding?: string; pins?: Pins }; case_coverage?: Coverage; comparison?: Comparison; execution_evidence?: { level: string; source: string }; run_id: string; suite_version: number; candidate_model_version: number; baseline_model_version: number | null; status: string; metrics: Metric[]; baseline_metrics?: Metric[]; created_at: string }
 interface Case { result_id: string; case_id: string; input_prompt: string; candidate_output: string; expected_output: string; score: number | null; passed: boolean; failure_reason: string; slice_name: string; baseline_output?: string | null; baseline_score?: number | null }
 
 export function EvaluationPage({ token, refreshKey }: { token: string; refreshKey: number }) {
@@ -76,7 +77,8 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     return () => c.abort();
   }, [selectedId, token, refreshKey, retry, selectedPoll]);
   const runLabel = (id: string) => t('eval.runNumber', { number: String(runs.findIndex(item => item.run_id === id) + 1) });
-  const modelName = (id: number | null) => models.find(m => m.id === id) ? `${models.find(m => m.id === id)!.model_name} · r${models.find(m => m.id === id)!.revision_no}` : id === null ? t('common.none') : t('eval.modelUnavailable');
+  const modelName = (id: number | null) => models.find(m => m.id === id) ? shownRevision(models.find(m => m.id === id)!) : id === null ? t('common.none') : t('eval.modelUnavailable');
+  const sideName = (run: Run, side: 'candidate' | 'baseline') => shownModel({ name: run[`${side}_name`], built_version: run[`${side}_built_version`] }) || modelName(run[`${side}_model_version`]);
   useEffect(() => { const changed = () => { const value = evaluationSelection(window.location.hash); setRoute(value); if (value.evaluationRun) setSelectedId(value.evaluationRun); }; window.addEventListener('hashchange', changed); return () => window.removeEventListener('hashchange', changed); }, []);
   function selectRun(id: string) { setSelectedId(id); window.location.hash = id ? `evaluation?run=${encodeURIComponent(id)}` : 'evaluation'; }
   function prepared(value: GuidedEvaluationPreparation) {
@@ -161,7 +163,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const canQueue = !!selected && selected.status === 'pending' && !selected.job && !route.trainingRun && !selected.decision_report?.training_run_id;
   const shownRuns = filterRuns(runs, runQuery, r => [runLabel(r.run_id), r.run_id, modelName(r.candidate_model_version),
     modelName(r.baseline_model_version), suites.find(s => s.id === r.suite_version)?.suite_name, statusLabel(r.status)]);
-  const modelOptions = models.map(m => ({ value: String(m.id), id: m.model_version_id, name: m.model_name, revision: m.revision_no, state: m.state, href: resourceHash('model-version', m.model_version_id), description: m.capabilities?.evaluate.reason, unavailable: m.capabilities?.evaluate.eligible === false ? m.capabilities.evaluate.reason || t('eval.unavailable') : undefined }));
+  const modelOptions = models.map(m => ({ value: String(m.id), id: m.model_version_id, ...pickedModel(m), state: m.state, href: resourceHash('model-version', m.model_version_id), description: m.capabilities?.evaluate.reason, unavailable: m.capabilities?.evaluate.eligible === false ? m.capabilities.evaluate.reason || t('eval.unavailable') : undefined }));
 
   const handoffError = useResourceHandoff(token, (kind, value) => { if (kind === 'model-version') { setCandidate(String(value.id)); setSetup(true); } });
   return <div className="ml-page">
@@ -174,7 +176,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     </>}>
       {route.trainingRun && <GuidedEvaluation key={`${token}-${route.trainingRun}-${route.suiteVersion}`} token={token} trainingRun={route.trainingRun} currentRun={selected} suites={suites} suiteVersion={route.suiteVersion} suitesLoading={loading} onPrepared={prepared} onQueued={queued} />}
       {!route.trainingRun && selected?.status === 'pending' && !selected.job && selected.decision_report?.training_run_id && <p><LinkButton variant="primary" href={`#evaluation?training_run=${encodeURIComponent(selected.decision_report.training_run_id)}${selectedSuite ? `&suite_version=${encodeURIComponent(selectedSuite.suite_version_id)}` : ''}`}>{t('eval.reviewAndRun')}</LinkButton></p>}
-      {selected?.decision_report && <ImprovementReport report={selected.decision_report} runId={selected.run_id} candidateName={selected.candidate_name || modelName(selected.candidate_model_version)} baselineName={selected.baseline_name || modelName(selected.baseline_model_version)} />}
+      {selected?.decision_report && <ImprovementReport report={selected.decision_report} runId={selected.run_id} candidateName={sideName(selected, 'candidate')} baselineName={sideName(selected, 'baseline')} />}
       {selected && gateReport && <Disclosure summary={t('eval.gate')} variant="quiet"><DecisionGateReport report={gateReport} /></Disclosure>}
       {selected && selectedSuite?.protected_role === 'development' && <DevelopmentHandoff key={`handoff-${selected.run_id}`} cases={cases} busy={busy} onSubmit={(corrections, datasetName) => void handoff(corrections, datasetName)} />}
       {handoffError && <p role="alert" className="error-text">{handoffError}</p>}
@@ -184,7 +186,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         action={<LinkButton variant="secondary" size="sm" href="#training">{t('eval.goTrain')}</LinkButton>} />}
       {selected && <div className="ml-run">
         <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>{t('eval.openRun')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>{t('eval.closeDetails')}</Button></div>
-        <EvaluationVerdict candidateName={selected.candidate_name || modelName(selected.candidate_model_version)} baselineName={selected.baseline_name || modelName(selected.baseline_model_version)}
+        <EvaluationVerdict candidateName={sideName(selected, 'candidate')} baselineName={sideName(selected, 'baseline')}
           summary={summarizeEvaluation({ status: selected.status, metrics: selected.metrics, baseline: selected.baseline_metrics, compatible: selected.comparison?.compatible ?? true,
             result: gateReport && { outcome: gateReport.outcome, reason: gateReport.gate.reason, cases: gateReport.sample_count, slices: gateReport.slices },
             coverage: typeof recordedCases === 'number' ? { completed: recordedCases, total: typeof totalCases === 'number' ? totalCases : null } : null })} />

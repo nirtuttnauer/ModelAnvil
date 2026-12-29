@@ -1,3 +1,4 @@
+import type { BuiltVersionName } from './model-names.ts';
 // The failure inbox: bad answers from your models, each one click away from a training fix or a regression test.
 import { apiRequest } from './client.ts';
 import type { ChatMessage } from './inference.ts';
@@ -10,7 +11,7 @@ export type FailureReason = typeof REASONS[number];
 export const PICKABLE_REASONS: FailureReason[] = ['wrong', 'unhelpful', 'unsafe', 'off_topic', 'format', 'too_long', 'other'];
 
 export interface Failure {
-  failure_id: string; deployment_name: string; model_version_id: string | null; model_name: string; completion_id: string | null;
+  failure_id: string; deployment_name: string; model_version_id: string | null; model_name: string; built_version?: BuiltVersionName | null; completion_id: string | null;
   verified: boolean; source: FailureSource; reason: FailureReason; note: string; messages: ChatMessage[]; reply: string;
   /** For a model that sorts: its labels, and the one it gave (null when the reply is none of them). Null for models that write. */
   answers: { labels: string[]; given: string | null } | null;
@@ -35,6 +36,7 @@ export function loadFailures(token: string, status: FailureStatus | 'resolved', 
   return Promise.all(statuses.map(value => apiRequest<{ results: Failure[] }>(`${PATH}?status=${value}`, token, { signal })))
     .then(pages => pages.flatMap(page => page.results).sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
 }
+export const readFailure = (token: string, id: string, signal?: AbortSignal) => apiRequest<Failure>(`${PATH}${encodeURIComponent(id)}/`, token, { signal });
 export const reportFailure = (token: string, report: FailureReport) =>
   apiRequest<Failure>(PATH, token, { method: 'POST', body: JSON.stringify(report) });
 export const trainOnFix = (token: string, id: string, reply: string) =>

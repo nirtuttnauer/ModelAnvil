@@ -1,8 +1,9 @@
+import { shownBuild } from '../../api/model-names';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, LoaderCircle, Moon, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, MultilineControl, Notice, Radio, Select, StatusBadge, TextControl } from '../ui';
 import { TeacherChoice } from './TeacherChoice';
-import { buildHash, fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice as LocalModel, type TestVersion } from '../../api/model-builds';
+import { buildHash, outcomeKey, fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice as LocalModel, type TestVersion } from '../../api/model-builds';
 import { listBuiltModels, modelHash, type BuiltModel } from '../../api/built-models';
 import { errorMessage } from '../../api/client';
 import {
@@ -218,8 +219,8 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
     {!onStarted && !spec && recent.length > 0 && <section className="describe-recent" aria-labelledby="describe-recent-title">
       <h3 id="describe-recent-title">{t('build.recent')}</h3>
       <ul>{recent.map(item => <li key={item.build_id}><a className="describe-recent-item" href={buildHash(item.build_id)}>
-        <span className="mono">{item.name}</span><StatusBadge status={item.status} tone={item.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${item.status}` as MessageKey)} />
-        {item.verdict && <span className="muted">{t(`build.verdict.${item.verdict}` as MessageKey)}</span>}</a></li>)}</ul>
+        <span>{shownBuild(item, recent)}</span><StatusBadge status={item.status} tone={item.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${item.status}` as MessageKey)} />
+        {item.verdict && <span className="muted">{t(item.evaluation ? outcomeKey(item.evaluation) : `build.verdict.${item.verdict}` as MessageKey)}</span>}</a></li>)}</ul>
     </section>}
     {!spec && <form className="describe-form" onSubmit={event => { event.preventDefault(); void start(text); }}>
       {onStarted && <fieldset className="describe-ways" disabled={disabled || !!busy}>

@@ -20,7 +20,7 @@ export interface InferenceBucket {
   start: string; requests: number; failed: number; latency_p50_s: number | null; latency_p95_s: number | null;
   tokens_per_second_avg: number | null; completion_tokens: number;
 }
-export interface InferenceModelRow extends InferenceStats { model_version: string | null; label: string; runtime: 'local' | 'external' }
+export interface InferenceModelRow extends InferenceStats { model_version: string | null; label: string; built_version?: import('./model-names.ts').BuiltVersionName | null; runtime: 'local' | 'external' }
 export interface InferenceMetrics {
   window: MetricsWindow; bucket_seconds: number; start: string; end: string; summary: InferenceStats;
   series: InferenceBucket[]; by_model: InferenceModelRow[]; truncated: boolean;

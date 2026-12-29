@@ -1,3 +1,4 @@
+import type { BuiltVersionName } from './model-names.ts';
 import type { ModelCapabilities } from './resources';
 
 /** A model family as listed by /api/v1/models/. */
@@ -6,7 +7,7 @@ export interface Model { id?: number; model_id: string; name: string; descriptio
 
 /** One registered model version as listed by /api/v1/model-versions/. */
 export interface ModelVersion {
-  id: number; model_version_id: string; model?: number; model_name: string; revision_no: number; state: string;
+  id: number; model_version_id: string; model?: number; model_name: string; built_version?: BuiltVersionName | null; revision_no: number; state: string;
   architecture_ref?: string; tokenizer?: number; parameters_count?: number | null; license_evidence?: string; created_at?: string;
   capabilities?: ModelCapabilities;
 }

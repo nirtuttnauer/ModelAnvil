@@ -1,3 +1,4 @@
+import { shownModel, shownRevision } from '../../api/model-names';
 import { Cpu, Database, Layers, Package, SlidersHorizontal, ChevronRight, AlertTriangle, CheckCircle2, Hourglass, MessageSquare, Rocket, RotateCcw, Scissors, TrendingDown, TrendingUp, ClipboardCheck, XCircle, ArrowRight, type LucideIcon } from 'lucide-react';
 import { Card, LinkButton, Section, Stat, StatRow } from '../ui';
 import { LineChart } from '../shared/Charts';
@@ -87,14 +88,14 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
           <h3>{t('report.recipe')}</h3>
           <ul className="training-recipe">
             <RecipeRow icon={Cpu} label={t('report.baseModel')} href={recipe.base_model ? resourceHash('model-version', recipe.base_model.id) : undefined}
-              value={recipe.base_model ? recipe.base_model.name : (recipe.source_repo ?? t('common.notReported'))} detail={recipe.base_model ? `v${recipe.base_model.version}` : undefined} />
+              value={recipe.base_model ? shownModel(recipe.base_model) : (recipe.source_repo ?? t('common.notReported'))} detail={recipe.base_model && !recipe.base_model.built_version ? `v${recipe.base_model.version}` : undefined} />
             <RecipeRow icon={Database} label={t('report.data')} href={recipe.dataset ? resourceHash('dataset-revision', recipe.dataset.id) : undefined}
               value={recipe.dataset ? recipe.dataset.name : t('common.notReported')}
               detail={recipe.dataset ? [t('report.revisionNumber', { revision: recipe.dataset.revision }), recipe.examples.train !== null ? t('report.split', { train: recipe.examples.train, validation: recipe.examples.validation ?? 0 }) : null].filter(Boolean).join(' · ') : undefined} />
             <RecipeRow icon={Layers} label={t('report.method')} value={method} detail={recipe.adapter_rank ? t('report.rank', { rank: recipe.adapter_rank }) : undefined} />
             <RecipeRow icon={SlidersHorizontal} label={t('report.settings')} value={t('report.stepsOnly', { steps: recipe.steps })}
               detail={[recipe.learning_rate === null ? null : t('report.rateOnly', { rate: rate(recipe.learning_rate) }), recipe.early_stopping ? t('report.earlyStopping') : null, recipe.distillation ? t('report.distillation') : null].filter(Boolean).join(' · ') || undefined} />
-            {output && <RecipeRow icon={Package} label={t('report.output')} href={resourceHash('model-version', output.id)} value={output.name} detail={`v${output.version}`} />}
+            {output && <RecipeRow icon={Package} label={t('report.output')} href={resourceHash('model-version', output.id)} value={shownModel(output)} detail={output.built_version ? output.name : `v${output.version}`} />}
           </ul>
         </Card>
       </div>
@@ -116,8 +117,8 @@ function TrainingHelped({ report, detailId }: { report: Report; detailId: string
   return <div className="training-helped">
     <h3 className="training-helped-title">{t('evs.title')}</h3>
     <EvaluationVerdict compact headingLevel={4} summary={summary}
-      candidateName={evaluation.candidate_name || (output ? `${output.name} · r${output.version}` : t('eval.candidate'))}
-      baselineName={evaluation.baseline_name || t('eval.baseline')}
+      candidateName={shownModel({ name: evaluation.candidate_name, built_version: evaluation.candidate_built_version }) || (output ? shownRevision(output) : t('eval.candidate'))}
+      baselineName={shownModel({ name: evaluation.baseline_name, built_version: evaluation.baseline_built_version }) || t('eval.baseline')}
       actions={<LinkButton size="sm" variant="quiet" href={`#evaluation?run=${encodeURIComponent(evaluation.run_id)}`}>{t('evs.openComparison')}<ArrowRight size={14} aria-hidden="true" /></LinkButton>} />
   </div>;
 }
