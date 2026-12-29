@@ -182,8 +182,8 @@ test('workspace topbar includes persistent project selector and scopes views', (
   // Top-bar project switcher
   assert.match(mainSource, /<ProjectSwitcher[^>]*onSelect=\{selectProject\}/);
   assert.match(mainSource, /onCreate=\{\(\) => selectProject\('create-project'\)\}/);
-  assert.match(mainSource, /localStorage\.getItem\('modelanvil_active_project'\)/);
-  assert.match(mainSource, /localStorage\.setItem\('modelanvil_active_project'/);
+  assert.match(mainSource, /const saved = rememberedProject\(\)/);
+  assert.match(mainSource, /rememberProject\(id\)/);
 
   // Switching project resets scoped data
   assert.match(mainSource, /key=\{`\$\{token\}-\$\{activeProjectId\}`\}/);

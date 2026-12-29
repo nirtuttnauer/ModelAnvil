@@ -78,6 +78,28 @@ class BrowserKeyTests(BrowserKeyFixture):
         for wanted in (str(stranger.pk), 'nonsense'):
             self.assertEqual(self.client.get('/api/v1/tenants/', HTTP_X_WORKSPACE=wanted).status_code, 401, 'never another workspace instead')
 
+    def test_the_page_learns_every_connected_workspace_and_no_key(self):
+        def listed():
+            answer = self.client.get('/api/v1/accounts/status/')
+            self.assertNotIn('mkv_', answer.content.decode())
+            return [(row['token'], row['tenant_id']) for row in answer.data['workspaces']]
+        self.assertEqual(listed(), [])
+        self.connect(self.key); self.connect(self.other)
+        one, two = str(self.first.pk), str(self.second.pk)
+        self.assertEqual(listed(), [(f'key:{two}', two), (f'key:{one}', one)])
+        ApiKey.objects.filter(name='one key').update(is_active=False)
+        self.assertEqual(listed(), [(f'key:{two}', two)])
+        self.client.post('/api/v1/accounts/signin/', {'email': 'two@example.invalid', 'password': 'a-long-testing-password-1!'}, format='json', **self.csrf())
+        self.assertIn(('session', two), listed())
+        # The account keeps its own workspace beside keys of others, also when the last key has ended.
+        ApiKey.objects.filter(name='one key').update(is_active=True)
+        self.connect(self.key)
+        self.client.post('/api/v1/accounts/signin/', {'email': 'two@example.invalid', 'password': 'a-long-testing-password-1!'}, format='json', **self.csrf())
+        for ended in (False, True):
+            ApiKey.objects.filter(name='one key').update(is_active=not ended)
+            self.client.cookies['modelanvil_keys_0'] = f'{self.other}.{self.key}'
+            self.assertEqual(listed(), [(f'key:{two}', two), *([] if ended else [(f'key:{one}', one)]), ('session', two)])
+
     def test_an_account_and_a_key_side_by_side(self):
         self.client.get('/api/v1/accounts/status/')
         self.client.post('/api/v1/accounts/signin/', {'email': 'two@example.invalid', 'password': 'a-long-testing-password-1!'}, format='json', **self.csrf())
