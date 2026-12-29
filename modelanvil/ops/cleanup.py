@@ -248,6 +248,8 @@ def run_due(*, pause: float = 0.0) -> int:
                 ran += clean(tenant, kind, pause=pause)
             except Exception as exc:  # noqa: BLE001 - for example a busy database; the other kinds still run
                 logger.error('Clean-up of %s could not start (%s).', kind.name, type(exc).__name__)
+    from modelanvil.ops import deletion
+    deletion.run_open()  # carries on what a person deleted, when the process that began it was stopped
     return ran
 
 
