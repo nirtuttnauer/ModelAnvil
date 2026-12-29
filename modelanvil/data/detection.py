@@ -23,6 +23,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from functools import lru_cache
+
+import numpy as np
 
 
 # ---------------------------------------------------------------------------
@@ -92,6 +95,7 @@ _PHONE_RE = re.compile(
 )
 _SSN_RE = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 _CC_CANDIDATE_RE = re.compile(r"(?<!\d)\d(?:[\s-]?\d){12,18}(?!\d)")
+_DIGIT_RE = re.compile(r"\d")
 _IP_RE = re.compile(r"(?<!\d)((?:\d{1,3}\.){3}\d{1,3})(?!\d)")
 
 
@@ -116,8 +120,10 @@ def privacy_flags(text: str) -> list[str]:
     flags = set()
     if not text:
         return []
-    if _EMAIL_RE.search(text):
+    if "@" in text and _EMAIL_RE.search(text):
         flags.add("pii.email")
+    if not _DIGIT_RE.search(text):
+        return sorted(flags)  # Every signal below needs digits, and most text has none.
     if _PHONE_RE.search(text):
         flags.add("pii.phone")
     if _SSN_RE.search(text):
@@ -178,6 +184,15 @@ def quality_flags(envelope: dict, *, min_text_chars: int = 8) -> list[str]:
 # ---------------------------------------------------------------------------
 # Near-duplicate fingerprints
 # ---------------------------------------------------------------------------
+_VOTE_CHUNK = 65536  # Grams counted at once, so one very long sample needs little memory.
+
+
+@lru_cache(maxsize=65536)
+def _gram_digest(gram: str) -> bytes:
+    """The leading 128 bits of a gram's SHA-256. Text repeats the same few thousand grams over and over."""
+    return hashlib.sha256(gram.encode("utf-8")).digest()[:16]
+
+
 def simhash(text: str, *, ngram: int = 3, bits: int = 64) -> int:
     """Deterministic simhash fingerprint over character n-grams.
 
@@ -198,17 +213,13 @@ def simhash(text: str, *, ngram: int = 3, bits: int = 64) -> int:
     else:
         grams = [normalized[i:i + ngram] for i in range(len(normalized) - ngram + 1)]
     width = bits // 8
-    votes = {}
-    for gram in grams:
-        digest = hashlib.sha256(gram.encode("utf-8")).digest()[:width]
-        gram_hash = int.from_bytes(digest, "big")
-        for bit in range(bits):
-            votes[bit] = votes.get(bit, 0) + (1 if (gram_hash >> bit) & 1 else -1)
-    fingerprint = 0
-    for bit, vote in votes.items():
-        if vote > 0:
-            fingerprint |= 1 << bit
-    return fingerprint
+    ones = np.zeros(bits, dtype=np.uint32)
+    for start in range(0, len(grams), _VOTE_CHUNK):
+        digests = b"".join(map(_gram_digest, grams[start:start + _VOTE_CHUNK]))
+        votes = np.unpackbits(np.frombuffer(digests, dtype=np.uint8).reshape(-1, 16)[:, :width], axis=1)
+        ones += np.add.reduce(votes, axis=0, dtype=np.uint32)
+    # A bit is set when more grams vote for it than against it; a tie leaves it clear.
+    return int.from_bytes(np.packbits(ones * 2 > len(grams)).tobytes(), "big")
 
 
 def hamming_distance(a: int, b: int) -> int:
@@ -216,6 +227,25 @@ def hamming_distance(a: int, b: int) -> int:
     if a < 0 or b < 0:
         raise ValueError("Fingerprints must be nonnegative.")
     return (a ^ b).bit_count()
+
+
+class FingerprintIndex:
+    """The 64-bit fingerprints kept so far, compared with a new one in a single array operation."""
+
+    def __init__(self) -> None:
+        self._values = np.empty(1024, dtype=np.uint64)
+        self._count = 0
+
+    def add(self, fingerprint: int) -> None:
+        if self._count == len(self._values):
+            self._values = np.concatenate([self._values, np.empty_like(self._values)])
+        self._values[self._count] = fingerprint
+        self._count += 1
+
+    def has_near(self, fingerprint: int, threshold: int) -> bool:
+        """True when a kept fingerprint differs from this one in at most ``threshold`` bits."""
+        kept = self._values[:self._count]
+        return bool((np.bitwise_count(kept ^ np.uint64(fingerprint)) <= min(threshold, 64)).any())
 
 
 def build_protected_set(envelopes, *, ngram: int = 3, bits: int = 64) -> dict:

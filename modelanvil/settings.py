@@ -15,10 +15,11 @@ import sys
 from pathlib import Path
 
 from modelanvil import experiments
+from modelanvil.core import installation_keys
 from modelanvil.core.installation_secrets import django_secret, load_secret_files, refuse_public_default
 
 # Containers get these as files (NAME_FILE=/path) so that no secret sits in a Compose file.
-load_secret_files(os.environ, ('DJANGO_SECRET_KEY', 'MODELANVIL_SECRETS_KEY', 'DATABASE_PASSWORD', 'MODELANVIL_S3_SECRET_KEY', 'RABBITMQ_URL'))
+load_secret_files(os.environ, ('DJANGO_SECRET_KEY', 'MODELANVIL_SECRETS_KEY', 'MODELANVIL_OLD_SECRETS_KEYS', 'MODELANVIL_PASSPORT_SIGNING_KEY', 'DATABASE_PASSWORD', 'MODELANVIL_S3_SECRET_KEY', 'RABBITMQ_URL'))
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
@@ -79,6 +80,8 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 # A local installation without DJANGO_SECRET_KEY makes its own in <MODELANVIL_HOME>/secret-key on first start.
 # Values published in this repository are refused in every mode.
 SECRET_KEY = django_secret(os.environ, home=MODELANVIL_HOME, debug=DEBUG, command=sys.argv[1] if len(sys.argv) > 1 else "")
+# Where ModelAnvil keeps the keys it may change by itself; None where the operator's settings hold them.
+MODELANVIL_KEYS_FILE = installation_keys.locate(MODELANVIL_HOME, SECRET_KEY, command=sys.argv[1] if len(sys.argv) > 1 else "")
 MODELANVIL_SELF_SERVICE_ACCOUNTS = os.environ.get("MODELANVIL_SELF_SERVICE_ACCOUNTS", "1" if DEBUG else "0") == "1"
 MODELANVIL_SEND_RESET_EMAIL = os.environ.get("MODELANVIL_SEND_RESET_EMAIL", "").lower() in {"1", "true", "yes"}
 MODELANVIL_SEND_INVITE_EMAIL = os.environ.get("MODELANVIL_SEND_INVITE_EMAIL", "").lower() in {"1", "true", "yes"}
@@ -302,10 +305,15 @@ MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_
 # issuer and MCP resource URLs match what agents see. Extra browser origins may call /mcp when listed here.
 MODELANVIL_PUBLIC_URL = os.environ.get('MODELANVIL_PUBLIC_URL', '').rstrip('/')
 MODELANVIL_MCP_ALLOWED_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_MCP_ALLOWED_ORIGINS', '').split(',') if v.strip()]
-# Remote MCP servers people connect from Settings. Credentials are sealed with a key derived from
-# MODELANVIL_SECRETS_KEY (falls back to SECRET_KEY). MODELANVIL_MCP_CONNECT_ORIGINS, when set, is the only
+# Saved connections are sealed with a key derived from MODELANVIL_SECRETS_KEY. Without it, the installation's own keys
+# file is used, then SECRET_KEY. To change the key, move the old value to MODELANVIL_OLD_SECRETS_KEYS (comma separated),
+# restart, and run "manage.py change_secrets_key". MODELANVIL_OLD_PASSPORT_SIGNING_KEY lets the same command record a
+# new passport identity.
+# Remote MCP servers people connect from Settings: MODELANVIL_MCP_CONNECT_ORIGINS, when set, is the only
 # list of origins that may be connected; private addresses need MODELANVIL_MCP_ALLOW_PRIVATE.
 MODELANVIL_SECRETS_KEY = refuse_public_default('MODELANVIL_SECRETS_KEY', os.environ.get('MODELANVIL_SECRETS_KEY', ''))
+MODELANVIL_OLD_SECRETS_KEYS = [v.strip() for v in os.environ.get('MODELANVIL_OLD_SECRETS_KEYS', '').split(',') if v.strip()]
+MODELANVIL_OLD_PASSPORT_SIGNING_KEY = os.environ.get('MODELANVIL_OLD_PASSPORT_SIGNING_KEY', '')
 MODELANVIL_MCP_CONNECT_ORIGINS = [v.strip().rstrip('/') for v in os.environ.get('MODELANVIL_MCP_CONNECT_ORIGINS', '').split(',') if v.strip()]
 MODELANVIL_MCP_ALLOW_PRIVATE = os.environ.get('MODELANVIL_MCP_ALLOW_PRIVATE', '').lower() in ('1', 'true', 'yes')
 MODELANVIL_WEB_SEARCH = json.loads(os.environ.get('MODELANVIL_WEB_SEARCH') or '{}')

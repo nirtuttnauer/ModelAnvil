@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 from modelanvil.agent_access.models import AgentClient, AgentGrant
 from modelanvil.api.test_viewer_read_only import NOT_ROLE_GATED, api_paths
 from modelanvil.core.audit_actors import ActorMissing
-from modelanvil.core.models import AuditEvent, record_audit, record_system_audit
+from modelanvil.core.models import WORKSPACE_EVENTS, AuditEvent, record_audit, record_system_audit
 from modelanvil.core.tenancy import reset_context
 from modelanvil.core.test_runner import refuse_unnamed_audit
 from modelanvil.identity.models import ApiKey, Membership, Project, Role, Team, Tenant, User, generate_api_key
@@ -186,14 +186,63 @@ class AccessTests(Workspace):
         self.send('delete', f'project-grants/{made["id"]}/', expect=204)
         self.assertEqual([action for action, _ in self.events('project_grant')], ['project_grant.create', 'project_grant.role_change', 'project_grant.delete'])
 
-    def test_administrators_see_workspace_changes_beside_the_open_project(self):
-        self.owner.credentials(HTTP_X_CSRFTOKEN=self.owner.cookies['csrftoken'].value)  # no project is open
-        self.send('post', 'api-keys/', {'name': 'x', 'role': 'viewer'}, 201)
-        self.assertIsNone(AuditEvent.all_objects.get().project_id)
-        locked = self.key(role=Role.ADMIN)
-        ApiKey.objects.filter(pk=locked[0].pk).update(project=self.project)
-        for secret, seen in ((self.key(role=Role.ADMIN)[1], 1), (self.key(role=Role.MANAGER)[1], 0), (self.key(role=Role.VIEWER)[1], 0), (locked[1], 0)):
-            self.assertEqual(len(self.send('get', 'audit/', client=self.client_with(secret))['results']), seen)
+    def every_workspace_change(self):
+        """Each kind of change and each action on it, made in the web app while a project is open."""
+        email = {'email': 'omer@example.invalid', 'user': 'omer@example.invalid', 'role': 'viewer'}
+        other = Project.all_objects.create(tenant_id=self.tenant.pk, team_id=self.project.team_id, name='Q', slug='q')
+        for path, body in (('api-keys/', {'name': 'x', 'role': 'viewer'}), ('memberships/', email), ('team-memberships/', {**email, 'team': str(self.project.team_id)}),
+                           ('project-memberships/', {**email, 'project': str(self.project.pk)}),
+                           ('project-grants/', {'project': str(self.project.pk), 'granted_to_project': str(other.pk), 'role': 'viewer'})):
+            made = self.send('post', path, body, 201)
+            self.send('patch', f'{path}{made["id"]}/', {'role': 'engineer'})
+            self.send('delete', f'{path}{made["id"]}/', expect=204)
+        invited = self.send('post', 'accounts/invitations/', {'email': 'noa@example.invalid', 'role': 'viewer'}, 201)
+        self.send('post', 'accounts/invitations/accept/', {'email': 'noa@example.invalid', 'name': 'Noa', 'password': PASSWORD, 'code': invited['invite_code']}, client=APIClient())
+        self.send('post', 'accounts/invitations/', {'email': 'gil@example.invalid', 'role': 'viewer'}, 201)
+        pending = next(row['id'] for row in self.send('get', 'accounts/invitations/')['invitations'] if row['status'] == 'pending')
+        self.send('delete', f'accounts/invitations/{pending}/', expect=204)
+
+    ACTIONS = {'api_key': ('create', 'update', 'delete'), 'invitation': ('create', 'accept', 'delete'),
+               **dict.fromkeys(('membership', 'team_membership', 'project_membership', 'project_grant'), ('create', 'role_change', 'delete'))}
+
+    def check_who_sees(self, expected):
+        """Only administrators of the workspace see these events, by every way to ask for them."""
+        project = str(self.project.pk)
+        limited = {role: self.key(role=role) for role in (Role.ADMIN, Role.VIEWER)}
+        ApiKey.objects.filter(pk__in=[key.pk for key, _ in limited.values()]).update(project=self.project)
+        event = AuditEvent.all_objects.filter(resource_type='invitation').first()
+        for name, secret, administrator in (('owner', self.key(role=Role.OWNER)[1], True), ('admin', self.key(role=Role.ADMIN)[1], True),
+                                            ('manager', self.key(role=Role.MANAGER)[1], False), ('viewer', self.key(role=Role.VIEWER)[1], False),
+                                            ('admin of one project', limited[Role.ADMIN][1], False), ('viewer of one project', limited[Role.VIEWER][1], False)):
+            for header in (project, None):
+                client = self.client_with(secret)
+                if header is None:
+                    client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}')
+                for path in ('audit/', 'audit/export/'):
+                    for query in ({}, {'scope': 'project'}, {'scope': 'tenant'}):
+                        if 'one project' in name and query == {'scope': 'tenant'}:
+                            continue  # refused as a whole
+                        with self.subTest(name, header=bool(header), path=path, **query):
+                            answer = client.get(f'/api/v1/{path}', query)
+                            self.assertEqual(answer.status_code, 200, answer.content)
+                            seen = {row['action'] for row in answer.data['results'] if row['resource_type'] in WORKSPACE_EVENTS}
+                            self.assertEqual(seen, expected if administrator else set())
+                with self.subTest(name, header=bool(header), one=True):
+                    for path in (f'audit/{event.event_id}/', f'audit/{event.event_id}/resource-state/'):
+                        self.assertEqual(client.get(f'/api/v1/{path}').status_code, 200 if administrator else 404)
+
+    def test_only_administrators_see_workspace_changes(self):
+        self.every_workspace_change()
+        expected = {f'{kind}.{action}' for kind, actions in self.ACTIONS.items() for action in actions}
+        self.assertEqual(set(AuditEvent.all_objects.values_list('action', flat=True)), expected)
+        self.assertEqual(set(AuditEvent.all_objects.values_list('project_id', flat=True)), {None})  # whichever project was open
+        self.check_who_sees(expected)
+
+    def test_events_saved_with_the_open_project_are_shown_by_the_same_rule(self):
+        for kind in WORKSPACE_EVENTS:
+            AuditEvent.all_objects.create(tenant_id=self.tenant.pk, project_id=self.project.pk, action=f'{kind}.delete'[:32], resource_type=kind,
+                                          resource_id=self.project.pk, actor_kind='user', actor_type='person', result='ok')
+        self.check_who_sees({f'{kind}.delete' for kind in WORKSPACE_EVENTS})
 
     def test_invitations(self):
         invited = self.send('post', 'accounts/invitations/', {'email': 'noa@example.invalid', 'role': 'engineer'}, 201)

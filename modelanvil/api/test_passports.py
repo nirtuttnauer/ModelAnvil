@@ -195,6 +195,32 @@ class PassportTests(PassportFixture):
         self.assertEqual(issuer['key_id'], card['signature']['key_id'])
         self.assertEqual(issuer['key_id'], card['issuer']['key_id'])
 
+    def test_a_passport_from_before_a_key_change_still_verifies(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from modelanvil.core import change_key
+        folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); home = Path(folder.name)
+        with override_settings(MODELANVIL_HOME=home, MODELANVIL_KEYS_FILE=home / 'installation-keys', MODELANVIL_SECRETS_KEY='', MODELANVIL_PASSPORT_SIGNING_KEY=''), \
+                patch.object(change_key.time, 'sleep'):
+            card = self.get(self.child).json()
+
+            def check():
+                return self.client.post('/api/v1/passports/verify/', card, format='json', **self.auth).json()
+            change_key.change()
+            with override_settings(SECRET_KEY=(home / 'secret-key').read_text()):
+                found = check()
+                self.assertTrue(found['valid'] and found['issued_here'], found)
+                self.assertEqual(self.get(self.child).json()['signature']['key_id'], card['signature']['key_id'])
+                change_key.change(identity=True)
+            with override_settings(SECRET_KEY=(home / 'secret-key').read_text()):
+                found = check()
+                self.assertTrue(found['valid']); self.assertFalse(found['issued_here']); self.assertIn('identity_replaced_at', found)
+                self.assertNotEqual(self.get(self.child).json()['signature']['key_id'], card['signature']['key_id'])
+                card['model']['version'] = 9
+                self.assertNotIn('identity_replaced_at', check())  # changed files get no such note
+
     def test_configured_signing_key_is_used(self):
         import base64
         seed = base64.b64encode(b'\x07' * 32).decode()

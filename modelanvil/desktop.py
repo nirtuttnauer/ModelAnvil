@@ -30,6 +30,8 @@ import threading
 import time
 from pathlib import Path
 
+from modelanvil.core import installation_keys
+
 READY_PREFIX = 'MODELANVIL_DESKTOP_READY '
 DEFAULT_PORT = 47860
 KEY_NAME = 'desktop-app'
@@ -59,6 +61,7 @@ def _read_or_create_secret(path: Path, factory) -> str:
 def configure_environment(data_dir: Path) -> None:
     """Point every writable path at the data folder before Django loads settings."""
     data_dir.mkdir(parents=True, exist_ok=True)
+    installation_keys.prepare(data_dir)
     secret = _read_or_create_secret(data_dir / 'secret-key', lambda: secrets.token_urlsafe(50))
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
     os.environ['MODELANVIL_HOME'] = str(data_dir)
