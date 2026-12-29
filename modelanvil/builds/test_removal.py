@@ -136,6 +136,31 @@ class BelongsTests(RemovalCase):
         self.assertTrue(ModelVersion.all_objects.filter(pk=second.output_version_id).exists())
         self.assertFalse(ModelVersion.all_objects.filter(pk=first.output_version_id).exists())
 
+    def test_a_build_something_still_needs_is_refused_and_never_reported_as_deleted(self):
+        first = self.made('sorter')
+        second = self.made('sorter-2', model=first.model, previous=first)
+        ModelBuild.all_objects.filter(pk=second.pk).update(status='running')
+        shown = self.preview(first)
+        self.assertNotIn('build', self.kinds(shown['removed']))
+        self.assertEqual([item['used_by'] for item in shown['kept'] if item['kind'] == 'build'], [[{'kind': 'build', 'name': 'sorter 2'}]])
+        self.delete(first, code=400)
+        self.assertFalse(Deletion.all_objects.exists() or AuditEvent.all_objects.filter(action='model_build.delete').exists())
+        self.assertTrue(ApiKey.objects.get(pk=first.agent_key_id).is_active)
+        # The same when it is needed only after the click.
+        deletion.run(deletion.start(removal.KIND, first.build_id, first.project, {}).pk)
+        found = Deletion.all_objects.get()
+        self.assertEqual((found.state, found.summary), ('refused', {'code': 'needed', 'names': ['sorter 2']}))
+        self.assertTrue(ApiKey.objects.get(pk=first.agent_key_id).is_active)
+        self.assertIsNone(self.preview(first)['state'])
+
+    def test_a_deletion_once_marked_as_done_that_removed_nothing_can_be_asked_for_again(self):
+        build = self.made()
+        Deletion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, kind=removal.KIND, target=build.build_id, state='done', summary={'files': 0}, finished_at=timezone.now())
+        self.assertIn('build', self.kinds(self.preview(build)['removed']))
+        self.assertEqual(self.delete(build)['state'], 'done')
+        self.assertFalse(ModelBuild.all_objects.exists())
+        self.assertEqual(self.client.get(self.url(build)).json()['state'], 'done')
+
     def test_everything_a_build_made_goes_and_the_base_model_stays(self):
         build = self.made()
         self.file(f'managed-models/{self.base.model_version_id}/weights', 'base weights')

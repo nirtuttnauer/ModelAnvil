@@ -25,7 +25,9 @@ Each decision about a build is one event, also when the same request is sent twi
 | Delete | `model_build.delete`, with the kinds of record that went and stayed |
 | Put into use, by a person or by the build itself | `deployment.deploy`, with `model_build` |
 
-Every one of them holds `teacher` (which model writes the examples) and `destination`: `this_computer`, or the provider and address that receive the text, and which parts it receives. A build whose owner chose to skip the review has no approval event; its start event says `"review": "skip"`.
+Deleting something else is one event too, with ids and counts only: `dataset.delete`, `file.delete`, `chat.delete` and `project.delete`. The events of a deleted project stay, and administrators see its deletion from every other project.
+
+Every event about a build holds `teacher` (which model writes the examples) and `destination`: `this_computer`, or the provider and address that receive the text, and which parts it receives. A build whose owner chose to skip the review has no approval event; its start event says `"review": "skip"`.
 
 ### Access
 

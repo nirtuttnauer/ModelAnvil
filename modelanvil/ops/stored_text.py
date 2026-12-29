@@ -49,7 +49,7 @@ KINDS = (
         'builds.ModelBuild': 'name spec plan steps teacher_model teacher_choice sent examples test_examples test_cases removed_cases'
                              ' result error source created_by approved_by',
     }),
-    Kind('datasets', KEPT, BOTH, counted=('artifacts.Dataset',), columns={
+    Kind('datasets', KEPT, BOTH, counted=('artifacts.Dataset',), delete='datasets', columns={
         'artifacts.Artifact': 'metadata',
         'artifacts.Dataset': 'name description metadata',
         'artifacts.DatasetRevision': 'source_snapshots metadata',

@@ -19,6 +19,24 @@ from modelanvil.runners.training import cpu_exports as exports
 HAS_GGUF = importlib.util.find_spec('gguf') is not None
 
 
+class SourceDataTests(SimpleTestCase):
+    def bundle(self, data):
+        run = SimpleNamespace(refresh_from_db=lambda: None, status='completed', job_id=1, job=SimpleNamespace(status='succeeded'), output_model_version_id=2,
+                              output_model_version=SimpleNamespace(state='active', metadata={}), base_model_version=SimpleNamespace(state='active'), tokenizer_version=object(),
+                              dataset_revision=data, dataset_manifest_digest='a' * 64, project_id=None, tenant_id=None, total_steps=1, checkpoints=SimpleNamespace(get=lambda step: step))
+        with patch.object(exports, 'runtime_for_run', return_value=exports.cpu_hf_runtime), patch.object(exports, 'check_resource_access', side_effect=lambda item, *scope: item is not None), \
+                patch('modelanvil.runners.inference.snapshot_guard', return_value=SimpleNamespace(identity='x')), \
+                patch.object(exports.cpu_hf_runtime, 'checkpoint_bundle', return_value={'source': exports.hf_runtime.SOURCE}):
+            return exports.source_bundle(run)
+
+    def test_a_model_whose_data_was_deleted_can_still_be_exported(self):
+        self.assertEqual(self.bundle(None)['input_identities'], ['x', 'x'])
+
+    def test_data_that_changed_is_still_refused(self):
+        with self.assertRaisesRegex(ValueError, 'no longer current'):
+            self.bundle(SimpleNamespace(state='published', manifest_digest='b' * 64))
+
+
 class ExportRecoveryTests(TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(); self.addCleanup(self.directory.cleanup)

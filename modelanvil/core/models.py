@@ -174,7 +174,7 @@ class AuditEvent(TenantContextModel):
 #: Events about the whole workspace: who may do what, the installation's keys, its backups and the history itself. They belong to no
 #: project, whichever one was open, and only administrators see them (api/views/audit.py).
 WORKSPACE_EVENTS = ("api_key", "membership", "team_membership", "project_membership", "project_grant", "invitation",
-                    "installation_key", "passport_identity", "audit_history", "workspace_backup")
+                    "installation_key", "passport_identity", "audit_history", "workspace_backup", "deleted_project")
 
 
 def _write_audit(actor, action, resource_type, resource_id, *, input_snapshot, result, tenant_id, system_reason=""):

@@ -322,7 +322,12 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   async function deleteConversation() {
     if (!conversation) return;
     setBusy(true); setError('');
-    try { await apiRequest(`/api/v1/chat-conversations/${conversation.conversation_id}/`, token, { method: 'DELETE' }); draft.discard(); select(null); await load(); setNotice('Conversation deleted.'); }
+    try {
+      const kept = await apiRequest<{ kept_in_reviews?: string[] } | null>(`/api/v1/chat-conversations/${conversation.conversation_id}/`, token, { method: 'DELETE' });
+      draft.discard(); select(null); await load();
+      const reviews = kept?.kept_in_reviews ?? [];
+      setNotice(reviews.length ? t('delete.chat.inReview', { names: reviews.join(', ') }) : t('delete.chat.done'));
+    }
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function sendToReview() {

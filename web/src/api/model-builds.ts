@@ -221,13 +221,4 @@ export type DeletionItem = { kind: 'build' | 'examples' | 'training' | 'model' |
 export type KeptItem = DeletionItem & { reason: 'in_use' | 'yours'; used_by: { kind: string; name: string }[] };
 export type DeletionPreview = { state: null; removed: DeletionItem[]; kept: KeptItem[]; serving: string[]; trying: string[]; bytes: number; files: number; answers: number; evaluations: number;
   /** Later versions that hold a copy of this one's training rows. */ taught: number[]; shared_copies: number; working: boolean; with_source: boolean; digest: string };
-export type DeletionProgress = { state: 'stopping' | 'files' | 'done' | 'refused'; files_left: number; error: boolean; summary: { files?: number; names?: string[] } };
-const deletionPath = (id: string) => `/api/v1/model-builds/${encodeURIComponent(id)}/deletion/`;
-/** What deleting a build would remove and keep, or how far a deletion that was started is. */
-export function readDeletion(token: string, id: string, source = false, signal?: AbortSignal) {
-  return apiRequest<DeletionPreview | DeletionProgress>(`${deletionPath(id)}${source ? '?source=1' : ''}`, token, { signal });
-}
-/** Delete for good what the list with this digest showed. The server answers 409 when the list has changed since. */
-export function deleteBuild(token: string, id: string, digest: string, source: boolean) {
-  return apiRequest<DeletionProgress>(deletionPath(id), token, { method: 'POST', body: JSON.stringify({ digest, source }) });
-}
+export const deletionPath = (id: string) => `/api/v1/model-builds/${encodeURIComponent(id)}/deletion/`;

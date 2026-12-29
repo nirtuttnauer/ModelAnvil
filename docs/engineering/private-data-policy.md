@@ -80,7 +80,7 @@ Every place that holds words of a person, an app or a model, and every name or a
 | Kind | What it is for | Where | How long | How it is deleted |
 | --- | --- | --- | --- | --- |
 | `builds` | A described model: its description, examples, blind test, answers and result | Database, and files for what it trained on | Until deleted. An administrator can add a limit for builds nobody uses, 30 to 365 days | "Delete this build" on the build's page, or that limit after a notice of seven days |
-| `datasets` | Files people uploaded, prepared versions, their sources and recipe runs | Database and files | Until deleted | Through the API, or with the project |
+| `datasets` | Files people uploaded, prepared versions, their sources and recipe runs | Database and files | Until deleted | The delete button beside the dataset, a file through the API, or with the project |
 | `conversations` | Chats, comparisons, ratings and presets | Database | Until deleted | "Delete" in Chat, or with the project |
 | `examples` | Replies saved or corrected as training examples | Database | Until deleted | Through the API, or with the project |
 | `captured` | Requests and replies of apps, recorded only while somebody turned that on for a model | Database | The newest 2,000 that nobody kept | Through the API, or with the project |
@@ -146,9 +146,27 @@ An open build has **Delete this build** (`/api/v1/model-builds/{build_id}/deleti
 
 The key is switched off first, and running work is stopped and waited for. All records then go in one transaction that also writes down the files to remove, so a stop at any point is carried on by the clean-up service or by "Try again" without leaving a file behind. A table the deletion does not know counts as a use, so it keeps too much, never too little.
 
+A build that something still needs, such as a next version that is being built from it, is refused as a whole: the list names what needs it, and nothing is deleted or reported as deleted. A blind test that later versions share stays with them and does not hold back the build that wrote it.
+
 A next version of a model is trained on a copy of the rows of the version before it, so those rows stay with it. The list names those versions. A deletion does not reach backups made earlier, files that were exported or uploaded, copies teammates took from the exchange, or text a connected model already received. Audit events from before names were left out of them can still hold the name of a build or deployment. SQLite's pages are overwritten and its log is emptied; a disk or a server database may keep old blocks until they are reused.
 
 Code: `modelanvil/ops/deletion.py`, `modelanvil/builds/removal.py`.
+
+### Deleting data, chats and projects
+
+Every deletion runs the same steps as a build's: list, stop the work, remove the records in one transaction, remove the files, and carry on after a stop. A file goes only when no other record names the same stored bytes, for the local store and for S3. `modelanvil/ops/test_leftovers.py` puts one unique word into each kind of item, deletes it, and searches every table and every stored file for it.
+
+| What | What goes with it | What stops it, or stays |
+| --- | --- | --- |
+| A dataset (`/api/v1/datasets/{dataset_id}/deletion/`) | Its versions, uploaded and prepared files, and the records of preparing them | Anything still at work on it, or still needing it, stops the deletion and is named. Finished training, builds and models that learned from it are listed; it goes only when the person chooses that they stay without their data (`models_stay`) |
+| A draft version | Its files | A published version goes with its dataset |
+| One uploaded file | Its bytes and unfinished parts | A file that something uses is refused, with what uses it |
+| A chat | Its messages, ratings, comparisons, and pictures no other chat shows | A comparison that is part of a review stays with the review, and the answer names it. An example saved from the chat is the person's own copy |
+| A project (`/api/v1/projects/{id}/deletion/`) | Every record and file that belongs to it, its keys, live models and running work | Only an owner can, after the full list and typing the project's name. The only project of a workspace can't be deleted, and neither can one that another project still uses something from. Other projects, people and workspace settings never change |
+
+A home computer that is unpaired removes the files only that ModelAnvil used, and while the helper runs it looks every hour for files nobody used for a long time.
+
+Code: `modelanvil/artifacts/removal.py`, `modelanvil/runners/chat_removal.py`, `modelanvil/identity/removal.py`, `modelanvil/api/views/removals.py`, `modelanvil/compute/home_helper.py`.
 
 Prompts, conversations, uploaded datasets, artifacts, annotations, comparisons and durable improvement decisions are intentional product records, separate from diagnostic collection. Existing authorized APIs govern their export, mutation and deletion. Records protected by lineage/integrity constraints can only be removed in the ways that kind of record allows. Saved decisions remain after interaction measurements expire. Backups and downloaded exports are under operator/recipient retention control. No diagnostic bundle is retained by the export endpoint, and responses use `Cache-Control: no-store`.
 
