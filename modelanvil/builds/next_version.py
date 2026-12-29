@@ -330,8 +330,13 @@ def waits_for_choice(build):
 def standings(builds):
     """{build pk: where each finished version stands now}, for a list of builds, newest first, that holds every later version of its models.
 
-    ``result['deployment']`` only says that a version once went live, so what is live is read from the model's deployment."""
+    ``result['deployment']`` only says that a version once went live, so what answers apps now is read from the deployments
+    and from the trials that run on a part of their requests, as in ``homes.is_live``."""
+    from modelanvil.runners.models import DeploymentCanary, ModelDeployment
     newest, found = {}, {}
+    made = {build.output_version_id for build in builds if build.output_version_id}
+    names = dict(ModelDeployment.all_objects.filter(model_version__in=made).order_by('-name').values_list('model_version', 'name'))
+    trials = dict(DeploymentCanary.all_objects.filter(candidate_version__in=made, status='running').order_by('pk').values_list('candidate_version', 'percent'))
     for build in builds:
         if build.status != 'completed':
             continue
@@ -342,6 +347,10 @@ def standings(builds):
         live, result = live_model(build.model), build.result or {}
         if live and live.pk == build.output_version_id:
             found[build.pk] = {'state': 'live', 'name': build.model.deployment.name}
+        elif build.output_version_id in names:  # under a name that is not this model's own
+            found[build.pk] = {'state': 'live', 'name': names[build.output_version_id]}
+        elif build.output_version_id in trials:
+            found[build.pk] = {'state': 'trying', 'name': None, 'percent': trials[build.output_version_id]}
         elif build.version == newest[build.model_id] and waits_for_choice(build):
             found[build.pk] = {'state': 'waiting', 'name': None}
         elif result.get('deployment'):

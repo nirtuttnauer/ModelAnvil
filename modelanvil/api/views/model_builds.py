@@ -131,7 +131,7 @@ class ModelBuilds(APIView):
 
     def get(self, request):
         builds = list(ModelBuild.objects.filter(project_id=get_active_project()).select_related('model__deployment__model_version', 'test_version__suite')[:50])
-        standings = next_version.standings(builds)
+        standings = next_version.standings(builds)  # needs every later version of a model in the list: newest first, no other filter
         going = set(deletion.open_ones().filter(kind=removal.KIND, tenant_id=get_active_tenant()).values_list('target', flat=True))
         return Response({'results': [{**summary(build), 'standing': standings.get(build.pk), 'deleting': build.build_id in going} for build in builds]})
 

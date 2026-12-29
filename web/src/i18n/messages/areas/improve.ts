@@ -139,6 +139,7 @@ export const improve = {
   'improve.line.better': ['Better than the version before it', 'טובה יותר מהגרסה שלפניה', 'Mejor que la versión anterior', 'Besser als die Version davor'],
   'improve.line.worse': ['Worse than the version before it', 'פחות טובה מהגרסה שלפניה', 'Peor que la versión anterior', 'Schlechter als die Version davor'],
   'improve.line.yours': ['waiting for your choice', 'מחכה לבחירה שלכם', 'espera tu elección', 'wartet auf Ihre Wahl'],
+  'improve.line.trying': ['being tried on {percent}% of requests', 'בניסיון על {percent}% מהבקשות', 'en prueba con el {percent}% de las solicitudes', 'wird mit {percent}% der Anfragen getestet'],
   'improve.line.kept': ['another version was kept', 'הוחלט להישאר עם גרסה אחרת', 'se mantuvo otra versión', 'andere Version beibehalten'],
   'improve.line.wasLive': ['was live earlier', 'הייתה פעילה קודם', 'estuvo en uso antes', 'war früher live'],
   'improve.waiting': ['Version {version} is ready and waits for a choice.', 'גרסה {version} מוכנה ומחכה לבחירה.', 'La versión {version} está lista y espera una elección.', 'Version {version} ist fertig und wartet auf eine Wahl.'],

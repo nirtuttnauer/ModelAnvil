@@ -195,8 +195,8 @@ export function overnightBuilds(builds: BuildSummary[], now = Date.now()): Build
   return recent.sort((a, b) => rank(a) - rank(b) || time(b) - time(a));
 }
 
-/** Where a finished version stands now. ``name`` is what apps call, when it is live. */
-export type BuildStanding = { state: 'live' | 'waiting' | 'kept_other' | 'was_live' | 'not_live'; name: string | null };
+/** Where a finished version stands now. ``name`` is what apps call, when it is live; ``percent`` the part of the requests it answers in a trial. */
+export type BuildStanding = { state: 'live' | 'trying' | 'waiting' | 'kept_other' | 'was_live' | 'not_live'; name: string | null; percent?: number };
 
 /** What the scorecard row says under a build's name. */
 export type BuildLine =
