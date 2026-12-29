@@ -58,7 +58,7 @@ export function VersionDecision({ build, busy, error, readOnly, act }: {
   const use = () => act((token, buildId) => makeLive(token, buildId, outcome));
   const tryIt = build.result.trained_model && <LinkButton variant="quiet" href={`#chat?model_version=${encodeURIComponent(build.result.trained_model)}`}><MessageSquare size={16} aria-hidden="true" />{t('improve.try')}</LinkButton>;
   return <section className="next-decision" aria-labelledby={id}>
-    <h4 id={id}>{t('improve.decide')}</h4>
+    <h4 id={id} tabIndex={-1}>{t('improve.decide')}</h4>
     {choice.kept && <p role="status">{choice.live_version ? t('improve.kept', { live: choice.live_version, version }) : t('improve.keptUnknown', { version })}</p>}
     {choice.stopped && <Notice tone="error">{t('improve.stopped', { reason: choice.stopped })}</Notice>}
     {choice.compare_again ? <>

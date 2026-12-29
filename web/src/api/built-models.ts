@@ -21,7 +21,8 @@ export type BuiltModel = {
   /** The live version, or else the newest finished one. */ current: BuiltVersion | null; latest: BuiltVersion | null;
   /** Models with the same name and job, which a person may have meant as versions of this one. */ same_name: { model_id: string; name: string; created_at: string }[];
 };
-export type BuiltModelDetail = BuiltModel & { description: string; labels: string[]; versions: BuiltVersion[] };
+export type BuiltModelDetail = BuiltModel & { description: string; labels: string[]; versions: BuiltVersion[];
+  /** The newest finished version, while a person still has to choose whether apps get it. */ waiting_version: number | null };
 
 const path = (id: string) => `/api/v1/built-models/${encodeURIComponent(id)}/`;
 export function listBuiltModels(token: string, signal?: AbortSignal) {

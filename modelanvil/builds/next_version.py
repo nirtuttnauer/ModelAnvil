@@ -318,6 +318,12 @@ def decision(build):
             'stopped': (build.result or {}).get('comparison_stopped')}  # why the last new comparison did not finish
 
 
+def waits_for_choice(build):
+    """Whether a person still has to say if this finished next version goes live. One that was live before was already chosen."""
+    found = decision(build)
+    return bool(found and not found['live'] and not found['kept'] and not build.result.get('used'))
+
+
 def compare_again(build):
     """Score a finished version again, now against the version that is live. Its earlier result stays until the new one is there."""
     found = decision(build)

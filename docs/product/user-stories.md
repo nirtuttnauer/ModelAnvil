@@ -432,7 +432,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - With fewer than ten corrections I am told that the result may not change. I can ask a teacher model for extra rows; otherwise none is used.
 - The new version trains from the original base model. If the build fails or I cancel it, its corrections are free again.
 - The scorecard compares it with the version that was live, on the same blind test, and opens the cases that became wrong beside those that are now right. How many corrections it learned is shown apart, because those are training examples.
-- It never goes live by itself, and a connected agent can't make it live. I use it or keep the current version; a version that did worse asks for a clear yes. If another version went live in the meantime, the two are compared again first.
+- While it waits for my choice, the model's page says so at the top. It never goes live by itself, and a connected agent can't make it live. I use it or keep the current version; a version that did worse asks for a clear yes. If another version went live in the meantime, the two are compared again first.
 - Before the switch the new version must load and answer a test case. If it can't, nothing changes. My app keeps the same name, key and settings, and I can roll back (DP-01).
 
 ## 5. Run report

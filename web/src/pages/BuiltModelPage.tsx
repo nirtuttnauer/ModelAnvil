@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LinkButton, Notice, Section } from '../components/ui';
+import { Button, LinkButton, Notice, Section } from '../components/ui';
 import { ResourceState } from '../components/shared/ResourceState';
 import { useReviewOnly } from '../components/access/Access';
 import { BuildProgress } from '../components/models/BuildProgress';
@@ -17,6 +17,8 @@ import { t } from '../i18n';
 import './styles/built-model.css';
 
 const REFRESH_MS = 15_000;
+/** The choice sits under the result it is about. */
+const toChoice = () => document.querySelector<HTMLElement>('.next-decision h4')?.focus();
 
 /** One model a person built: what apps get, how good the open version is, and every version of it. */
 export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKey: number }) {
@@ -59,6 +61,8 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
   useEffect(() => setExample(''), [id]);
 
   const known = model?.model_id === id ? model : null;
+  // The result that was open while it waited stays where it is after the choice, so the page doesn't jump under the reader.
+  const chosenHere = useRef<string | null>(null);
   const moving = !!known?.versions.some(version => isActive(version.status));
   useEffect(() => {
     if (!moving) return;
@@ -77,6 +81,8 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
     first.current = shownBuild;
   }, [shownBuild]);
 
+  useEffect(() => { if (shown && known?.waiting_version === shown.version) chosenHere.current = shown.build_id; }, [known, shown]);
+
   if (!route) return <Notice><span>{t('built.missing')}</span> <LinkButton href="#models">{t('built.back')}</LinkButton></Notice>;
   if (!known || !shown) return <ResourceState loading={!error} error={error} onRetry={reload} />;
 
@@ -86,6 +92,7 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
       <BuildProgress key={shown.build_id} token={token} buildId={shown.build_id} title={t('built.version', { version: shown.version })} appName={known.app_name} live={shown.live} onChange={reload} />
     </div>
   </Section>;
+  const choosing = known.waiting_version, workFirst = shown.status !== 'completed' || shown.version === choosing || chosenHere.current === shown.build_id;
   return <div className="built-model">
     <header className="model-head">
       <div>
@@ -99,10 +106,14 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
     </header>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {asked !== null && asked !== shown.version && <Notice tone="caution" as="p">{t('built.noVersion', { version: asked, shown: shown.version })}</Notice>}
+    {choosing !== null && <Notice tone="caution"><span><strong>{t('improve.waiting', { version: choosing })}</strong>
+      {known.live && <> {t(known.live.version ? 'improve.waitingLive' : 'improve.waitingOther', { version: known.live.version ?? '' })}</>}</span>{' '}
+      {choosing !== shown.version ? <LinkButton variant="primary" size="sm" href={modelHash(known.model_id, choosing)}>{t(reviewOnly ? 'improve.seeResult' : 'improve.seeAndChoose')}</LinkButton>
+        : <Button type="button" size="sm" onClick={toChoice}>{t('improve.toChoice')}</Button>}</Notice>}
     {/* A version that is being built, waits or stopped comes first: it is what a person can act on. */}
-    {shown.status !== 'completed' && work}
+    {workFirst && work}
     <CurrentModel model={known} shown={shown} token={token} onAsked={setExample} />
-    {shown.status === 'completed' && work}
+    {!workFirst && work}
     {known.live && !reviewOnly && <UseModel model={known} token={token} example={example} onChange={reload} />}
     {known.versions.some(version => version.status === 'completed') && <ModelFixes token={token} modelId={known.model_id} refreshKey={tick}
       onStarted={build => { window.location.hash = modelHash(build.model.id, build.model.version); reload(); }} />}
