@@ -5,7 +5,7 @@ import { BUILDS_KEY, expect, test, type Page } from './fixtures';
 
 /** The build once its training examples are written, which happens while the test still waits for a person. */
 async function written(page: Page, id: string): Promise<Build> {
-  await expect.poll(async () => (await read(page, id)).steps.find(step => step.id === 'write')?.state, { timeout: 60_000 }).toBe('done');
+  await expect.poll(async () => (await read(page, id)).steps.find(step => step.id === 'write')?.state, { timeout: 120_000 }).toBe('done');
   return read(page, id);
 }
 
@@ -15,8 +15,7 @@ async function openBuild(page: Page, id: string) {
   await expect(page.getByRole('heading', { name: 'Check the blind test' })).toBeVisible();
 }
 
-// A project runs three builds at most, and one runner writes for every build of the suite, so a test may wait for others.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ mode: 'serial', timeout: 240_000 }); // a project runs three builds at most, and one runner moves every build of the suite in turn
 
 test('a person repairs the blind test and the changes survive a reload', async ({ page }) => {
   const build = await waitingBuild(page);
@@ -64,6 +63,7 @@ test('a person repairs the blind test and the changes survive a reload', async (
 });
 
 test('100 cases can be reviewed with the keyboard alone', async ({ page }) => {
+  test.setTimeout(120_000);
   const build = await waitingBuild(page, 100);
   await openBuild(page, build.build_id);
   const rows = page.getByRole('list', { name: 'Blind test cases' }).getByRole('listitem');
@@ -146,8 +146,30 @@ test('a second model is scored on the same fixed test', async ({ page }) => {
   const started = page.waitForResponse(response => response.url().endsWith('/api/v1/model-builds/') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Build it overnight' }).click();
   const second = await (await started).json() as { build_id: string };
-  await expect.poll(async () => (await read(page, second.build_id)).status, { timeout: 30_000 }).toBe('waiting');
+  await expect.poll(async () => (await read(page, second.build_id)).status, { timeout: 120_000 }).toBe('waiting');
   const reused = await read(page, second.build_id);
   expect(reused.test_cases.map(item => item.input)).toEqual(first.test_cases.map(item => item.input));
   await api(page, 'POST', `/api/v1/model-builds/${second.build_id}/cancel/`, {});
+});
+
+test('a build is deleted with what it made, by keyboard, after its list was shown', async ({ page }) => {
+  const build = await waitingBuild(page);
+  await written(page, build.build_id);
+  await openBuild(page, build.build_id);
+  await page.getByRole('button', { name: 'Delete this build' }).focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('This cannot be undone.')).toBeVisible();
+  await expect(dialog.getByText('The build, its description, its answers and its access key')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect((await read(page, build.build_id)).status).toBe('waiting');
+
+  await page.keyboard.press('Enter'); // focus went back to the button
+  await dialog.getByRole('button', { name: 'Delete for good' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: 'Deleted', exact: true })).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole('button', { name: 'Close' }).last().click();
+  const { results } = await api<{ results: Build[] }>(page, 'GET', '/api/v1/model-builds/');
+  expect(results.map(item => item.build_id)).not.toContain(build.build_id);
 });
