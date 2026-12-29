@@ -27,7 +27,7 @@ export const runs = {
   'guided.requirements': ['Computer requirements', 'דרישות מהמחשב', 'Requisitos del equipo', 'Anforderungen an den Computer'],
   'guided.checkingComputer': ['Checking this computer…', 'בודק את המחשב…', 'Comprobando este equipo…', 'Computer wird geprüft…'],
   'guided.formats': ['JSONL, JSON or CSV · up to 1,000 examples, 16 MiB. Supported columns:', 'JSONL,‏ JSON או CSV · עד 1,000 דוגמאות, 16 MiB. עמודות נתמכות:', 'JSONL, JSON o CSV · hasta 1.000 ejemplos, 16 MiB. Columnas admitidas:', 'JSONL, JSON oder CSV · bis zu 1.000 Beispiele, 16 MiB. Unterstützte Spalten:'],
-  'guided.datasetName': ['Dataset name', 'שם מערך הנתונים', 'Nombre del conjunto de datos', 'Name des Datensatzes'],
+  'guided.datasetName': ['Name for these examples', 'שם לדוגמאות האלה', 'Nombre para estos ejemplos', 'Name für diese Beispiele'],
   'guided.file': ['Training file', 'קובץ אימון', 'Archivo de entrenamiento', 'Trainingsdatei'],
   'guided.fileHint': ['Varied examples teach more than repeated copies.', 'דוגמאות מגוונות מלמדות יותר מעותקים חוזרים.', 'Los ejemplos variados enseñan más que las copias repetidas.', 'Abwechslungsreiche Beispiele bringen mehr als wiederholte Kopien.'],
   'guided.starters': ['No data yet? Start with a sample', 'אין עדיין נתונים? התחילו מדוגמה', '¿Aún no tienes datos? Empieza con una muestra', 'Noch keine Daten? Starte mit einem Beispiel'],

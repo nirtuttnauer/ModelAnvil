@@ -57,7 +57,7 @@ export function nextExperimentAction(training: ImprovementTraining[], evaluation
   if (run.status !== 'completed' || !run.output_model_version || !run.base_model_version) return { title: t('next.continue.title'), description: t('next.continue.description'), label: t('next.continue.label'), href: runHash('training', run.run_id, '#overview'), stage: 'Train' };
   const evaluation = newest(evaluations.filter(item => item.candidate_model_version === run.output_model_version && item.baseline_model_version === run.base_model_version))[0];
   if (!evaluation) return run.guided_evaluation?.eligible !== true
-    ? { title: t('next.support.title'), description: run.guided_evaluation?.reason || t('next.support.description'), label: t('next.support.label'), href: '#evaluation', stage: 'Compare' }
+    ? { title: t('next.support.title'), description: t('next.support.description'), label: t('next.support.label'), href: '#evaluation', stage: 'Compare' }
     : { title: t('next.compare.title'), description: t('next.compare.description'), label: t('next.compare.label'), href: evaluationHash(run.run_id), stage: 'Compare' };
   const href = `#evaluation?run=${encodeURIComponent(evaluation.run_id)}`;
   if (evaluation.improvement_decision?.outcome === 'accept') return { title: t('next.accepted.title'), description: t('next.accepted.description'), label: t('next.accepted.label'), href, stage: 'Export' };

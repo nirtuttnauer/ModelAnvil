@@ -25,9 +25,9 @@ export const FirstTrainingSetup: Story = { parameters: { demoRoute: '#training' 
 
 export const DatasetUpload: Story = { parameters: { demoRoute: '#datasets' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Upload and prepare a dataset', level: 2 })).toBeVisible());
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Add examples from a file', level: 2 })).toBeVisible());
   await waitFor(() => expect(canvas.getByRole('button', { name: /Library assistant/ })).toBeInTheDocument());
-  const name = canvas.getByLabelText('Dataset name');
+  const name = canvas.getByLabelText('Name for these examples');
   await expect(name).toBeVisible();
   await waitFor(() => expect(name).toBeEnabled());
   await userEvent.type(name, 'My custom examples');
@@ -53,7 +53,7 @@ export const ModelCatalog: Story = { parameters: { demoRoute: '#models' }, play:
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(canvas.queryByRole('dialog', { name: 'Add a model' })).not.toBeInTheDocument());
   await expect(canvas.getByText('Model runtime compatibility', { selector: 'summary' })).not.toBeVisible();
-  await userEvent.click(canvas.getByText('Advanced', { selector: 'summary' }));
+  await userEvent.click(within(canvasElement.querySelector<HTMLElement>('#workspace-content')!).getByText('Advanced', { selector: 'summary' }));
   await userEvent.click(canvas.getByText('Model runtime compatibility', { selector: 'summary' }));
   await waitFor(async () => expect(await canvas.findByText('Library policy assistant')).toBeVisible());
   passed(canvasElement);

@@ -1,4 +1,5 @@
 /** "Fun touches": small celebrations, milestones and friendly copy. Pure logic, so it can be tested without a browser. */
+import { t } from '../i18n/index.ts';
 
 export const FUN_KEY = 'modelanvil_fun';
 export const SOUND_KEY = 'modelanvil_fun_sounds';
@@ -36,7 +37,7 @@ const STAGES: { until: number; lines: string[] }[] = [
   { until: 35, lines: ['Folding in your examples…', 'Hammering out the first rough edges…', 'Finding the shape of your data…'] },
   { until: 70, lines: ['Tempering the weights…', 'Working the details in…', 'Learning your tone and format…'] },
   { until: 95, lines: ['Polishing the edges…', 'Checking against held-out examples…', 'Almost cool enough to handle…'] },
-  { until: 101, lines: ['Quenching…', 'Saving the final checkpoint…'] },
+  { until: 101, lines: ['Quenching…', 'Saving your model…'] },
 ];
 
 /** A friendly line for a running job. It follows real progress and only changes every `everyMs`, so it never flickers. */
@@ -86,15 +87,15 @@ export function milestones(runs: MilestoneRun[], evaluations: MilestoneEvaluatio
   const best = longestStreak(runs.map(run => time(run.created_at)), offsetMinutes);
   const count = runs.length;
   const list: Milestone[] = [
-    { id: 'first-spark', title: 'First spark', description: 'Started a training run', earned: count > 0 },
-    { id: 'forged', title: 'Forged', description: 'Trained your first model', earned: trained.length > 0 },
-    { id: 'smarter', title: 'Smarter', description: 'Lowered the loss on validation examples', earned: improved > 0 },
-    { id: 'tested', title: 'Put to the test', description: 'Finished a comparison', earned: compared > 0 },
-    { id: 'accepted', title: 'A keeper', description: 'Accepted a candidate after comparing', earned: accepted },
-    { id: 'giant-slayer', title: 'Giant slayer', description: smallWin ? `${smallWin.small} kept up with ${smallWin.big}` : 'A small model kept up with a big one', earned: !!smallWin },
-    { id: 'five-runs', title: 'Getting warm', description: '5 training runs', earned: count >= 5, progress: { value: Math.min(count, 5), goal: 5 } },
-    { id: 'ten-runs', title: 'Seasoned smith', description: '10 training runs', earned: count >= 10, progress: { value: Math.min(count, 10), goal: 10 } },
-    { id: 'streak-3', title: 'In the rhythm', description: 'Trained 3 days in a row', earned: best >= 3, progress: { value: Math.min(best, 3), goal: 3 } },
+    { id: 'first-spark', title: t('forge.first-spark.title'), description: t('forge.first-spark.description'), earned: count > 0 },
+    { id: 'forged', title: t('forge.forged.title'), description: t('forge.forged.description'), earned: trained.length > 0 },
+    { id: 'smarter', title: t('forge.smarter.title'), description: t('forge.smarter.description'), earned: improved > 0 },
+    { id: 'tested', title: t('forge.tested.title'), description: t('forge.tested.description'), earned: compared > 0 },
+    { id: 'accepted', title: t('forge.accepted.title'), description: t('forge.accepted.description'), earned: accepted },
+    { id: 'giant-slayer', title: t('forge.giant-slayer.title'), description: smallWin ? t('forge.giant-slayer.named', { small: smallWin.small, big: smallWin.big }) : t('forge.giant-slayer.description'), earned: !!smallWin },
+    { id: 'five-runs', title: t('forge.five-runs.title'), description: t('forge.five-runs.description'), earned: count >= 5, progress: { value: Math.min(count, 5), goal: 5 } },
+    { id: 'ten-runs', title: t('forge.ten-runs.title'), description: t('forge.ten-runs.description'), earned: count >= 10, progress: { value: Math.min(count, 10), goal: 10 } },
+    { id: 'streak-3', title: t('forge.streak-3.title'), description: t('forge.streak-3.description'), earned: best >= 3, progress: { value: Math.min(best, 3), goal: 3 } },
   ];
   return { list, streak: activity, improved };
 }

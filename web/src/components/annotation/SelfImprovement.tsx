@@ -52,7 +52,7 @@ function DeploymentImprovement({ token, deployment, state, onChange }: { token: 
   return <article className="inbox-self-item" aria-labelledby={`self-${deployment.name}`}>
     <header className="inbox-self-head">
       <h3 id={`self-${deployment.name}`}>{deployment.name}</h3>
-      <small className="muted">{t('inbox.setup.serves', { model: shownRevision(deployment, ' v') })}</small>
+      <small className="muted">{shownRevision(deployment, ' v')}</small>
       {state.promoted > 0 && <Badge tone="success">{tp('self.promotedCount', state.promoted)}</Badge>}
     </header>
     {!state.has_recipe && <p className="muted">{t('self.noRecipe')}</p>}

@@ -8,6 +8,7 @@ import { releases } from './areas/releases.ts';
 import { deletion } from './areas/deletion.ts';
 import { privacy } from './areas/privacy.ts';
 import { inbox } from './areas/inbox.ts';
+import { forge } from './areas/forge.ts';
 import { rollout } from './areas/rollout.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
@@ -223,7 +224,7 @@ export const en = {
   'welcome.step1': 'Choose your model', 'welcome.step2': 'Add your dataset', 'welcome.step3': 'Review and train',
   'welcome.createTitle': 'Create your workspace',
   'welcome.signInTitle': 'Welcome back',
-  'welcome.createLede': 'Your account includes a project for your first fine-tune.',
+  'welcome.createLede': 'Your account includes a project for your first model.',
   'welcome.signInLede': 'Sign in to continue your training and saved models.',
   'welcome.retryConnection': 'Retry connection',
   'welcome.name': 'Your name',
@@ -250,29 +251,30 @@ export const en = {
 
   // Overview
   'overview.reviewOnly': 'Review workspace: your role lets you inspect evidence and submit reviews. Setup and training actions are hidden.',
-  'overview.viewOnly': 'View-only workspace: your role lets you look at every project, dataset, run and model. Changes are hidden.',
+  'overview.viewOnly': 'View-only workspace: your role lets you look at everything in every project. Changes are hidden.',
   'overview.team': 'Team access',
   'overview.loadingUsage': 'Loading recorded usage…',
   'overview.usageUnavailable': 'Usage unavailable',
   'overview.reservations.one': '{count} active reservation', 'overview.reservations.other': '{count} active reservations',
   'overview.policies.one': '{count} budget policy', 'overview.policies.other': '{count} budget policies',
   'overview.findingNext': 'Finding your next step…',
-  'overview.checkingRecords': 'Checking saved training and comparison records.',
-  'overview.journey': 'Fine-tuning journey',
-  'overview.unverified': 'Your latest run could not be verified. Retry the unavailable data below before continuing.',
-  'overview.newRun': 'New training run',
+  'overview.checkingRecords': 'Looking at your builds and this computer.',
+  'overview.journey': 'Your model, step by step',
+  'overview.unverified': 'Your latest training could not be verified. Retry the unavailable data below before continuing.',
+  'overview.newRun': 'Train another version',
   'overview.quickActions': 'Quick actions',
   'overview.activeWork': 'Active work',
   'overview.allJobs': 'All jobs',
   'overview.noActiveWork': 'No active work',
-  'overview.noActiveWorkDetail': 'Training, evaluations and other queued work appear here while they run.',
+  'overview.noActiveWorkDetail': 'Training, tests and other work appear here while they are in progress.',
   'overview.cancelling': 'Cancelling',
-  'overview.openRun': 'Open run',
+  'overview.openRun': 'Open details',
   'overview.progressOf': '{name} progress',
+  'overview.allTests': 'All tests',
   'overview.latestResults': 'Latest results',
   'overview.noComparisons': 'No comparisons yet',
   'overview.noComparisonsDetail': 'Compare a trained model with its base model on held-out examples.',
-  'overview.candidate': 'Candidate version {version}',
+  'overview.candidate': 'New version {version}',
   'overview.accepted': 'Accepted', 'overview.rejected': 'Rejected', 'overview.undecided': 'Undecided',
   'overview.review': 'Review',
   'overview.samples': '{count} samples',
@@ -282,16 +284,16 @@ export const en = {
 
   // Next step (api/improvement.ts)
   'next.first.title': 'Build your first model', 'next.first.description': 'Say what it should do. You get a plan before anything starts.', 'next.first.label': 'Build a model',
-  'next.running.title': 'Your training is in progress', 'next.running.description': 'Follow progress and saved checkpoints. You can leave and return to this run.', 'next.running.label': 'View training progress',
-  'next.interrupted.title': 'Continue after an interrupted run', 'next.interrupted.description': 'Inspect the saved progress and available recovery actions before starting again.', 'next.interrupted.label': 'Review recovery options',
-  'next.continue.title': 'Continue your training run', 'next.continue.description': 'Inspect this run’s trained model and evidence to choose the next step.', 'next.continue.label': 'Open training run',
-  'next.support.title': 'Review the candidate’s evaluation support', 'next.support.description': 'Guided comparison support has not been reported for this candidate. Inspect its supported evaluation profiles.', 'next.support.label': 'Open Evaluation',
+  'next.running.title': 'Your training is in progress', 'next.running.description': 'Follow the progress. You can leave and come back.', 'next.running.label': 'View training progress',
+  'next.interrupted.title': 'Carry on with training that stopped', 'next.interrupted.description': 'Inspect the saved progress and available recovery actions before starting again.', 'next.interrupted.label': 'Review recovery options',
+  'next.continue.title': 'Carry on with your training', 'next.continue.description': 'Look at the trained model and its results to choose the next step.', 'next.continue.label': 'Open training',
+  'next.support.title': 'Check how the new version can be tested', 'next.support.description': 'It is not known whether this version can be compared step by step. See which tests it supports.', 'next.support.label': 'See its tests',
   'next.compare.title': 'Find out whether your model improved', 'next.compare.description': 'Compare the trained model and its base model on held-out examples.', 'next.compare.label': 'Compare on held-out examples',
-  'next.accepted.title': 'Your accepted candidate is ready to inspect', 'next.accepted.description': 'Review the recorded decision and download the exact candidate with its evidence.', 'next.accepted.label': 'Review decision and export',
-  'next.rejected.title': 'Use what this comparison taught you', 'next.rejected.description': 'Review the candidate’s failures before preparing a new dataset. Keep protected evaluation examples out of training.', 'next.rejected.label': 'Review rejected candidate',
-  'next.decide.title': 'Your comparison is ready for a decision', 'next.decide.description': 'Inspect improvements, regressions and coverage, then record whether to accept or reject the candidate.', 'next.decide.label': 'Review comparison',
-  'next.comparing.title': 'Your comparison is running', 'next.comparing.description': 'Candidate and baseline outputs are being recorded against the same held-out cases.', 'next.comparing.label': 'View evaluation progress',
-  'next.other.title': 'Continue your model comparison', 'next.other.description': 'Review the saved evaluation and its next available action.', 'next.other.label': 'Open comparison',
+  'next.accepted.title': 'The version you accepted is ready', 'next.accepted.description': 'Read the decision and download that version with its results.', 'next.accepted.label': 'Review decision and export',
+  'next.rejected.title': 'Use what this comparison taught you', 'next.rejected.description': 'See what the new version got wrong before you prepare more examples. Keep the test examples out of training.', 'next.rejected.label': 'See what went wrong',
+  'next.decide.title': 'Your comparison is ready for a decision', 'next.decide.description': 'See what got better, what got worse and what was tested, then accept or reject the new version.', 'next.decide.label': 'Review comparison',
+  'next.comparing.title': 'Your comparison is running', 'next.comparing.description': 'The new version and the one before it are answering the same test.', 'next.comparing.label': 'View test progress',
+  'next.other.title': 'Continue your model comparison', 'next.other.description': 'Look at the saved test and what can be done next.', 'next.other.label': 'Open comparison',
 
   // Setup checklist (api/setup-readiness.ts)
   'setup.title': 'Setup',
@@ -353,7 +355,7 @@ export const en = {
   'chat.savedFavorite': 'Favorite this conversation',
   'chat.conversation': 'Conversation',
   'chat.emptyTitle': 'What would you like to try?',
-  'chat.emptyWithModel': 'Ask your model a question, or try an example from your dataset.',
+  'chat.emptyWithModel': 'Ask your model a question, or try one of your examples.',
   'chat.emptyNoModel': 'Choose a model above, then send your first message.',
   'chat.you': 'You', 'chat.assistant': 'Assistant', 'chat.system': 'System',
   'chat.assistantResponse': 'Assistant response',
@@ -396,6 +398,7 @@ export const en = {
   ...column(deletion, 0),
   ...column(privacy, 0),
   ...column(inbox, 0),
+  ...column(forge, 0),
   ...column(rollout, 0),
   ...column(evaluation, 0),
   ...column(models, 0),

@@ -11,7 +11,7 @@ export function TrainingSourcePreview({ inspection, mapping, onChange, disabled,
   const problem = columnMappingError(mapping, inspection.columns);
   const fields = mappingFields(mapping.mode);
   const fieldControl = (field: typeof fields[number]) => <label key={field.key}>{field.label}{field.required ? ' *' : ' (optional)'}<select value={mapping[field.key] || ''} required={field.required} disabled={disabled} onChange={event => onChange({ ...mapping, [field.key]: event.target.value })}><option value="">{field.required ? 'Select a source column' : field.key === 'group_field' ? 'Group repeated prompts automatically' : 'Do not include'}</option>{inspection.columns.map(column => <option key={column} value={column}>{column}</option>)}</select></label>;
-  return <section className="training-dataset-preview" aria-label="Dataset source preview">
+  return <section className="training-dataset-preview" aria-label="Preview of your file">
     <h3>Preview source rows</h3><p>{inspection.row_count} source rows · {inspection.columns.length} columns</p>
     {inspection.labeling_export && <Notice as="p" tone="info" role="status"><strong>{inspection.labeling_export.tool_name} export.</strong> {inspection.labeling_export.message} Only human labels are used, never model predictions or suggestions.</Notice>}
     <div className="training-sample-table" role="region" aria-label="Source sample rows" tabIndex={0}><RecordTable><caption>{inspection.limits}</caption><thead><tr><th scope="col">Row</th>{inspection.columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead><tbody>{inspection.sample_rows.map((row, index) => <tr key={index}><th scope="row" data-label="Row">{index + 1}</th>{inspection.columns.map(column => <td key={column} data-label={column}>{row[column] ?? 'Missing'}</td>)}</tr>)}</tbody></RecordTable></div>
@@ -32,8 +32,8 @@ export function TrainingSampleRows({ rows, caption = 'Sample rows from the prepa
 export function DatasetValidationWarnings({ report, checking, onFix, fixing = false }: {
   report: TrainingDatasetValidation | null; checking: boolean; onFix?: (code: FixCode, rows: number[]) => void; fixing?: boolean;
 }) {
-  return <section id="training-dataset-validation" className="training-dataset-validation" aria-label="Dataset validation" aria-busy={checking}>
-    <h3>Dataset validation</h3>
+  return <section id="training-dataset-validation" className="training-dataset-validation" aria-label="Checks on your examples" aria-busy={checking}>
+    <h3>Checks on your examples</h3>
     <p role="status">{checking ? 'Checking every row with the selected column mapping…' : !report ? 'Validation has not completed. Complete the mapping or retry the check before continuing.' : report.invalid_rows ? `${report.invalid_rows} of ${report.checked_rows} rows need repair. Fix the source data or adjust your column mapping before continuing.` : report.issues.length ? `All ${report.checked_rows} rows checked. Review the warnings before continuing.` : `All ${report.checked_rows} rows checked. No missing values, duplicate content or formatting issues found.`}</p>
     {report && !checking && <>
       <dl className="training-validation-counts">{([['Missing values', report.missing_value_rows], ['Duplicate rows', report.duplicate_rows], ['Formatting errors', report.formatting_error_rows]] as [string, number][]).concat(report.health ? [['Contradicting replies', report.health.conflicting_rows], ['Near-copies', report.health.near_duplicate_rows]] : []).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
@@ -44,15 +44,15 @@ export function DatasetValidationWarnings({ report, checking, onFix, fixing = fa
         {(() => { const fix = onFix && (issue.code !== 'missing_values' || issue.severity === 'error') && healthFix(report.health, issue.code); return fix && <div data-ui="actions"><Button type="button" size="sm" disabled={fixing} onClick={() => onFix!(fix.code, fix.rows)}>{fix.label}</Button></div>; })()}
       </Notice>)}
       {report.health && <DatasetHealthSummary health={report.health} />}
-      <p className="muted">Row numbers count data records, excluding the CSV header. Every row is checked; issue examples show up to five rows. Model token limits are checked when you preview the dataset.</p>
+      <p className="muted">Row numbers count data records, excluding the CSV header. Every row is checked; issue examples show up to five rows. Model token limits are checked when you preview the examples.</p>
     </>}
   </section>;
 }
 
 function DatasetHealthSummary({ health }: { health: DatasetHealth }) {
   const shares = health.labels ? labelShares(health.labels) : [];
-  return <div className="dataset-health" aria-label="Dataset health">
-    <h4>Dataset health</h4>
+  return <div className="dataset-health" aria-label="About your examples">
+    <h4>About your examples</h4>
     <p>{healthVerdict(health)}</p>
     {health.length && <p className="muted">{lengthSummary(health.length)}</p>}
     {shares.length > 1 && <>
@@ -75,7 +75,7 @@ export function PreparedDatasetPreview({ revisionId, token }: { revisionId: stri
       .then(value => { if (!controller.signal.aborted) setResult(value); }).catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); });
     return () => controller.abort();
   }, [revisionId, token]);
-  return <section className="training-dataset-preview" aria-label="Selected dataset preview"><h3>Selected dataset · sample rows</h3>
-    {error ? <p role="status">Dataset preview unavailable: {error}</p> : !result ? <p role="status">Loading prepared samples…</p> : <><p>{result.total} prepared rows. This published revision uses a fixed mapping; create a new revision to change it.</p>{!!result.report?.drop_reason_counts?.['duplicate.exact'] && <Notice as="p" className="notice">{result.report.drop_reason_counts['duplicate.exact']} exact duplicate rows were removed when preparing this revision.</Notice>}{result.recipe?.extraction?.source_mapping && <dl className="training-mapping-summary">{Object.entries(result.recipe.extraction.source_mapping).map(([key, value]) => <div key={key}><dt>{key.replaceAll('_', ' ')}</dt><dd>{value}</dd></div>)}</dl>}{result.rows.length ? <TrainingSampleRows rows={result.rows} /> : <p>No sample rows are available in this revision.</p>}</>}
+  return <section className="training-dataset-preview" aria-label="Preview of the chosen examples"><h3>Chosen examples · sample rows</h3>
+    {error ? <p role="status">Preview unavailable: {error}</p> : !result ? <p role="status">Loading prepared samples…</p> : <><p>{result.total} prepared rows. This saved version keeps its columns as they are; save a new version to change them.</p>{!!result.report?.drop_reason_counts?.['duplicate.exact'] && <Notice as="p" className="notice">{result.report.drop_reason_counts['duplicate.exact']} exact duplicate rows were removed when preparing this revision.</Notice>}{result.recipe?.extraction?.source_mapping && <dl className="training-mapping-summary">{Object.entries(result.recipe.extraction.source_mapping).map(([key, value]) => <div key={key}><dt>{key.replaceAll('_', ' ')}</dt><dd>{value}</dd></div>)}</dl>}{result.rows.length ? <TrainingSampleRows rows={result.rows} /> : <p>No sample rows are available in this revision.</p>}</>}
   </section>;
 }

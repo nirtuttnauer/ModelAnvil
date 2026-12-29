@@ -15,6 +15,9 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (400)
+- Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (400)
+- The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (400)
 - Checking a dataset for private text and near duplicates is about nine times faster: 10,000 rows take about 5 seconds instead of 47, and the same rows are kept and removed. On a server, the largest files used to stop with an error after 60 seconds and now finish. (396)
 - A model you build is shown by the name you gave it and its version in every list, picker, report and message, instead of the technical name from training. You can rename it on its page, and apps keep calling the same name. Files and passports keep the technical name and show yours beside it. (397)
 - Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (391)
@@ -37,6 +40,10 @@ Numbers in parentheses are pull requests.
 ### Fixed
 
 - Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (PRNUM)
+- Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
+- Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
+- The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)
+- "Build a model" is centered in its button on a phone. (400)
 - The Settings menu scrolls in a low window or on a phone, so its last items, such as disconnecting the browser, can be reached. (404)
 - The audit history shows what the clean-up service removed as soon as it opens, without changing its filters. Opening the Inbox no longer removes expired failures without an entry; it hides them, and the clean-up service removes them and writes it down. (389)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)

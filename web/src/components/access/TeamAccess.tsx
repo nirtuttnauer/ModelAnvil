@@ -14,10 +14,10 @@ type Status = { can_invite?: boolean; role?: string | null; email?: string | nul
 export const ROLE_GUIDE: RoleOption[] = [
   { id: 'owner', summary: 'Everything, including making someone else an owner.' },
   { id: 'admin', summary: 'Manager access plus teammates, workers, compute and settings.' },
-  { id: 'manager', summary: 'Engineer access plus budgets, releases, sharing between projects and project setup.' },
-  { id: 'engineer', summary: 'Can import data and models, train, evaluate and deploy.' },
+  { id: 'manager', summary: 'Engineer access plus spending limits, approving versions, sharing between projects and project setup.' },
+  { id: 'engineer', summary: 'Can add examples and models, train, test and put a version live.' },
   { id: 'reviewer', summary: 'Can look at everything and record accept or reject decisions, and check and approve blind tests.' },
-  { id: 'viewer', summary: 'Can look at every project, dataset, run and model, but cannot change anything.' },
+  { id: 'viewer', summary: 'Can look at every project, example set and model, but cannot change anything.' },
 ];
 
 function RoleGuide({ current }: { current?: string | null }) {

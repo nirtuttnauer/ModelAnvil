@@ -83,7 +83,7 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await decide.getByRole('button', { name: 'Keep version 1' }).click();
   await expect(waits).toHaveCount(0);
   await home(2, /another version was kept/);
-  await home(1, /(serving|live) as/);
+  await home(1, /· live as/);
   await page.goto(`/#model/${model.id}?version=2`);
 
   await decide.getByRole('button', { name: 'Use version 2' }).click();
@@ -101,7 +101,7 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await expect(page.getByRole('region', { name: 'Current model' })).toContainText('Version 2 is live');
   await expect(waits).toHaveCount(0);
   await home(1, /was live earlier/);
-  await home(2, /(serving|live) as/);
+  await home(2, /· live as/);
 
   // Back to version 1: the same request, the old answer.
   await api(page, 'POST', `/api/v1/deployments/${name}/rollback/`, {});
