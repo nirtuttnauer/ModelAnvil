@@ -250,7 +250,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
     @action(detail=False, methods=['post'], url_path='advice')
     def advice(self, request):
         """Recommend training settings from the model size, the device and the dataset shape. Changes nothing."""
-        from modelanvil.api.resource_inspection import prepared_manifest
+        from modelanvil.data.prepared import prepared_manifest
         from modelanvil.artifacts.models import DatasetRevision
         from modelanvil.runners.training import advisor
         allowed = {'base_model_version', 'parameters', 'dataset_revision', 'goal', 'task', 'hardware'}
