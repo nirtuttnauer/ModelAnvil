@@ -38,6 +38,10 @@ Each change to who may do what is one event. It holds roles and ids, never an ad
 | Access from one project to another | `project_grant.create`, `project_grant.role_change`, `project_grant.delete` |
 | Invitation sent, accepted or withdrawn | `invitation.create`, `invitation.accept`, `invitation.delete` |
 
+### Who sees what
+
+Events about a project's work are shown to everyone who can open the project. Events about the whole workspace are shown to its administrators and owners only: access, the installation's keys and passport identity, workspace backups and the history itself. A key that is limited to one project never sees them, whatever its role. They are saved without a project, also when one was open. The list is `WORKSPACE_EVENTS` in `modelanvil/core/models.py`; add a new kind of event there when it is about the workspace.
+
 ## What protects it
 
 ModelAnvil adds events and reads them. Its own code refuses to change or remove one, and so does the database, on SQLite and on PostgreSQL, for statements written by hand too. `manage.py migrate` puts the database rules in place, and puts them back if they are missing. The desktop app does this at every start.

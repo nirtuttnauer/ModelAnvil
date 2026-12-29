@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Standard-library installer/controller for a verified, provisioned local Docker release."""
 import argparse
+import base64
 from contextlib import contextmanager
 import getpass
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -26,6 +28,9 @@ import webbrowser
 FILES={'modelanvil.py','compose.yaml','reference.json','README.md','LICENSE','requirements.selfhost.lock.txt','images.tar'}
 BACKED_UP=('database.dump','artifacts.tar','.env','instance.json')
 MINIMUM_PASSWORD=10
+# Secrets that not every installation has. A key change (change-key) adds them; OLD ones are there only while it runs.
+SEEDS=('MODELANVIL_PASSPORT_SIGNING_KEY','MODELANVIL_OLD_PASSPORT_SIGNING_KEY','MODELANVIL_CHECKPOINT_SIGNING_KEY')
+OPTIONAL={**dict.fromkeys(('MODELANVIL_SECRETS_KEY','MODELANVIL_OLD_SECRETS_KEYS'),r'[A-Za-z0-9_-]{32,128}'),**dict.fromkeys(SEEDS,r'[A-Za-z0-9+/]{43}=')}
 # Runs inside the release's own API image, without a network, because this controller has only Python's standard
 # library. Every release image since 0.1.0 has the `cryptography` package. The first line of the input holds the
 # password, so it never shows in a process list, an environment or a file. AES-256-GCM in 1 MiB blocks; the key comes
@@ -70,6 +75,11 @@ def new_password(from_stdin):
         if getpass.getpass('The same password again: ')!=value:raise InstallError('The two passwords differ. Nothing was changed.')
     if len(value)<MINIMUM_PASSWORD:raise InstallError(f'Use a backup password of at least {MINIMUM_PASSWORD} characters. Nothing was changed.')
     return value
+
+
+def derived_seed(secret,salt,info):
+    """The signing key that the API makes from its main secret (HKDF-SHA256, 32 bytes) while it has no key of its own."""
+    return base64.b64encode(hmac.digest(hmac.digest(salt,secret.encode(),'sha256'),info+b'\x01','sha256')).decode()
 
 
 def sha(path):
@@ -164,13 +174,15 @@ class Instance:
         except OSError:raise InstallError('Use an explicit IPv4 bind address.') from None
         if any(type(p) is not int or not 1024<=p<=65535 for p in (http_port,https_port)) or http_port==https_port:
             raise InstallError('Select different HTTP/HTTPS ports from1024–65535.')
-        values=secrets_from or {'DJANGO_SECRET_KEY':secrets.token_urlsafe(64),'POSTGRES_PASSWORD':secrets.token_urlsafe(32)}
+        values=secrets_from or {'DJANGO_SECRET_KEY':secrets.token_urlsafe(64),'MODELANVIL_SECRETS_KEY':secrets.token_urlsafe(64),'POSTGRES_PASSWORD':secrets.token_urlsafe(32)}
         entries={**values,'MODELANVIL_DOMAIN':host,'MODELANVIL_BIND_ADDRESS':bind,'MODELANVIL_HTTP_PORT':str(http_port),'MODELANVIL_HTTPS_PORT':str(https_port),
             'MODELANVIL_PUBLIC_ORIGIN':f'https://{host}:{https_port}','MODELANVIL_SELFHOST_WORKER_ID':str(self.state.get('worker_id',0)),
             **{'MODELANVIL_'+key.upper()+'_IMAGE':value for key,value in manifest['images'].items()}}
-        with open(self.root/'.env','w',opener=lambda p,flags:os.open(p,flags,0o600)) as stream:
-            stream.write(''.join(k+'='+v+'\n' for k,v in entries.items()))
-        (self.root/'.env').chmod(0o600)
+        # In one step: after a crash the file holds the old secrets or the new ones, never half of either.
+        temporary=self.root/'.env.tmp';temporary.unlink(missing_ok=True)
+        with open(temporary,'w',opener=lambda p,flags:os.open(p,flags,0o600)) as stream:
+            stream.write(''.join(k+'='+v+'\n' for k,v in entries.items()));stream.flush();os.fsync(stream.fileno())
+        os.replace(temporary,self.root/'.env')
         self.state.update(origin=entries['MODELANVIL_PUBLIC_ORIGIN'],host=host,bind=bind,http_port=http_port,https_port=https_port,version=manifest['version'])
         write_json(self.root/'instance.json',self.state)
 
@@ -318,6 +330,10 @@ class Instance:
         values=dict(line.split('=',1) for line in text.splitlines() if '=' in line)
         result={k:values.get(k,'') for k in ('DJANGO_SECRET_KEY','POSTGRES_PASSWORD')}
         if any(not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',v) for v in result.values()):raise InstallError('The private instance secrets are invalid.')
+        for name,shape in OPTIONAL.items():
+            if values.get(name):
+                if not re.fullmatch(shape,values[name]):raise InstallError('The private instance secrets are invalid.')
+                result[name]=values[name]
         return result
 
     def upgrade(self,source,backup,password=None):
@@ -417,6 +433,37 @@ class Instance:
         with reading('artifacts.tar') as stream:self.compose('run','--rm','-T','--no-deps','migrate','tar','-C','/app/storage/artifacts','-xf','-',input_file=stream)
         self.compose('run','--rm','-T','migrate');self.launchers();return self.start()
 
+    def change_key(self,*,dry_run=False,new_identity=False):
+        """Give saved connections a new key and this server a new main secret. Run it again if it was stopped: it carries on.
+
+        The old key stays beside the new one until every saved value has moved, so connections work at each point in between.
+        """
+        if 'MODELANVIL_OLD_SECRETS_KEYS' not in (self.root/'release/compose.yaml').read_text():raise InstallError('The installed release cannot change its key. Upgrade it first.')
+        def ask(*flags):return json.loads(self.compose('exec','-T','api','python','manage.py','change_secrets_key','--json',*flags,timeout=1800))
+        manifest=read_json(self.root/'release/release.json');options={k:self.state[k] for k in ('host','bind','http_port','https_port')}
+        private=self.private_secrets(self.root/'.env');begun='MODELANVIL_OLD_SECRETS_KEYS' in private
+        self.start()
+        if dry_run:
+            rows=ask('--dry-run')['connections']
+            return {'dry_run':True,'connections':[{**row,'result':'failed' if row['result']=='failed' else 'would move'} for row in rows]}
+        jobs=self.compose('exec','-T','api','python','-c',"import django;django.setup();from modelanvil.jobs.models import Job;print('jobs',Job.all_objects.filter(status__in=['queued','running','interrupted']).count())")
+        if jobs.decode().split()[-2:]!=['jobs','0']:raise InstallError('The server restarts during this. Wait for or cancel active jobs first. Nothing was changed.')
+        if not begun:
+            main=private['DJANGO_SECRET_KEY']
+            # Models and checkpoints signed so far stay recognized as this server's own.
+            private.setdefault('MODELANVIL_PASSPORT_SIGNING_KEY',derived_seed(main,b'modelanvil-passport',b'ed25519-signing-key-v1'))
+            private.setdefault('MODELANVIL_CHECKPOINT_SIGNING_KEY',derived_seed(main,b'modelanvil-remote-checkpoint',b'ed25519-checkpoint-signing-key-v1'))
+            private.update(MODELANVIL_OLD_SECRETS_KEYS=private.get('MODELANVIL_SECRETS_KEY') or main,MODELANVIL_SECRETS_KEY=secrets.token_urlsafe(64),DJANGO_SECRET_KEY=secrets.token_urlsafe(64))
+        if new_identity and 'MODELANVIL_OLD_PASSPORT_SIGNING_KEY' not in private:
+            private.update(MODELANVIL_OLD_PASSPORT_SIGNING_KEY=private['MODELANVIL_PASSPORT_SIGNING_KEY'],MODELANVIL_PASSPORT_SIGNING_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+        self.environment(manifest,**options,secrets_from=private);self.start()
+        result=ask()
+        if result['finished']:
+            for name in ('MODELANVIL_OLD_SECRETS_KEYS','MODELANVIL_OLD_PASSPORT_SIGNING_KEY'):private.pop(name,None)
+            self.environment(manifest,**options,secrets_from=private);self.start()
+        return {'finished':result['finished'],'connections':result['connections'],**{k:result[k] for k in ('moved','current','failed','busy')},'passport_identity':result['identity'],
+            'next':'Make a new backup. Backups from before this change still open with the key inside them.' if result['finished'] else 'Some connections were in use. Run the same command again.'}
+
     def diagnostics(self):
         return {'instance':{k:self.state[k] for k in ('compose_project','project','version','origin')},'containers':self.container_status(),
             'release_images':read_json(self.root/'release/release.json')['images'],'offline':True,'production_qualified':False}
@@ -424,11 +471,14 @@ class Instance:
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest='action',required=True)
-    for name in ('install','initialize','start','stop','status','diagnostics','backup','uninstall','example','import-reference','upgrade','restore'):
+    for name in ('install','initialize','start','stop','status','diagnostics','backup','uninstall','example','import-reference','upgrade','restore','change-key'):
         item=sub.add_parser(name);item.add_argument('--directory',type=Path,required=True)
         if name in ('install','restore'):
             item.add_argument('--release',type=Path,default=Path(__file__).resolve().parent);item.add_argument('--host',default='localhost');item.add_argument('--bind',default='127.0.0.1')
             item.add_argument('--http-port',type=int,default=8080);item.add_argument('--https-port',type=int,default=8443);item.add_argument('--credentials-stdin',action='store_true',help='Private JSON input; default uses interactive email/name/password prompts.')
+        if name=='change-key':
+            item.add_argument('--dry-run',action='store_true',help='Only list the saved connections and say which would move.')
+            item.add_argument('--new-passport-identity',action='store_true',help='Also sign model passports with a new key, for when the old one may have leaked.')
         if name=='initialize':item.add_argument('--credentials-stdin',action='store_true')
         if name=='restore':item.add_argument('--backup',type=Path,required=True)
         if name=='upgrade':item.add_argument('--release',type=Path,required=True);item.add_argument('--backup',type=Path,required=True)
@@ -454,6 +504,7 @@ def main():
     elif args.action=='start':
         result=instance.start()
         if args.open:webbrowser.open(instance.state['origin'])
+    elif args.action=='change-key':result=instance.change_key(dry_run=args.dry_run,new_identity=args.new_passport_identity)
     elif args.action=='stop':instance.compose('stop');result={'stopped':True,'user_data_retained':True}
     elif args.action=='uninstall':instance.compose('down');result={'containers_removed':True,'user_data_and_volumes_retained':True,'directory':str(instance.root)}
     elif args.action in ('example','import-reference'):

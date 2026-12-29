@@ -17,9 +17,10 @@ from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from modelanvil import desktop_restore
+from modelanvil.core import change_key
 from modelanvil.ops.test_workspace_backup import PASSWORD, SECRET, WorkspaceCase
 from modelanvil.ops.workspace_backup import BackupCancelled, BackupError, WrongPassword, check, create, restore
 from modelanvil.ops.workspace_backup.store import PARTIAL, Store
@@ -181,6 +182,58 @@ class RoundTripTests(RestoreCase):
         self.assertNotIn(PASSWORD, done.stdout + done.stderr)
 
 
+class ChangedKeyTests(RestoreCase):
+    CONNECT = '''
+import json
+from modelanvil.identity.models import Project
+from modelanvil.runners.hub_accounts import encrypt_token
+from modelanvil.runners.models import HubCredential
+project = Project.all_objects.first()
+HubCredential.all_objects.create(tenant_id=project.tenant_id, project=project, username="sample-person", token_ciphertext=encrypt_token("hf_saved"))
+print(json.dumps({}))
+'''
+    LOOK = '''
+import json
+from modelanvil.runners.hub_accounts import decrypt_token
+from modelanvil.runners.models import HubCredential
+from modelanvil.runners.passport import issuer_key
+print(json.dumps({"token": decrypt_token(HubCredential.all_objects.get().token_ciphertext), "signer": issuer_key()["key_id"]}))
+'''
+
+    def test_backups_from_before_and_after_a_key_change_restore_with_their_own_key(self):
+        """With the real programs: connect, back up, change the key, back up again, and restore both."""
+        run_in(self.home, self.CONNECT)
+        before = run_in(self.home, self.LOOK)
+        self.assertEqual(before['token'], 'hf_saved')
+        self.backup(PASSWORD)
+        environment = {**os.environ, 'MODELANVIL_HOME': str(self.home), 'LOG_LEVEL': 'ERROR'}
+        environment.pop('DJANGO_SECRET_KEY', None)
+        changed = subprocess.run([sys.executable, 'manage.py', 'change_secrets_key'], cwd=ROOT, env=environment, capture_output=True, text=True)
+        self.assertEqual(changed.returncode, 0, changed.stderr)
+        self.assertIn('Moved: Hugging Face account "sample-person"', changed.stdout)
+        self.assertNotEqual((self.home / 'secret-key').read_text(), SECRET)
+        self.assertEqual(run_in(self.home, self.LOOK), before)
+        self.restore(PASSWORD)
+        self.assertEqual((self.target / 'secret-key').read_text(), SECRET)
+        self.assertFalse((self.target / 'installation-keys').exists())
+        self.assertEqual(run_in(self.target, self.LOOK), before)
+        self.folder, self.target = self.root / 'later', self.root / 'restored-later'
+        with override_settings(SECRET_KEY=(self.home / 'secret-key').read_text(), MODELANVIL_KEYS_FILE=self.home / 'installation-keys'):
+            self.backup(PASSWORD)
+            with change_key.alone(), self.assertRaisesMessage(BackupError, 'key change is running'):
+                self.backup(PASSWORD)
+        self.restore(PASSWORD)
+        self.assertEqual((self.target / 'installation-keys').read_text(), (self.home / 'installation-keys').read_text())
+        self.assertEqual(run_in(self.target, self.LOOK), before)
+
+
+def altered(path, at):
+    """Change one byte to another one. Protected files are random, so writing a fixed byte could write the same one."""
+    data = bytearray(path.read_bytes())
+    data[at] ^= 0xff
+    path.write_bytes(data)
+
+
 class DamagedBackupTests(RestoreCase):
     def refused(self, reason, password=None):
         """Both the check and the restore say why, and leave nothing behind."""
@@ -204,7 +257,7 @@ class DamagedBackupTests(RestoreCase):
     def test_stored_files(self):
         for password in (None, PASSWORD):
             for name, change in {
-                'altered': lambda path: path.write_bytes(path.read_bytes()[:-9] + b'x' + path.read_bytes()[-8:]),
+                'altered': lambda path: altered(path, -9),
                 'cut short': lambda path: path.write_bytes(path.read_bytes()[:-1000]),
                 'longer': lambda path: path.write_bytes(path.read_bytes() + b'more'),
                 'missing': lambda path: path.unlink(),
@@ -219,7 +272,7 @@ class DamagedBackupTests(RestoreCase):
             for size in (-5000, 5000):
                 with self.subTest(size=size, protected=bool(password)):
                     path = self.fresh(password) / f'{create.DATABASE}{".enc" if password else ""}'
-                    path.write_bytes(path.read_bytes()[:size] if size < 0 else path.read_bytes()[:-1] + b'x')
+                    path.write_bytes(path.read_bytes()[:size]) if size < 0 else altered(path, -1)
                     self.refused('database', password)
 
     def test_a_wrong_password(self):

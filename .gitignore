@@ -36,6 +36,7 @@ auth.json
 credentials*
 # A local installation's own secret, made on first start
 /secret-key
+/installation-keys*
 
 # Local data, checkpoints, and model artifacts
 /data/

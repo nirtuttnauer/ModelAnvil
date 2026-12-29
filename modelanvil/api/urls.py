@@ -168,6 +168,7 @@ urlpatterns = [
     path("accounts/invitations/accept/", accounts.AccountInviteAccept.as_view()),
     path("desktop/training-runtime/", desktop_views.DesktopTrainingRuntime.as_view()),
     path("desktop/backup/", desktop_views.DesktopBackup.as_view()),
+    path("desktop/key/", desktop_views.DesktopKey.as_view()),
     path("desktop/workers/", desktop_views.DesktopWorkers.as_view()),
     path("fine-tuning/options/", guided_training.GuidedOptions.as_view()),
     path("fine-tuning/setup/", guided_training.GuidedSetup.as_view()),

@@ -409,6 +409,7 @@ The route index below is generated from Django's URL configuration. After adding
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
 | `/api/v1/desktop/backup/` | GET, POST |  | `api.views.desktop.DesktopBackup` |
+| `/api/v1/desktop/key/` | GET, POST |  | `api.views.desktop.DesktopKey` |
 | `/api/v1/desktop/training-runtime/` | GET, POST |  | `api.views.desktop.DesktopTrainingRuntime` |
 | `/api/v1/desktop/workers/` | GET |  | `api.views.desktop.DesktopWorkers` |
 
