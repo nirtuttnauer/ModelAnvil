@@ -11,8 +11,8 @@ from modelanvil.runners.models import (
     RunnerManifest,
     TrainingCheckpoint,
     TrainingRun,
-    validate_model_tokenizer_compatibility,
 )
+from modelanvil.runners.training.launch import check_choices
 
 
 def training_export_options(run):
@@ -183,30 +183,12 @@ class TrainingRunSerializer(serializers.ModelSerializer):
         if self.instance and is_worker_run(self.instance):
             raise serializers.ValidationError('Dispatched training configuration is immutable; launch a new run.')
         recipe = attrs.get("recipe_type", getattr(self.instance, "recipe_type", None))
-        if recipe == TrainingRun.RecipeType.QLORA_ADAPTER and attrs.get("execution_mode", "worker") != "worker":
-            raise serializers.ValidationError({"execution_mode": "QLoRA requires the native Metal worker; no simulation profile is provided."})
-        base_model = attrs.get("base_model_version", getattr(self.instance, "base_model_version", None))
-        tokenizer = attrs.get("tokenizer_version", getattr(self.instance, "tokenizer_version", None))
-        dataset_rev = attrs.get("dataset_revision", getattr(self.instance, "dataset_revision", None))
-
-        if recipe != TrainingRun.RecipeType.SCRATCH_PRETRAINING:
-            if not base_model:
-                raise serializers.ValidationError({"base_model_version": f"Recipe '{recipe}' requires a registered base model version."})
-            if tokenizer:
-                validate_model_tokenizer_compatibility(base_model, tokenizer)
-
-        if dataset_rev:
-            from modelanvil.artifacts.models import DatasetRevision
-            if dataset_rev.state != DatasetRevision.State.PUBLISHED:
-                raise serializers.ValidationError({"dataset_revision": "Dataset revision must be in 'published' state before training dispatch."})
-            if not dataset_rev.manifest_digest or len(dataset_rev.manifest_digest) != 64:
-                raise serializers.ValidationError({"dataset_revision": "Dataset revision must have a valid 64-character manifest digest."})
-            attrs["dataset_manifest_digest"] = dataset_rev.manifest_digest
-
-        pool = attrs.get("pool")
-        if pool and getattr(pool, "status", "active") != "active":
-            raise serializers.ValidationError({"pool": "Selected worker pool is inactive."})
-
+        dataset = attrs.get("dataset_revision", getattr(self.instance, "dataset_revision", None))
+        check_choices(recipe=recipe, mode=attrs.get("execution_mode", "worker"), dataset=dataset, pool=attrs.get("pool"),
+                      base=attrs.get("base_model_version", getattr(self.instance, "base_model_version", None)),
+                      tokenizer=attrs.get("tokenizer_version", getattr(self.instance, "tokenizer_version", None)))
+        if dataset:
+            attrs["dataset_manifest_digest"] = dataset.manifest_digest
         return attrs
 
     def validate_gpu_options(self, attrs):
