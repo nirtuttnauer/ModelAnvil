@@ -408,7 +408,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
 - The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
 - In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
-- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
+- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and where it stands now: live and under which name, waiting for my choice, live earlier, or not live. Only the version my apps get now is called live. A running one says its step. Both say how long the build worked and how long it waited.
 - "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on Home instead (see WS-11).
 
 ### FT-19 Build from my own examples

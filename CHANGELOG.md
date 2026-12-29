@@ -36,6 +36,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (PRNUM)
 - The Settings menu scrolls in a low window or on a phone, so its last items, such as disconnecting the browser, can be reached. (404)
 - The audit history shows what the clean-up service removed as soon as it opens, without changing its filters. Opening the Inbox no longer removes expired failures without an entry; it hides them, and the clean-up service removes them and writes it down. (389)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)

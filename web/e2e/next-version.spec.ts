@@ -73,6 +73,19 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await expect(decide.getByRole('heading')).toBeFocused();
   await expect(decide.getByRole('heading')).toBeInViewport();
 
+  // Home says the same, before and after the choice. Staying with version 1 takes the notice away at once.
+  const home = async (version: number, says: RegExp) => {
+    await page.goto('/#overview');
+    await expect(page.getByRole('region', { name: 'Overnight builds' }).getByRole('listitem').filter({ hasText: `version ${version}` })).toContainText(says);
+  };
+  await home(2, /waiting for your choice/);
+  await page.goto(`/#model/${model.id}?version=2`);
+  await decide.getByRole('button', { name: 'Keep version 1' }).click();
+  await expect(waits).toHaveCount(0);
+  await home(2, /another version was kept/);
+  await home(1, /(serving|live) as/);
+  await page.goto(`/#model/${model.id}?version=2`);
+
   await decide.getByRole('button', { name: 'Use version 2' }).click();
   const anyway = decide.getByRole('button', { name: 'Use version 2 anyway' }), live = page.getByText(`Version 2 is live as "${name}".`, { exact: false });
   await expect(anyway.or(live).first()).toBeVisible();
@@ -87,6 +100,8 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await page.goto(`/#model/${model.id}`);
   await expect(page.getByRole('region', { name: 'Current model' })).toContainText('Version 2 is live');
   await expect(waits).toHaveCount(0);
+  await home(1, /was live earlier/);
+  await home(2, /(serving|live) as/);
 
   // Back to version 1: the same request, the old answer.
   await api(page, 'POST', `/api/v1/deployments/${name}/rollback/`, {});
