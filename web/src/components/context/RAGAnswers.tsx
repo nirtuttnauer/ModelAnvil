@@ -1,3 +1,4 @@
+import { shownModel, type BuiltVersionName } from '../../api/model-names';
 import { useEffect, useRef, useState } from 'react';
 import { apiPage, apiRequest, errorMessage } from '../../api/client';
 import { statusLabel } from '../../api/status';
@@ -6,7 +7,7 @@ import { Feedback } from '../shared/Feedback';
 import { DataInspector, TextContent } from '../shared/DataInspector';
 import { Identifier } from '../shared/Identifier';
 
-interface LocalModel { model_version_id: string; model_name?: string; architecture_ref: string; metadata?: { format?: string; configuration?: { model_type?: string } } }
+interface LocalModel { model_version_id: string; model_name?: string; built_version?: BuiltVersionName | null; architecture_ref: string; metadata?: { format?: string; configuration?: { model_type?: string } } }
 interface Evidence { chunk_id: string; title: string; text: string }
 interface Run { run_id: string; model_version_id: string; condition: string; query: string; status: string; answer: string; raw_output: string; created_at: string;
   citations: { label: number; chunk_id: string; title: string; source_uri: string }[];
@@ -61,7 +62,7 @@ export function RAGAnswers({ token, indexId, semantic, refreshKey = 0 }: { token
     {loading ? <Feedback state="loading" title="Loading available models and source history…" /> : !models.length ? <Notice>Import a supported local Safetensors text model in Models to start. The model is loaded and checked when you generate.</Notice> :
     <form data-ui="form" onSubmit={generate}>
       <div data-ui="field-grid">
-        <Select label="Local model" required value={model} disabled={busy} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.model_version_id} value={m.model_version_id}>{m.model_name || 'Local text snapshot'}</option>)}</Select>
+        <Select label="Local model" required value={model} disabled={busy} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.model_version_id} value={m.model_version_id}>{shownModel(m) || 'Local text snapshot'}</option>)}</Select>
         <Select label="Evidence condition" value={condition} disabled={busy} onChange={e => setCondition(e.target.value)} options={Object.entries(conditions).map(([value, label]) => ({ value, label }))} />
         <div data-span="full"><MultilineControl label="Question" required maxLength={8192} rows={3} value={question} disabled={busy} onChange={e => setQuestion(e.target.value)} /></div>
         {condition === 'retrieved' && semantic && <Select label="Retrieval mode" value={mode} disabled={busy} onChange={e => setMode(e.target.value)} options={[{ value: 'dense', label: 'Semantic cosine' }, { value: 'hybrid', label: 'Hybrid rank fusion' }, { value: 'lexical', label: 'Full-text lexical' }]} />}

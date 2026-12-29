@@ -7,7 +7,7 @@ export type AdviceTask = 'chat' | 'classification' | 'completion';
 export type AdviceMethod = 'full' | 'lora' | 'qlora';
 export type MemoryFit = { usable_bytes: number; device_bytes: number; headroom_bytes: number; status: 'fits' | 'tight' | 'too_large' };
 export interface TrainingAdvice {
-  model: { parameters: number; layers: number; hidden_size: number; name: string | null; shape_source?: 'config' | 'estimated';
+  model: { parameters: number; layers: number; hidden_size: number; name: string | null; built_version?: import('./model-names.ts').BuiltVersionName | null; shape_source?: 'config' | 'estimated';
     vocabulary?: number; kv_heads?: number; context?: number; model_type?: string };
   hardware: { backend: string; memory_bytes: number | null; name: string; basis: 'reported' | 'api_host' };
   dataset: { examples: number; mean_tokens: number; p95_tokens: number; max_tokens: number };

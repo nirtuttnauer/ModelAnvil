@@ -51,6 +51,7 @@ from modelanvil.api.views._workspace.examples import (
 )
 from modelanvil.api.views._workspace.imports import ImportInput, ImportSerializer, ModelImportViewSet
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.builds import names
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.models import get_accessible_queryset
 from modelanvil.runners.inference import generate, local_session, validate_messages
@@ -227,12 +228,14 @@ class InferenceViewSet(TenantScopedViewSet):
             | Q(pk__in=aligned)
             | Q(architecture_ref__in=runtime_ids)
         ).exclude(architecture_ref__in=['modelanvil.ocr.v1', 'modelanvil.laya.v1'])
+        rows = list(rows)
+        names.fill(rows)
         eligible = [(v, model_capabilities(v)['chat']) for v in rows]
         eligible_ids = {str(v.model_version_id) for v, capability in eligible if capability['eligible']}
         entries = [
             {
                 'id': str(v.model_version_id), 'object': 'model',
-                'created': int(v.created_at.timestamp()), 'owned_by': 'modelanvil', 'name': v.model.name,
+                'created': int(v.created_at.timestamp()), 'owned_by': 'modelanvil', 'name': v.model.name, **names.shown(v),
                 'format': capability.get('format', v.metadata.get('format', 'safetensors')),
                 'load_tested': bool(capability.get('load_tested_devices')),
                 'load_tested_devices': capability.get('load_tested_devices', []),
@@ -253,7 +256,7 @@ class InferenceViewSet(TenantScopedViewSet):
         ]
         # A trained model that fails its check is named with the reason; leaving it out would read as "you have none".
         aligned_ids = set(aligned.values_list('output_model_version_id', flat=True))
-        unavailable = [{'id': str(v.model_version_id), 'name': v.model.name, 'reason': capability['reason']}
+        unavailable = [{'id': str(v.model_version_id), 'name': v.model.name, **names.shown(v), 'reason': capability['reason']}
                        for v, capability in eligible
                        if not capability['eligible'] and (v.pk in lineage or v.pk in aligned_ids) and v.state not in ('archived', 'rejected')]
         # Deployment names come first: apps should call the stable name, not a version ID.

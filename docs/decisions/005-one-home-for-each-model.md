@@ -49,6 +49,15 @@ A model that was imported, adopted from another project or trained outside a bui
 
 Renaming changes `BuiltModel.name` only. Apps, the deployment, model files, passports and older builds keep the names they have.
 
+### The name people see
+
+A trained model is shown as its model's name and version, "support-sorter, version 2", in every list, picker, report and message. Training still gives each model its own technical name, which files and passports may refer to, so the API keeps that in `name` or `model_name` and adds two fields beside it (`modelanvil/builds/names.py`):
+
+- `built_version`: `{"name", "version", "made_at"}`, or null for a model that no build made. The web app words it in the person's language (`web/src/api/model-names.ts`).
+- `display_name`: the same in English, for agents, files and scripts.
+
+It is looked up when it is shown, for a whole page of models at once, so a rename reaches every screen and nothing has to be rewritten. `made_at` is filled in only when two models of a project share a name; then the date is shown too. A passport records the name people used when it was issued.
+
 ### A failed or cancelled build
 
 It keeps its number, so the list shows what was tried, and carrying it on keeps the same number. A failed first build is a model with one failed version: no trained model, no live version and possibly no test. A later failure changes neither the live version nor the main deployment.

@@ -1,3 +1,4 @@
+import { shownRevision } from '../../api/model-names';
 import { GraduationCap } from 'lucide-react';
 import { Badge, Checkbox, SegmentedControl, Select } from '../ui';
 import { ALPHA_VALUES, alphaOptions, temperatureOptions, distillationBlocker, distillationSummary, teacherModels, type Alpha } from '../../api/distillation';
@@ -32,7 +33,7 @@ export function DistillationPanel({ draft, models, disabled }: { draft: ReturnTy
     {on && <>
       <div className="distillation-fields">
         <Select label={t('train.distill.teacher')} value={teacher} disabled={disabled} onChange={event => setTeacher(event.target.value)}
-          options={teachers.map(model => ({ value: String(model.id), label: `${model.model_name} · v${model.revision_no}` }))} />
+          options={teachers.map(model => ({ value: String(model.id), label: shownRevision(model, ' · v') }))} />
         <Select label={t('train.distill.temperature')} hint={t('train.distill.temperatureHint')} value={temperature} disabled={disabled}
           onChange={event => setTemperature(event.target.value)} options={temperatureOptions()} />
       </div>
