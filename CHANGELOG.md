@@ -16,6 +16,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The first step of Get started no longer stops when the starter model for training is missing. It says which model is needed and how big it is, and the owner allows the download once with a button. Setting `MODELANVIL_PUBLIC_MODEL_DOWNLOADS` to `1` still downloads without asking, and `0` never downloads. (416)
 - In Hebrew, Spanish and German, the build plan, the steps and notes of a build, the check of your own examples, the Playground's tools and the windows for registering a tokenizer or a model version no longer mix in English. (413)
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
 - Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay, and the answer names what uses them. Deleting a draft version of examples removes its upload too. Unpairing a home computer removes its work files, and old ones go while it runs. (406, 410)
@@ -44,6 +45,9 @@ Numbers in parentheses are pull requests.
 ### Fixed
 
 - A model import or a dataset download whose worker stopped for good now ends as failed, or cancelled if you had cancelled it. It used to look like it was still running forever, and a download kept its share of the budget. A download can then be resumed from what it had already checked. Other kinds of work, such as evaluations and document jobs, also close properly when the app gives up on a lost worker. (419)
+- Get started ticks a step only when it is done. When a build starts before this computer is ready, the step says that training waits for it. (416)
+- The Inbox has one name in each language, in the menu and in every sentence that mentions it. (416)
+- In Hebrew, Spanish and German, the warning about labels that look alike names the right labels when a label contains "and", and decimal numbers in a build's notes follow the language. (416)
 - A build from your own examples no longer learns and tests the same sentence when only the greeting or the ending differs, such as "Hi, I need a receipt" and "I need a receipt. Thanks". It keeps one of each, so a file that repeats itself gives a smaller and more honest test. The check of the file, new test cases and corrections use the same rule. (415)
 - The Playground, learning from an app's traffic, the team page, the check of a file of examples and the recommended models are now in all four languages. Many of their texts were left in English. (411)
 - Adding a picture, or saving a chat that has one, on an installation without the picture component now says what to install. It used to end in a server error. (411)
