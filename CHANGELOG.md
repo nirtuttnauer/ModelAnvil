@@ -9,7 +9,7 @@ Numbers in parentheses are pull requests.
 ### Added
 
 - Delete a dataset from Data and a whole project from Settings, with all their files. You see the list first. A dataset that models learned from asks whether they may stay without it, data that is still needed names what needs it, and a project asks an owner to type its name. Other projects never change. (MMM)
-- Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (NNN)
+- Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (405)
 - Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
 - On the page of a built model you can type a message and see its answer, copy a working Python or curl request, and go back to the version that was live before. The page says which version answered, and that a desktop address works only on this computer while ModelAnvil is open. (394)
 
