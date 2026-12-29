@@ -39,6 +39,9 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Every workspace you connected with a key stays in the Organization menu after a reload, so you can go back to one without its key. With two tabs on two workspaces or projects, each tab stays on its own when you reload it. (408)
+- Right after a switch to another workspace, pages wait for its project instead of asking for data without one. (408)
+- `change_secrets_key` says when a connection was saved under an old example secret and which command makes it work again. (408)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
 - The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)
