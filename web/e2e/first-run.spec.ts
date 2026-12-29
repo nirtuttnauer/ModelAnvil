@@ -95,20 +95,23 @@ test('an example, a file and a description reach the same start button', async (
 test('a started build says when to come back, and another one can start from there', async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
   await stubManagedTraining(page);
+  // Other tests share this workspace, and the guide leads with any build that waits for a person. Here it knows only this one.
+  // The stand-ins can write the whole test within a moment, so later news of the build waits until its start was read.
+  let read = () => {}, clicked = false;
+  const startRead = new Promise<void>(done => { read = done; });
+  await page.route(url => url.pathname.endsWith('/api/v1/model-builds/'), async route => {
+    if (route.request().method() === 'GET' && !clicked) return route.fulfill({ json: { results: [] } });
+    if (route.request().method() === 'GET') await startRead;
+    await route.continue();
+  });
   await page.goto('/#get-started?new=1');
   const content = page.locator('#workspace-content');
   await content.getByRole('group', { name: 'An example' }).getByRole('button', { name: /^Support tickets/ }).click();
   await content.getByRole('radio', { name: 'A model outside this computer: E2E teacher' }).check({ timeout: 30_000 });
-  // The stand-ins can write the whole test within a moment, so later news of the build waits until its start was read.
-  let read = () => {};
-  const startRead = new Promise<void>(done => { read = done; });
   const started = page.waitForResponse(response => response.url().endsWith('/api/v1/model-builds/') && response.request().method() === 'POST');
-  await page.route(url => url.pathname.endsWith('/api/v1/model-builds/'), async route => {
-    if (route.request().method() === 'GET') await startRead;
-    await route.continue();
-  });
   // The page also reads the build itself, which has to answer as it was at the start.
   await page.route(/\/api\/v1\/model-builds\/[0-9a-f-]{36}\/$/, async route => route.fulfill({ response: await started }));
+  clicked = true;
   await content.getByRole('button', { name: START }).click();
   const { build_id: id } = await (await started).json() as { build_id: string };
   await expect(content.getByText(/^Come back around .+ to check the test\.$/)).toBeVisible();
