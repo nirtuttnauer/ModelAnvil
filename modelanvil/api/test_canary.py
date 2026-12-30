@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from modelanvil.api.test_model_deployments import DeploymentApiTests
 from modelanvil.api.views import model_workspace
+from modelanvil.core.models import AuditEvent
 from modelanvil.runners import canary, deployments, model_memory
 from modelanvil.runners import self_improvement as si
 from modelanvil.runners.models import (DeploymentCanary, FailureReport, ImprovementCycle, ModelDeployment, ModelMemoryEntry,
@@ -203,6 +204,10 @@ class CanaryTests(CanaryBase):
         self.assertEqual(str(self.deployment.model_version.model_version_id), self.second)
         self.assertEqual(self.deployment.history[-1]['action'], 'canary')
         self.assertTrue(self.client.get('/api/v1/deployments/support-bot/').data['can_roll_back'])
+        event = AuditEvent.all_objects.get(action='deployment.canary_promote')  # nobody asked, so the event says why
+        self.assertEqual((event.actor_type, event.system_reason, event.tenant_id, event.project_id, event.resource_id),
+                         ('system', row.reason, self.deployment.tenant_id, self.deployment.project_id, self.deployment.deployment_id))
+        self.assertEqual(event.input_snapshot, {'canary_id': str(row.canary_id), 'status': 'promoted', 'model_version': self.second})
 
     def test_hand_decisions_and_hand_changes(self):
         self.start()
@@ -211,6 +216,7 @@ class CanaryTests(CanaryBase):
             promoted = self.client.post(PATH + 'promote/', format='json')
         self.assertEqual(promoted.status_code, 200, promoted.content)
         self.assertEqual((promoted.data['canary']['status'], promoted.data['deployment']['model_version_id']), ('promoted', self.second))
+        self.assertNotEqual(AuditEvent.all_objects.get(action='deployment.canary_promote').actor_type, 'system')  # once, by the person
         with CANARY:
             self.assertIn('No canary is running', self.client.post(PATH + 'rollback/', format='json').content.decode())
             self.assertEqual(self.client.post(PATH, {'model_version': self.first}, format='json').status_code, 201)

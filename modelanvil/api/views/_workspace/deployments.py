@@ -1,6 +1,5 @@
 """Named model deployment, canary, and self-improvement endpoints."""
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -10,6 +9,7 @@ from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.builds import names
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
+from modelanvil.identity.callers import Caller
 from modelanvil.identity.models import get_accessible_queryset
 from modelanvil.runners.models import ModelDeployment, ModelVersion
 
@@ -105,17 +105,13 @@ class DeploymentViewSet(TenantScopedViewSet):
             raise NotFound('No deployment with this name in the project.')
         return item
 
-    def _chat_version(self, identifier):
-        from modelanvil.runners.capabilities import model_capabilities
+    def _version(self, identifier):
         try:
             version = get_accessible_queryset(ModelVersion).select_related('model').filter(model_version_id=identifier).first()
         except (ValueError, DjangoValidationError):
             version = None
         if version is None:
             raise serializers.ValidationError({'model_version': 'Choose a model in this project.'})
-        chat = model_capabilities(version)['chat']
-        if not chat['eligible']:
-            raise serializers.ValidationError({'model_version': f'This model cannot answer chat requests yet: {chat["reason"]}'})
         return version
 
     def list(self, request):
@@ -129,56 +125,31 @@ class DeploymentViewSet(TenantScopedViewSet):
 
     def create(self, request):
         """Deploy in one step: create the name, or point an existing name at this version."""
-        from modelanvil.runners import deployments
-        from modelanvil.runners.capabilities import model_capabilities
-        from modelanvil.builds import history, homes
-        from modelanvil.builds.verdicts import maker, unproven_outcome
+        from modelanvil.runners.go_live import NotLive, go_live
         self._require_engineer()
         data = request.data if isinstance(request.data, dict) else {}
         unknown = set(data) - {'name', 'model_version', 'system_prompt', 'temperature', 'max_tokens'}
         if unknown:
             raise serializers.ValidationError('Unsupported deployment fields: ' + ', '.join(sorted(unknown)))
-        version = self._chat_version(data.get('model_version'))
-        if getattr(request.auth, 'agent_grant', None) and homes.is_next_version(version):
-            raise serializers.ValidationError({'model_version': 'This is a next version of a model, and a person chooses when it goes live. '
-                                                                'Show them the comparison and ask them to open the model in ModelAnvil.'})
-        if (data.get('system_prompt') or '').strip() and model_capabilities(version)['chat'].get('format') == 'cpu-reference':
-            raise serializers.ValidationError({'system_prompt': 'This model answers one plain prompt; leave the system prompt empty.'})
-        build = maker(version)
         try:
-            with transaction.atomic():
-                item, created = deployments.deploy(
-                    tenant=get_active_tenant(), project=selected_project(), name=data.get('name'),
-                    version=version, actor=request.user.pk, system_prompt=data.get('system_prompt', ''),
-                    temperature=data.get('temperature'), max_tokens=data.get('max_tokens'),
-                    unproven=unproven_outcome(build),
-                )
-                record_audit(
-                    'deployment.deploy', 'model_deployment', item.deployment_id,
-                    input_snapshot={'model_version': str(version.model_version_id), 'created': created,
-                                    'unproven': item.history[-1].get('unproven'), **(history.facts(build) if build else {})},
-                )
+            item, created = go_live(
+                Caller.of(request), project=selected_project(), name=data.get('name'), version=self._version(data.get('model_version')),
+                system_prompt=data.get('system_prompt', ''), temperature=data.get('temperature'), max_tokens=data.get('max_tokens'),
+            )
+        except NotLive as exc:
+            raise serializers.ValidationError({exc.field: str(exc)}) from None
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
         return Response(_deployment_json(item), status=201 if created else 200)
 
     @action(detail=True, methods=['post'], url_path='rollback')
     def rollback(self, request, name=None):
-        from modelanvil.runners import deployments
+        from modelanvil.runners.go_live import go_back
         self._require_engineer()
-        item = self._get(name)
-
-        def resolve_version(identifier):
-            return get_accessible_queryset(ModelVersion).filter(model_version_id=identifier).first()
-
         try:
-            deployments.rollback(item, actor=request.user.pk, resolve_version=resolve_version)
+            go_back(Caller.of(request), self._get(name))
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
-        record_audit(
-            'deployment.rollback', 'model_deployment', item.deployment_id,
-            input_snapshot={'model_version': str(item.model_version.model_version_id)},
-        )
         return Response(_deployment_json(self._get(name)))
 
     @action(detail=True, methods=['post'], url_path='catch-failures')
@@ -253,6 +224,7 @@ class DeploymentViewSet(TenantScopedViewSet):
     def canary(self, request, name=None):
         """Experimental: send a share of traffic to a new version, then promote or roll back on what it served."""
         from modelanvil.runners import canary
+        from modelanvil.runners.go_live import NotLive, check_can_answer
         from modelanvil.runners.models import DeploymentCanary
         item = self._get(name)
         if request.method == 'POST':
@@ -263,7 +235,11 @@ class DeploymentViewSet(TenantScopedViewSet):
                 raise serializers.ValidationError('Unsupported canary fields: ' + ', '.join(sorted(unknown)))
             try:
                 canary.require_feature()
-                version = self._chat_version(data.get('model_version'))
+                version = self._version(data.get('model_version'))
+                try:
+                    check_can_answer(version)
+                except NotLive as exc:
+                    raise serializers.ValidationError({exc.field: str(exc)}) from None
                 from modelanvil.runners.capabilities import model_capabilities
                 if item.system_prompt and model_capabilities(version)['chat'].get('format') == 'cpu-reference':
                     raise canary.CanaryError('This model answers one plain prompt, but the deployment adds a system prompt.')
