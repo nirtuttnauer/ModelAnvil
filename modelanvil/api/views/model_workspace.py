@@ -238,6 +238,7 @@ class InferenceViewSet(TenantScopedViewSet):
         names.fill(rows)
         eligible = [(v, model_capabilities(v)['chat']) for v in rows]
         eligible_ids = {str(v.model_version_id) for v, capability in eligible if capability['eligible']}
+        aligned_ids = set(aligned.values_list('output_model_version_id', flat=True))
         entries = [
             {
                 'id': str(v.model_version_id), 'object': 'model',
@@ -250,6 +251,8 @@ class InferenceViewSet(TenantScopedViewSet):
                 'tokenizer_kind': capability.get('tokenizer_kind'),
                 'modalities': capability.get('modalities', ['text']),
                 'training_run_id': str(lineage[v.pk].run_id) if v.pk in lineage else None,
+                # Also true where the run itself is not listed: a build's model, an aligned one, or one whose base is gone.
+                'made_here': bool(v.pk in lineage or v.pk in aligned_ids or names.built(v) or v.metadata.get('source_run_id')),
                 'base_model_id': (
                     str(lineage[v.pk].base_model_version.model_version_id)
                     if v.pk in lineage and str(lineage[v.pk].base_model_version.model_version_id) in eligible_ids
@@ -261,7 +264,6 @@ class InferenceViewSet(TenantScopedViewSet):
             for v, capability in eligible if capability['eligible']
         ]
         # A trained model that fails its check is named with the reason; leaving it out would read as "you have none".
-        aligned_ids = set(aligned.values_list('output_model_version_id', flat=True))
         unavailable = [{'id': str(v.model_version_id), 'name': v.model.name, **names.shown(v), 'reason': capability['reason']}
                        for v, capability in eligible
                        if not capability['eligible'] and (v.pk in lineage or v.pk in aligned_ids) and v.state not in ('archived', 'rejected')]

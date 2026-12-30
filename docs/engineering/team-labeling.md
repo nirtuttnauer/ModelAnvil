@@ -49,6 +49,7 @@ the live channel, and the five-second call is enough on its own when that channe
 `suggesting.py` asks a model for an answer to each text. It gets the model as a function, so it knows nothing about providers. The
 view builds that function (`asking`): it goes through the app's own chat as the person whose browser asks, so roles, limits and
 the project's privacy choices apply, and a connected model gets text only while it is still the one that was chosen.
+No model is chosen in advance: `made_here` in the list of chat models marks one that was trained, aligned or built here.
 
 - **Sure or not.** The model is asked twice, with the labels in opposite order. Two equal answers count as sure. A model's own
   statement of how sure it is says little, and a small model often prefers the first label in a list.

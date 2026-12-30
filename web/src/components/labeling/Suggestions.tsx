@@ -64,12 +64,12 @@ export function SuggestBar({ token, room, state, error, mayChange, mayLabel, onS
   </div>;
 }
 
-/** Which model, and what leaves this computer with it. Nothing outside is chosen for anybody. */
+/** Which model, and what leaves this computer with it. No model is chosen for anybody. */
 function ChooseHelper({ token, room, outside, onClose, onStarted }: { token: string; room: Room; outside: NonNullable<Suggesting['outside']>; onClose: () => void; onStarted: (state: Suggesting) => void }) {
   const [local, setLocal] = useState<TeacherChoice[] | null>(null), [value, setValue] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => {
     const stop = new AbortController();
-    listTeachers(token, stop.signal).then(found => { const here = found.filter(model => model.owned_by !== 'external-provider'); setLocal(here); if (here.length === 1) setValue(here[0].id); })
+    listTeachers(token, stop.signal).then(found => { const here = found.filter(model => model.owned_by !== 'external-provider'); setLocal(here); })
       .catch(e => { if (!stop.signal.aborted) { setLocal([]); setError(errorMessage(e)); } });
     return () => stop.abort();
   }, [token]);

@@ -842,7 +842,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### LA-11 Let a model suggest, and stay the one who decides
 **As a** team, **we want** a model to suggest labels by our rules **so that** we spend our time on the hard items.
-- In a room with texts, an engineer or above presses "Let a model suggest labels" and picks a model. The window says whether it runs on this computer or what its provider receives. Nothing outside is chosen for us.
+- In a room with texts, an engineer or above presses "Let a model suggest labels" and picks a model. The window says whether it runs on this computer or what its provider receives. No model is chosen for us, on this computer or outside it.
 - A suggestion is marked as one. Enter accepts it and a number key answers something else. Items the model is not sure of come first.
 - "Answer alike items at once" shows texts the model gave the same label. Those unlike the rest are set apart and not ticked. What I leave ticked is saved as my answers.
 - On about one item in eight I answer before I see the suggestion, so the results can say how good the model is. In a round together nobody sees it before the answers open.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { batches, boxFrom, clock, emptyAnswer, moveBox, pieces, ready, roomInHash, startingAnswer, splitLabels, trimmed } from '../src/api/labeling.ts';
+import { batches, boxFrom, clock, emptyAnswer, freeName, moveBox, pieces, ready, roomInHash, startingAnswer, splitLabels, trimmed } from '../src/api/labeling.ts';
 
 test('text splits at the edges of its marks, and an emoji is one character', () => {
   const first = { start: 0, end: 4, label: 'a' }, second = { start: 3, end: 6, label: 'b' };
@@ -32,6 +32,12 @@ test('an address opens a room at an item, and anything else opens the list', () 
   assert.deepEqual(roomInHash(`#label/${room}`), { room, number: 0 });
   assert.deepEqual(roomInHash('#label/../../x'), { room: '', number: 0 });
   assert.deepEqual(roomInHash(`#datasets/${room}`), { room: '', number: 0 });
+});
+
+test('two rooms never get the same proposed name', () => {
+  assert.equal(freeName('Support requests', []), 'Support requests');
+  assert.equal(freeName('Support requests', ['support requests ', 'Support requests 2']), 'Support requests 3');
+  assert.equal(freeName('x'.repeat(200), ['x'.repeat(110)]).length, 112);
 });
 
 test('labels can be pasted as a list, once each', () => {
