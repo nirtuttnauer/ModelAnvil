@@ -165,6 +165,59 @@ class DesktopBackup(APIView):
                                      **({'password_protected': bool(data.get('password'))} if action == 'backup' else {})})
 
 
+class ModelFiles(APIView):
+    """Which folder holds this computer's large files, and moving them to another one, for example on an external drive.
+
+    The desktop app moves them here. A local checkout has no folder window, so it shows the command that does the same.
+    Servers have neither, and only say so."""
+
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ADMIN
+    ACTIONS = ('move', 'move_back', 'cancel', 'restart', 'cancel_move', 'dismiss')
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if getattr(request.auth, 'project_id', None):
+            raise PermissionDenied('This key is limited to one project, and these files belong to the whole workspace.')
+
+    def status(self, request):
+        from modelanvil import desktop_files
+        if not desktop_files.available():
+            return {'available': False}
+        return {'available': True, 'can_move': settings.MODELANVIL_DESKTOP and role_at_least(request.modelanvil_role, Role.OWNER), **desktop_files.status()}
+
+    def get(self, request):
+        return Response(self.status(request))
+
+    def post(self, request):
+        from modelanvil import desktop_backups, desktop_files
+        from modelanvil.core.models import AuditEvent, record_audit
+        from modelanvil.ops.workspace_backup import BackupError
+        if not desktop_files.available():
+            raise Http404()
+        data = request.data if isinstance(request.data, dict) else {}
+        action = data.get('action')
+        if action not in self.ACTIONS:
+            raise serializers.ValidationError(f'Use one of: {", ".join(self.ACTIONS)}.')
+        if set(data) != {'action'}:
+            raise serializers.ValidationError('Only action is used. The folder is chosen in the window that ModelAnvil opens on this computer.')
+        if not role_at_least(request.modelanvil_role, Role.OWNER):
+            raise PermissionDenied('Only an owner of this workspace can move its files.')
+        if not settings.MODELANVIL_DESKTOP and action != 'dismiss':
+            raise serializers.ValidationError(f'Run this on the computer with ModelAnvil: {desktop_files.COMMAND}')
+        try:
+            getattr(desktop_files, action)()
+        except desktop_backups.Busy as error:
+            return Response({'detail': str(error)}, status=409)
+        except BackupError as error:
+            raise serializers.ValidationError(str(error)) from None
+        if action != 'dismiss':
+            person = request.auth.created_by
+            record_audit(AuditEvent.Action.UPDATE, 'model_files', actor_id=person.pk if person else request.modelanvil_actor_id,
+                         actor_kind='user' if person else request.modelanvil_actor_kind, input_snapshot={'operation': action})
+        return Response(self.status(request), status=202)
+
+
 class DesktopKey(APIView):
     """Change the key that protects this computer's saved connections. Keys and saved values are never part of an answer."""
 

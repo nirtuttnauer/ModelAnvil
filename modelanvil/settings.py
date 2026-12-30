@@ -14,7 +14,7 @@ import json
 import sys
 from pathlib import Path
 
-from modelanvil import experiments
+from modelanvil import experiments, file_location
 from modelanvil.core import installation_keys
 from modelanvil.core.installation_secrets import django_secret, load_secret_files, refuse_public_default
 
@@ -25,6 +25,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
 # checkout; the desktop app points it at the per-user data folder because its bundled code is read-only.
 MODELANVIL_HOME = Path(os.environ.get("MODELANVIL_HOME") or BASE_DIR)
+# The folder a person picked for the large files (modelanvil/file_location.py), or None while they are in the data folder.
+# An installation that sets its own artifact store keeps it.
+MODELANVIL_FILES_MOVABLE = not os.environ.get("MODELANVIL_ARTIFACT_ROOT") and os.environ.get("MODELANVIL_ARTIFACT_BACKEND", "filesystem") == "filesystem"
+_files = file_location.location(MODELANVIL_HOME) if MODELANVIL_FILES_MOVABLE else None
+MODELANVIL_FILES_FOLDER = Path(_files["folder"]) if _files else None
+# Copies made to load a model go to the same drive, unless its format can't hold what loading needs.
+MODELANVIL_TEMPORARY_FOLDER = MODELANVIL_FILES_FOLDER / file_location.TEMPORARY if _files and _files.get("links") else None
 # Set by modelanvil.desktop: a single-user install on the person's own computer.
 MODELANVIL_DESKTOP = os.environ.get("MODELANVIL_DESKTOP") == "1"
 
@@ -344,7 +351,7 @@ MODELANVIL_SYSTEM_MONITOR = os.environ.get("MODELANVIL_SYSTEM_MONITOR", "1") != 
 MODELANVIL = {
     "artifact_backend": os.environ.get("MODELANVIL_ARTIFACT_BACKEND", "filesystem"),
     "artifact_root": os.environ.get(
-        "MODELANVIL_ARTIFACT_ROOT", str(MODELANVIL_HOME / "storage" / "artifacts")
+        "MODELANVIL_ARTIFACT_ROOT", str(file_location.pieces(MODELANVIL_HOME, MODELANVIL_FILES_FOLDER)["artifacts"])
     ),
     "s3_endpoint_url": os.environ.get("MODELANVIL_S3_ENDPOINT", ""),
     "s3_bucket": os.environ.get("MODELANVIL_S3_BUCKET", ""),

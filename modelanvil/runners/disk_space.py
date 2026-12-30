@@ -16,6 +16,8 @@ import stat
 import tempfile
 import time
 
+from modelanvil import file_location
+
 FULL = {errno.ENOSPC, getattr(errno, 'EDQUOT', errno.ENOSPC)}
 # Room left for everything else on the computer. A small model asks for no more than its own size again.
 KEEP_FREE = 2 * 10**9
@@ -23,6 +25,17 @@ KEEP_FREE = 2 * 10**9
 PREFIX = 'modelanvil-copy-'
 SETTLE_SECONDS = 60
 WAIT_SECONDS = 600
+
+
+def temporary_folder() -> Path:
+    """Where model copies go: beside the model files when the person keeps those on another drive, else the system's folder."""
+    from django.conf import settings
+    folder = settings.MODELANVIL_TEMPORARY_FOLDER
+    if folder is None:
+        return Path(tempfile.gettempdir())
+    file_location.require(settings.MODELANVIL_FILES_FOLDER)
+    folder.mkdir(exist_ok=True)
+    return folder
 
 
 def message(needed: int, folder) -> str:
@@ -81,7 +94,7 @@ def copying(needed: int, folder):
 @contextlib.contextmanager
 def model_folder(kind: str):
     """A private temporary folder for one model copy, locked while in use so nothing else takes it for a leftover."""
-    with tempfile.TemporaryDirectory(prefix=f'{PREFIX}{kind}-') as temp:
+    with tempfile.TemporaryDirectory(prefix=f'{PREFIX}{kind}-', dir=temporary_folder()) as temp:
         if os.name == 'nt':  # Windows cannot lock a folder; leftovers are not cleaned up there.
             yield Path(temp)
             return
@@ -98,7 +111,7 @@ def remove_leftovers() -> int:
     if os.name == 'nt':
         return 0
     removed = 0
-    for path in Path(tempfile.gettempdir()).glob(f'{PREFIX}*'):
+    for path in temporary_folder().glob(f'{PREFIX}*'):
         try:
             descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         except OSError:

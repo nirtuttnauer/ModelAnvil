@@ -18,6 +18,7 @@ from django.http import Http404, JsonResponse
 from rest_framework import exceptions as drf_exceptions
 
 from contracts import ApiError, ErrorCode, error_from_exception
+from modelanvil.file_location import FilesAway
 
 logger = logging.getLogger("modelanvil.core")
 
@@ -38,6 +39,8 @@ def api_exception_handler(exc: Exception, context: dict | None = None) -> JsonRe
 
     if isinstance(exc, ApiError):
         api_error = exc
+    elif isinstance(exc, FilesAway):
+        api_error = ApiError(ErrorCode.CONFLICT, str(exc), 503)
     elif isinstance(exc, Http404):
         api_error = ApiError(ErrorCode.RESOURCE_NOT_FOUND, "The requested resource was not found.", 404)
     elif isinstance(exc, DjangoPermissionDenied):

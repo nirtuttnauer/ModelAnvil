@@ -9,6 +9,8 @@ from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
+from modelanvil import file_location
+
 FIRST_DELAY, LONGEST_DELAY = 1.0, 300.0
 # A service that ran this long was healthy, so its next stop is a new problem and it starts again quickly.
 HEALTHY_SECONDS = 300.0
@@ -47,6 +49,9 @@ class Command(BaseCommand):
         parser.add_argument('--device', default='mps:0')
 
     def handle(self, *args, **options):
+        # A move of the model files takes effect now. The services below read the new place when they start.
+        file_location.apply(settings.MODELANVIL_HOME)
+        file_location.remove_old_later(settings.MODELANVIL_HOME)
         call_command('migrate', interactive=False, stdout=self.stdout)
         manage = str(settings.BASE_DIR / 'manage.py')
         web = Service('web server', [sys.executable, manage, 'runserver', options['addrport'], '--noreload'])
