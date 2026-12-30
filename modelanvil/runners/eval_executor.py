@@ -15,6 +15,7 @@ from modelanvil.runners.models import (
 )
 
 SCORER_VERSION = 'modelanvil.local-scorers.v1'
+PROMPT_CHARACTERS = 4096  # room for a 512-token example; the model's own context is checked in tokens before a run is queued
 
 
 def default_eval_scorer(
@@ -96,7 +97,7 @@ def validate_local_suite(cases, scorer_type, scorer_config, *, require_source_gr
         if not isinstance(case_id, str) or not 1 <= len(case_id) <= 128 or case_id in seen:
             raise ValueError('Cases require unique case_id strings of 1–128 characters.')
         seen.add(case_id)
-        for field, limit in [('input_prompt', 1024), ('expected_output', 4096)]:
+        for field, limit in [('input_prompt', PROMPT_CHARACTERS), ('expected_output', 4096)]:
             if not isinstance(case.get(field), str) or len(case[field]) > limit:
                 raise ValueError(f'{field} must be text up to {limit} characters.')
         if not isinstance(case.get('slice', 'all'), str) or not 1 <= len(case.get('slice', 'all')) <= 64:

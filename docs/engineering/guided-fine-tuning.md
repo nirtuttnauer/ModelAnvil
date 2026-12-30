@@ -79,4 +79,13 @@ The limit is 128 tokens unless `docs/engineering/verification/guided-length-2026
 - When a dataset's longest example is above 128 tokens, preflight checks the free GPU memory for that length and refuses the run with the number it needs.
 - Training with a teacher model in memory (distillation) keeps 128, because that was not measured. So do the MLX runtime and other GPUs.
 
-`managed.guided_limit()` is the one number that the options, previews, build plans and builds show and use. Nothing is ever shortened to fit.
+The [report of 30 December 2026](verification/guided-length-2026-12-30/report.json) comes from one Apple Mac with 48 GB of memory. All 18 runs passed:
+
+| Model | 128 tokens | 256 tokens | 512 tokens | Limit by the computer's memory |
+|---|---|---|---|---|
+| SmolLM2-135M, full fine-tuning | 6.4 GiB, 0.97 s a step | 9.4 GiB, 1.01 s | 11.1 GiB, 1.11 s | 512 from 32 GB, 256 on 24 GB, 128 below |
+| SmolLM2-1.7B, adapter | 9.1 GiB, 0.76 s a step | 10.3 GiB, 1.16 s | 10.3 GiB, 1.72 s | 512 from 32 GB, the least this model needs |
+
+Memory is the highest that PyTorch held on the GPU, cached memory included. Other programs were running, so the times are rough. Lengths above 512 were not measured, and none of this says how good a model gets.
+
+`managed.guided_limit()` is the one number that the options, previews, build plans and builds show and use. Nothing is ever shortened to fit. The comparison after a fine-tune takes messages of up to 4,096 characters, so long held-out examples are tested too.

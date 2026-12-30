@@ -20,9 +20,10 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- One training example can be longer than 128 tokens where a measurement on the same kind of GPU shows that it fits in memory. The limit you see in Fine-tune, in the build plan and in the check of your own examples is the one training uses on your computer, and a run that needs more free memory than there is stops before it starts. (425)
+- One training example can have up to 512 tokens on an Apple Mac with 32 GB of memory or more, and up to 256 with 24 GB for the small model. Before, it was 128 everywhere, and other computers keep that. The limit you see in Fine-tune, in the build plan and in the check of your own examples is the one training uses on your computer, and a run that needs more free memory than there is stops before it starts. (425)
 - A build leaves out or rewrites examples from the teacher model that are too long to train on, counted in tokens. Before, one long example, common in Hebrew, stopped the whole build at training. (425)
 - Fine-tuning on a GPU skips a calculation after each step that was thrown away, which is about a fifth of a step's work. The trained model is the same. (425)
+- The comparison after a fine-tune takes messages of up to 4,096 characters. Longer than 1,024 used to be left out of it without a word. (425)
 - The menu has a sixth page, Label. Reviewers and viewers have it too. (423)
 - A new model no longer goes live without asking you. After the test, its page shows the score, says that better than the base model is not always good enough, and lets you choose. You can still tick "Put it live without asking me" before the build starts. The API and the build plan have the same default; send `deploy: "if_better"` to keep the old one. (417)
 - Approving a blind test that you checked less than half of says how many cases nobody looked at and what that means for the score. The result says how many cases a person checked. (417)

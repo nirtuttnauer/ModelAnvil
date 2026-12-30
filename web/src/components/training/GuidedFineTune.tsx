@@ -2,6 +2,7 @@ import { Badge, Button, CommandLine, Disclosure, KeyValueList, Notice, StatusBad
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Cpu, FileSpreadsheet, GraduationCap, LoaderCircle } from 'lucide-react';
 import { chatExamplesFile } from '../../api/chat-examples';
+import { DEFAULT_MAX_TOKENS } from '../../api/teacher-data';
 import { TeacherDataset, type TeacherPreset } from './TeacherDataset';
 import { apiRequest, errorMessage } from '../../api/client';
 import { prepareUploadedDataset, type PrepareUploadedDatasetOptions } from '../../api/datasets';
@@ -135,7 +136,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
       </section>
       <TeacherDataset token={token} maxTokens={options?.model.max_tokens} disabled={busy} preset={teacherPreset} onUse={(value, label) => { setStarterId(''); source.change(value); setName(label); }} />
       <TrainingFileReview source={source} disabled={busy} />
-      <Disclosure summary={t('guided.formatHelp')} variant="quiet"><p className="muted">{t('guided.formatHelpBody')} <code>group_id</code></p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">{t('guided.formatHelpChat')}</p></Disclosure>
+      <Disclosure summary={t('guided.formatHelp')} variant="quiet"><p className="muted">{t('guided.formatHelpBody')} <code>group_id</code></p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">{t('guided.formatHelpChat', { limit: options?.model.max_tokens ?? DEFAULT_MAX_TOKENS })}</p></Disclosure>
       <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>{t('guided.back')}</Button><Button type="button" onClick={() => void inspectFile()} disabled={busy || !name.trim() || !source.ready}>{t('guided.preview')}</Button>{chatExamples > 0 && <Button type="button" variant="quiet" disabled={busy} onClick={() => void useChatExamples()}><GraduationCap size={16} aria-hidden="true" />{tp('guided.useChatExamples', chatExamples)}</Button>}</div>
       {preview && <div className="guided-preview"><h3>{t('guided.examplesReady', { count: preview.row_count })}</h3><p className="muted">{t('guided.previewSummary', { dropped: preview.dropped_count, objectives: preview.objectives.join(', ') })}</p><SplitCounts splits={preview.split_counts} />{preview.warnings.map(w => <Notice tone="caution" as="p" key={w}>{w}</Notice>)}<TrainingSampleRows rows={preview.sample_rows || preview.examples.map(blocks => ({ blocks }))} caption={t('guided.sampleCaption')} /><div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void publish()} disabled={busy}>{t('guided.useDataset')} <ArrowRight size={16} aria-hidden="true" /></Button></div></div>}
     </>}

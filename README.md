@@ -60,7 +60,7 @@ The installers are not signed by Apple or Microsoft yet, so your computer asks y
 - This is early software. Expect rough edges, and keep a copy of your data.
 - A described build can sort messages into labels, or check them against a rule. Other jobs, such as free-text replies or pulling out fields, have no reliable test yet.
 - Only runs with English examples are recorded so far.
-- The guided path takes up to 1,000 examples of up to 128 tokens each, about 90 English words.
+- The guided path takes up to 1,000 examples of up to 128 tokens each, or 512 on an Apple Mac with 32 GB of memory.
 - A teacher model writes both the training and the test examples of a described build, so its test says less about real messages than your own examples do.
 - Training, testing and local chat run on your computer. Downloading a model or choosing a connected teacher uses the network. The [private data policy](docs/engineering/private-data-policy.md) says what goes where.
 - Some features are [experiments, off by default](docs/engineering/experiments.md).

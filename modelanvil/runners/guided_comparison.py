@@ -3,7 +3,7 @@ from django.db import transaction
 
 from modelanvil.data.prepared import prepared_manifest
 from modelanvil.budgets.models import BudgetPolicy
-from modelanvil.runners.eval_executor import validate_local_suite
+from modelanvil.runners.eval_executor import PROMPT_CHARACTERS, validate_local_suite
 from modelanvil.runners.evidence import training_evidence
 from modelanvil.runners.models import EvaluationRun, EvaluationSuite, EvaluationSuiteVersion
 
@@ -53,7 +53,7 @@ def cases_from_manifest(prepared):
         if not isinstance(user, str) or not isinstance(assistant, str):
             continue
         user, assistant = user.strip(), assistant.strip()
-        if not user or not assistant or len(user) > 1024 or len(assistant) > 4096:
+        if not user or not assistant or len(user) > PROMPT_CHARACTERS or len(assistant) > 4096:
             continue
         cases.append({'case_id': str(sample_id)[:128], 'input_prompt': user, 'expected_output': assistant,
                       'slice': 'held_out', 'sample_id': sample_id, 'source_group_id': row.get('source_group_id') or sample_id})

@@ -1,0 +1,104 @@
+{
+  "profile": "modelanvil.smollm2-gpu-sft.v1",
+  "backend": "mps",
+  "packages": {
+    "torch": "2.13.0",
+    "transformers": "5.14.0",
+    "safetensors": "0.8.0",
+    "tokenizers": "0.22.2"
+  },
+  "machine": {
+    "system": "macOS-27.2.1-arm64-arm-64bit",
+    "processor": "arm",
+    "memory_bytes": 51539607552
+  },
+  "steps_per_run": 4,
+  "models": {
+    "135m": {
+      "weights_sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+      "lengths": [
+        {
+          "tokens": 128,
+          "runs": 3,
+          "failures": 0,
+          "failure": null,
+          "recovery": "saved_file_reload",
+          "inside_view": [
+            "measured"
+          ],
+          "peak_bytes": 6905577472,
+          "seconds_per_step": 0.965
+        },
+        {
+          "tokens": 256,
+          "runs": 3,
+          "failures": 0,
+          "failure": null,
+          "recovery": "saved_file_reload",
+          "inside_view": [
+            "measured"
+          ],
+          "peak_bytes": 10072309760,
+          "seconds_per_step": 1.008
+        },
+        {
+          "tokens": 512,
+          "runs": 3,
+          "failures": 0,
+          "failure": null,
+          "recovery": "saved_file_reload",
+          "inside_view": [
+            "measured"
+          ],
+          "peak_bytes": 11968724992,
+          "seconds_per_step": 1.109
+        }
+      ],
+      "failed": []
+    },
+    "1.7b": {
+      "weights_sha256": "f55217be716b6a997b97b9d8d7eb6fad02e00858f5010ec24f64603c3a98a0e8",
+      "lengths": [
+        {
+          "tokens": 128,
+          "runs": 3,
+          "failures": 0,
+          "failure": null,
+          "recovery": "saved_file_reload",
+          "inside_view": [
+            "measured"
+          ],
+          "peak_bytes": 9769320448,
+          "seconds_per_step": 0.762
+        },
+        {
+          "tokens": 256,
+          "runs": 3,
+          "failures": 0,
+          "failure": null,
+          "recovery": "saved_file_reload",
+          "inside_view": [
+            "measured"
+          ],
+          "peak_bytes": 11049730048,
+          "seconds_per_step": 1.164
+        },
+        {
+          "tokens": 512,
+          "runs": 3,
+          "failures": 0,
+          "failure": null,
+          "recovery": "saved_file_reload",
+          "inside_view": [
+            "measured"
+          ],
+          "peak_bytes": 11058708480,
+          "seconds_per_step": 1.717
+        }
+      ],
+      "failed": []
+    }
+  },
+  "minutes": 10.3,
+  "scope": "Memory, time and saved files on random tokens. It says nothing about how good a model gets."
+}

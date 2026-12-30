@@ -111,7 +111,8 @@ def one_run(folder, large, tokens, device_name):
                 os.link(folder / name, staged / name)
             except OSError:
                 shutil.copyfile(folder / name, staged / name)
-        device, backend = torch.device(device_name), device_name.split(':')[0]
+        # PyTorch names tensors on this GPU mps:0, and the trainer compares the names.
+        device, backend = torch.device('mps:0' if device_name == 'mps' else device_name), device_name.split(':')[0]
         if backend == 'mps':
             torch.mps.set_per_process_memory_fraction(hf.MPS_MEMORY_FRACTION)
         recipe = 'lora_adapter' if large else 'full_sft'
@@ -216,7 +217,7 @@ def main(argv=None):
               'scope': 'Memory, time and saved files on random tokens. It says nothing about how good a model gets.'}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + '\n')
-    return 0
+    return int(any(row['failures'] for model in report['models'].values() for row in model['lengths'] + model['failed']))
 
 
 if __name__ == '__main__':
