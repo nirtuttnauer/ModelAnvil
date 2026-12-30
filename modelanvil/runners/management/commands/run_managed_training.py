@@ -10,13 +10,14 @@ from django.db import close_old_connections
 from django.db.models import Q
 from django.utils import timezone
 
+from modelanvil.core.privacy import starter_model_allowed
 from modelanvil.core.tenancy import reset_context, set_active_tenant
 from modelanvil.jobs.executor import execute_one
 from modelanvil.jobs.models import JobAttempt, Worker, reconcile_expired_leases
 from modelanvil.runners.models import LocalTrainingHost
 from modelanvil.runners.training import hf_runtime
 from modelanvil.runners.training.hardware import total_memory_bytes
-from modelanvil.runners.training.managed import refresh_evaluation_capabilities, verified_model_directory, recommended_source
+from modelanvil.runners.training.managed import refresh_evaluation_capabilities, starter_model_missing, verified_model_directory, recommended_source
 from modelanvil.runners.training.managed_executor import managed_executor
 from modelanvil.runners.guided_evaluation import CONTRACT_DIGEST as EVALUATION_CONTRACT
 from modelanvil.runners.eval_worker import BUILD_DIGEST as EVALUATION_BUILD
@@ -115,6 +116,17 @@ class Command(BaseCommand):
             LocalTrainingHost.objects.filter(pk=host.pk).update(device=observed['device']['id'], memory_bytes=memory)
             if recommended_source() == hf_runtime.LARGE_GUIDED_SOURCE:
                 hf_runtime.require_adapter_package()
+            missing = starter_model_missing()
+            if missing and not options['once'] and (settings.MODELANVIL_OFFLINE or not starter_model_allowed()):
+                self.stdout.write('Training needs a starter model. The owner can allow its download on the Get started page.')
+                state['status'] = 'needs_model'
+                while starter_model_missing() and (settings.MODELANVIL_OFFLINE or not starter_model_allowed()):
+                    close_old_connections()
+                    if hf_runtime.build_digest() != build:
+                        raise ValueError('Training code changed. Restart ModelAnvil to use the updated runtime.')
+                    time.sleep(2)
+            if missing:
+                state['status'] = 'downloading'
             verified_model_directory(download=True)
             LocalTrainingHost.objects.filter(pk=host.pk).update(device=observed['device']['id'], memory_bytes=memory,
                 build_digest=build, status='ready', error='', last_heartbeat_at=timezone.now())

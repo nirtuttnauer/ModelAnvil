@@ -820,6 +820,8 @@ class LocalTrainingHost(models.Model):
     error = models.CharField(max_length=400, blank=True)
     build_digest = models.CharField(max_length=64, blank=True)
     last_heartbeat_at = models.DateTimeField(null=True)
+    # When the owner allowed the download of the starter model. Nothing else is allowed by it.
+    starter_model_allowed_at = models.DateTimeField(null=True, blank=True)
 
 
 class ModelDeployment(TenantContextModel):

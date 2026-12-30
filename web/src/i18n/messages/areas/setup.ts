@@ -22,6 +22,7 @@ export const setup = {
   'start.goOn': ['Go on without it', 'להמשיך בלעדיו', 'Seguir sin él', 'Ohne es weitermachen'],
   'start.planMeanwhile': ['Write the plan meanwhile', 'לכתוב בינתיים את התוכנית', 'Escribir el plan mientras tanto', 'Inzwischen den Plan schreiben'],
   'start.notReadyYet': ['Not ready yet. You can write the plan now; training waits for this computer.', 'עדיין לא מוכן. אפשר לכתוב את התוכנית עכשיו; האימון ימתין למחשב הזה.', 'Aún no está listo. Puedes escribir el plan ahora; el entrenamiento espera a este equipo.', 'Noch nicht bereit. Du kannst den Plan jetzt schreiben; das Training wartet auf diesen Computer.'],
+  'start.trainingWaits': ['Not ready yet. Training waits for this computer.', 'עדיין לא מוכן. האימון ממתין למחשב הזה.', 'Aún no está listo. El entrenamiento espera a este equipo.', 'Noch nicht bereit. Das Training wartet auf diesen Computer.'],
   'start.noWriter': ['None yet. You need one only when your own examples are not enough.', 'עדיין אין. צריך אחד רק כשהדוגמאות שלכם לא מספיקות.', 'Todavía ninguno. Solo hace falta si tus propios ejemplos no bastan.', 'Noch keins. Du brauchst eins nur, wenn deine eigenen Beispiele nicht reichen.'],
   'start.ways': ['How do you want to start?', 'איך תרצו להתחיל?', '¿Cómo quieres empezar?', 'Womit möchtest du anfangen?'],
   'start.way.example': ['An example', 'דוגמה מוכנה', 'Un ejemplo', 'Ein Beispiel'],

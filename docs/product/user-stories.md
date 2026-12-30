@@ -63,6 +63,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The guide says that the model runs on this computer once it is downloaded, and that Privacy and data in Settings shows what else can use the network.
 - The step reports the accelerator (or "CPU only") and memory.
 - In the desktop app, only a Mac with Apple silicon is offered the training install. With an NVIDIA GPU the step says training is being tested and is not ready yet; with an AMD or Intel GPU, or none, it says training is not supported here. Both say what still works, and neither shows an install button.
+- A step has a tick only when it is done. When a build started before this computer was ready, the step says that training waits for it.
+- If the starter model that training needs is not on this computer, the step says which one it is and how big, and that none of my data is sent. As the owner I allow the download once, and the step finishes by itself. On a shared server it shows the command for whoever runs it.
 - If the local service is not running, the step shows the exact command to start it and finishes by itself once the service is up. I can write the plan meanwhile.
 
 ### FR-03 Get a model that writes examples
@@ -699,7 +701,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - If this installation cannot open pictures yet, adding one or saving a chat that has one says what to install.
 - Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
 - I search saved conversations by title or by anything said in them, sort them, mark favorites (kept in this browser) and export one as JSON or Markdown.
-- I rate a reply with thumbs up or down. The rating is saved with the conversation; thumbs down also offers to send the reply to the failure inbox.
+- I rate a reply with thumbs up or down. The rating is saved with the conversation; thumbs down also offers to send the reply to the Inbox.
 
 ### PG-06 Save a reply as a training example
 **As a** model builder, **I want** to fix a reply and save it **so that** the next fine-tune learns the answer I want.

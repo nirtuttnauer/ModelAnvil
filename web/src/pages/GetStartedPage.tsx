@@ -11,6 +11,7 @@ import { useReviewOnly } from '../components/access/Access';
 import { DescribeModel } from '../components/models/DescribeModel';
 import { useGuide } from '../components/overview/useGuide';
 import { DesktopRuntimeSetup } from '../components/training/DesktopRuntimeSetup';
+import { StarterModelSetup } from '../components/training/StarterModelSetup';
 import { getLocale, t, tp } from '../i18n';
 import './styles/get-started.css';
 
@@ -98,7 +99,7 @@ export function GetStartedPage({ token, onNavigate }: { token: string; onNavigat
   const writers = here.length ? here : connected;
   const open = (name: GuideStep) => !loading && name === step;
   const past = (name: GuideStep) => !loading && stepIndex(name) < stepIndex(step);
-  const desktop = options?.compute.desktop_runtime;
+  const desktop = options?.compute.desktop_runtime, starter = options?.compute.starter_model;
   const skipModel = <LinkButton variant="quiet" href={BUILD_MODEL_HASH}>{t('start.goOn')}</LinkButton>;
 
   if (reviewOnly) return <div className="first-run"><header className="first-run-hero"><div><h1>{t('start.title')}</h1><p>{t('start.reviewOnly')}</p></div></header></div>;
@@ -115,13 +116,13 @@ export function GetStartedPage({ token, onNavigate }: { token: string; onNavigat
     {errors.builds && <Notice tone="error" role="alert">{errors.builds}</Notice>}
 
     <ol className="first-run-steps" aria-label={t('start.steps')}>
-      <Step step="computer" open={open('computer')} done={ready || (past('computer') && !again)} icon={<Cpu size={16} />} title={t('start.step.computer')}
+      <Step step="computer" open={open('computer')} done={ready || build?.status === 'completed'} icon={<Cpu size={16} />} title={t('start.step.computer')}
         summary={ready ? <span className="first-run-facts">
           <Badge tone="success">{t('start.ready')}</Badge>
           <span><small>{t('start.accelerator')}</small>{deviceLabel(options?.compute.device)}</span>
           <span><small>{t('start.memory')}</small>{memoryLabel(options?.compute.memory_bytes)}</span>
-        </span> : again && options ? <span className="muted">{t('start.notReadyYet')}</span> : undefined}>
-        {desktop ? <>
+        </span> : past('computer') && options && build?.status !== 'completed' ? <span className="muted">{t(again ? 'start.notReadyYet' : 'start.trainingWaits')}</span> : undefined}>
+        {starter ? <StarterModelSetup token={token} starter={starter} /> : desktop ? <>
           {/* The desktop app runs the service itself; it may only need the training runtime. */}
           <p>{options.compute.message}</p>
           <DesktopRuntimeSetup token={token} runtime={desktop} />
@@ -137,11 +138,11 @@ export function GetStartedPage({ token, onNavigate }: { token: string; onNavigat
         <div className="first-run-actions"><LinkButton variant="quiet" href={BUILD_MODEL_HASH}>{t('start.planMeanwhile')}</LinkButton></div>
       </Step>
 
-      <Step step="model" open={open('model')} done={writers.length > 0 || (past('model') && !again)} icon={<Package size={16} />} title={t('start.step.model')}
+      <Step step="model" open={open('model')} done={writers.length > 0} icon={<Package size={16} />} title={t('start.step.model')}
         summary={writers.length ? <span className="first-run-facts">
           <Badge tone="success">{t('start.ready')}</Badge>
           <span><small>{t('start.modelLabel')}</small>{writers.length === 1 ? shownModel(writers[0]) : tp('start.modelCount', writers.length)}</span>
-        </span> : again && models ? <span className="muted">{t('start.noWriter')}</span> : undefined}>
+        </span> : past('model') && models ? <span className="muted">{t('start.noWriter')}</span> : undefined}>
         <p>{t('start.modelWhy')}</p>
         {options && <div className="first-run-model">
           <div className="first-run-model-head"><strong>{options.model.name}</strong><Badge tone="info">{t('start.recommended')}</Badge></div>
