@@ -16,7 +16,7 @@ export function modelFilesNotice(status: ModelFilesStatus | null): 'none' | 'awa
   if (!status.connected) return 'away';
   if (status.operation?.state === 'running') return 'none';
   if (status.outcome) return status.outcome.result;
-  return status.ready && status.can_move ? 'ready' : 'none';
+  return status.ready && (status.can_move || status.command) ? 'ready' : 'none';
 }
 
 export function nextFilesPoll(status: ModelFilesStatus, open: boolean): number {

@@ -13,12 +13,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.http import Http404, JsonResponse
 from rest_framework import exceptions as drf_exceptions
 
 from contracts import ApiError, ErrorCode, error_from_exception
-from modelanvil.file_location import FilesAway
+from modelanvil.file_location import AWAY, FilesAway, connected
 
 logger = logging.getLogger("modelanvil.core")
 
@@ -33,14 +34,32 @@ def _request_id(request: Any) -> str | None:
     return getattr(request, "modelanvil_request_id", None)
 
 
+def files_away(exc: BaseException | None) -> bool:
+    """Whether the missing drive is behind this error. Code that reads a file often answers with its own words
+    ("bytes are unavailable"), and a drive that goes away while a file is read gives an ordinary OSError."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        folder = settings.MODELANVIL_FILES_FOLDER
+        if isinstance(exc, FilesAway) or isinstance(exc, OSError) and folder and not connected(folder):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__ or exc.__context__  # also set by "raise ... from None"
+    return False
+
+
+def files_away_error() -> dict[str, str]:
+    """The code lets the web app say it in the person's language."""
+    return {"path": "(root)", "code": "files_away", "message": AWAY}
+
+
 def api_exception_handler(exc: Exception, context: dict | None = None) -> JsonResponse | None:
     """Map an exception to a structured JSON error response."""
     request: Any = (context or {}).get("request")
 
     if isinstance(exc, ApiError):
         api_error = exc
-    elif isinstance(exc, FilesAway):
-        api_error = ApiError(ErrorCode.CONFLICT, str(exc), 503)
+    elif files_away(exc):
+        api_error = ApiError(ErrorCode.CONFLICT, AWAY, 503, details=[files_away_error()])
     elif isinstance(exc, Http404):
         api_error = ApiError(ErrorCode.RESOURCE_NOT_FOUND, "The requested resource was not found.", 404)
     elif isinstance(exc, DjangoPermissionDenied):

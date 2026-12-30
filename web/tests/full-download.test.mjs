@@ -9,7 +9,7 @@ function fixture(picker = true) {
   const calls = []; const destination = {}; const stream = { pipeTo: async (...args) => calls.push({ stream: args }) };
   const module = { exports: {} };
   const window = { location: { origin: 'https://workspace.example' }, ...(picker ? { showSaveFilePicker: async options => { calls.push({ picker: options }); return { createWritable: async () => destination }; } } : {}) };
-  vm.runInNewContext(compiled, { module, exports: module.exports, window, Headers, URL, fetch: async (path, init) => { calls.push({ path, init }); return { ok: true, status: 200, body: stream, blob() { throw Error('Large files must never become a Blob.'); } }; } });
+  vm.runInNewContext(compiled, { process: { env: {} }, module, exports: module.exports, window, Headers, URL, fetch: async (path, init) => { calls.push({ path, init }); return { ok: true, status: 200, body: stream, blob() { throw Error('Large files must never become a Blob.'); } }; } });
   return { api: module.exports, calls, destination };
 }
 test('full artifact export pipes the authorized response directly to disk and forwards cancellation', async () => {

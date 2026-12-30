@@ -1,3 +1,11 @@
+import { t } from '../i18n/index.ts';
+
+/** A server error the app says in the person's language: the drive with the model files is not connected. */
+export function knownFault(error: unknown): string | null {
+  const fault = error as { code?: string; details?: { code?: string }[] } | null | undefined;
+  return fault?.code === 'files_away' || (Array.isArray(fault?.details) && fault.details.some(detail => detail?.code === 'files_away')) ? t('files.awayError') : null;
+}
+
 export class ApiRequestError extends Error {
   status: number;
   constructor(message: string, status: number) { super(message); this.status = status; }
@@ -67,7 +75,7 @@ export async function apiRequest<T>(path: string, token: string, init: RequestIn
       const details = body?.error?.details;
       if (Array.isArray(details)) message += ' ' + details.map((d: { path?: string; message?: string }) => `${d.path && d.path !== '(root)' ? d.path + ': ' : ''}${d.message || 'Invalid value'}`).join(' ');
     }
-    throw new ApiRequestError(message, response.status);
+    throw new ApiRequestError(knownFault(body?.error) ?? message, response.status);
   }
   if (body === null) throw new Error('The API returned an invalid JSON response.');
   return body as T;
