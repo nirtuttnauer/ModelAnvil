@@ -1,8 +1,9 @@
 import { shownBuild } from '../../api/model-names';
-import { useEffect, useState } from 'react';
 import { Button, Section, StatusBadge } from '../ui';
-import { buildHash, buildLine, buildTimes, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
+import { buildHash, buildLine, buildTimes, isActive, overnightBuilds, type BuildSummary } from '../../api/model-builds';
 import { buildWords } from '../../api/build-words';
+import { buildsRead } from '../../api/shared-reads';
+import { useShared } from '../shared/useShared';
 import { formatDuration } from '../../api/first-run';
 import { useCanReview, useReviewOnly } from '../access/Access';
 import { t, type MessageKey } from '../../i18n';
@@ -31,38 +32,15 @@ function timeLine(build: BuildSummary): string {
 }
 
 /** The morning scorecard: what last night's builds did, and which ones need you. Hidden when there is nothing to show. */
-export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
-  token: string; refreshKey: number; onNavigate: (page: string) => void;
-  /** Every build of the project once the list has loaded, or null when it fails to load. */
-  onBuilds?(builds: BuildSummary[] | null): void;
-}) {
-  const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
-  const [tick, setTick] = useState(0);
+export function BuildScorecard({ token, onNavigate }: { token: string; onNavigate: (page: string) => void }) {
+  const { data: builds = [] } = useShared({
+    ...buildsRead(token),
+    refetchInterval: ({ state }) => overnightBuilds(state.data ?? []).some(build => isActive(build.status)) ? REFRESH_MS : false,
+    // A choice made in another tab changes these lines, so they are read again when the reader comes back to this one.
+    refetchOnWindowFocus: 'always',
+  });
   const reviewOnly = useReviewOnly(), canReview = useCanReview();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    listBuilds(token, controller.signal)
-      .then(rows => { if (!controller.signal.aborted) setBuilds(rows); })
-      .catch(() => { if (!controller.signal.aborted) { setBuilds(null); onBuilds?.(null); } });
-    return () => controller.abort();
-  }, [token, refreshKey, tick, onBuilds]);
-
-  const shown = overnightBuilds(builds || []);
-  useEffect(() => { if (builds) onBuilds?.(builds); }, [builds, onBuilds]);
-  const moving = shown.some(build => isActive(build.status));
-  useEffect(() => {
-    if (!moving) return;
-    const timer = window.setTimeout(() => setTick(value => value + 1), REFRESH_MS);
-    return () => window.clearTimeout(timer);
-  }, [moving, tick]);
-
-  // A choice made in another tab changes these lines, so they are read again when the reader comes back to this one.
-  useEffect(() => {
-    const back = () => { if (!document.hidden) setTick(value => value + 1); };
-    document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
-  }, []);
+  const shown = overnightBuilds(builds);
 
   if (!shown.length) return null;
   return <Section title={t('build.overnight')} description={t('build.overnightIntro')} variant="card"
@@ -70,10 +48,10 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
     <ul className="work-rows build-scorecard">
       {shown.map(build => <li key={build.build_id} data-needs-you={build.status === 'waiting' || build.status === 'failed' ? '' : undefined}>
         <span>
-          <strong>{shownBuild(build, builds || [])}</strong>
+          <strong>{shownBuild(build, builds)}</strong>
           <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(build.status === 'waiting' && !canReview ? 'build.waitsForApproval' : `build.status.${build.status}` as MessageKey)} />
         </span>
-        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: shownBuild(build, builds || []) })}>{t('build.open')}</a>
+        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: shownBuild(build, builds) })}>{t('build.open')}</a>
         <small>{build.status === 'waiting' && !canReview ? t('build.testWaits') : describe(build)}</small>
         {timeLine(build) && <small>{timeLine(build)}</small>}
       </li>)}

@@ -40,6 +40,7 @@ import { apiPage, apiRequest, ApiRequestError, errorMessage, setActiveProjectId 
 import { connectedWorkspaces, connectKey, otherSignIn, rememberedProject, rememberedSignIn, rememberProject, rememberSignIn, resumeSignIn } from './api/sign-in';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
+import { forgetShared, readAgain } from './api/shared-data';
 import type { Project } from './api/resources';
 import { parseRunRoute } from './api/runs';
 import { LiveContext } from './components/shell/live-context';
@@ -429,8 +430,16 @@ export function App() {
     onRemoteChange: () => setLiveTick(value => value + 1),
   });
   const pageRefreshKey = refreshKey + liveTick;
+  // Refresh, another project and a teammate's change all read the shared data again, once the page shows the new project.
+  const readFor = React.useRef(pageRefreshKey);
+  React.useEffect(() => {
+    if (readFor.current === pageRefreshKey) return;
+    readFor.current = pageRefreshKey;
+    readAgain();
+  }, [pageRefreshKey]);
 
   function welcomeConnected(value: string, newAccount = false) {
+    forgetShared();
     setActiveProjectId(null);
     setActiveProjectIdState(null);
     rememberProject('');
@@ -444,6 +453,7 @@ export function App() {
     try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
     catch (e) { setConnectionError(errorMessage(e)); return; }
     setOrganizationConnections([]); setMovedWorkspace(false);
+    forgetShared();
     rememberSignIn(''); rememberProject('');
     setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(''); setDraftToken('');
   }
@@ -506,7 +516,7 @@ export function App() {
             <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(paletteNames, load)}
               pages={paletteNames.map(searchPage)} hidden={hiddenPages.map(searchPage)} onShowHidden={showAdvancedTools} />
             <LivePresence live={live} onNavigate={(view) => { window.location.hash = view; }} />
-            {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
+            {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} />}
             {/* The computer's figures take an engineer's role, so wait until the role is known. */}
             {!organizationLoading && access?.token === token && !reviewOnly && <SystemMonitor key={token} token={token} />}
             <SettingsMenu

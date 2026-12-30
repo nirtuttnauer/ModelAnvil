@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Bell, BellOff } from 'lucide-react';
-import { errorMessage } from '../../api/client';
+import { errorMessage, getActiveProjectId } from '../../api/client';
 import { BUILDS_CHANGED, buildsNeedingYou, readNoticeSetting, saveNoticeSetting, seenStops, type NoticeSetting } from '../../api/build-notices';
-import { listBuilds } from '../../api/model-builds';
+import { sharedData } from '../../api/shared-data';
+import { buildsRead } from '../../api/shared-reads';
+import { useShared } from '../shared/useShared';
 import { SegmentedControl } from '../primitives';
 import { t } from '../../i18n';
 
@@ -34,20 +36,18 @@ export function BuildNotices({ token }: { token: string }) {
 
 /** How many builds need someone in this project, checked every minute and whenever a build on screen changes. */
 export function useBuildsNeedingYou(token: string, project: string): number {
-  const [count, setCount] = useState(0);
+  const [, look] = useState(0);
+  const { data } = useShared({
+    ...buildsRead(token), select: builds => buildsNeedingYou(builds, seenStops()),
+    // Before the projects have loaded, a request would not say which one it is about.
+    enabled: !!token && !!project && getActiveProjectId() === project,
+    // The title is there for someone in another tab, so it goes on while this one is hidden.
+    refetchInterval: CHECK_MS, refetchIntervalInBackground: true,
+  });
   useEffect(() => {
-    setCount(0);
-    if (!token || !project) return;
-    let controller = new AbortController();
-    const check = () => {
-      controller.abort();
-      const current = controller = new AbortController();
-      listBuilds(token, current.signal).then(builds => { if (!current.signal.aborted) setCount(buildsNeedingYou(builds, seenStops())); }).catch(() => { /* keep the last answer */ });
-    };
-    check();
-    const timer = window.setInterval(check, CHECK_MS);
-    window.addEventListener(BUILDS_CHANGED, check);
-    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener(BUILDS_CHANGED, check); };
-  }, [token, project]);
-  return count;
+    const changed = () => { look(value => value + 1); void sharedData.invalidateQueries({ queryKey: buildsRead(token).queryKey }); };
+    window.addEventListener(BUILDS_CHANGED, changed);
+    return () => window.removeEventListener(BUILDS_CHANGED, changed);
+  }, [token]);
+  return data ?? 0;
 }
