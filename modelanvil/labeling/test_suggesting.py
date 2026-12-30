@@ -225,7 +225,7 @@ class SuggestTests(Base):
             return self.ok((who or self.dana).post(url + "suggest/", {"step": "start", "model": "m1"}, format="json"), status)
 
     def work(self, url, chat, who=None):
-        with patch("modelanvil.agent_access.tools._chat", side_effect=chat), patch("modelanvil.builds.pipeline.gpu_for", return_value=None):
+        with patch("modelanvil.agent_access.tools._chat", side_effect=chat), patch("modelanvil.builds.asking.gpu_for", return_value=None):
             return (who or self.dana).post(url + "suggest/", {"step": "work"}, format="json")
 
     def test_the_page_drives_it_and_reviewers_cannot_start_it(self):

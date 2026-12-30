@@ -35,6 +35,8 @@ Both scratch pretraining and fine-tuning remain required for the first complete 
 - [Audit history](audit-history.md) says what an event holds, what protects the history, how to remove old events and what it cannot prove.
 - [Terms of the models that write examples](model-terms.md) is how ModelAnvil checks and shows a teacher's license and limits.
 
+- [Inside a model while it trains](inside-training.md) says how the landscape, the gradient and the layers are measured, what that costs and what it does not show.
+
 - [Guided local LLM fine-tuning](guided-fine-tuning.md) covers fresh accounts, ordinary training datasets and installation-managed local GPU execution.
 
 - [Canonical sample JSON Schema](schemas/sample-envelope.schema.json) describes the shared interchange envelope. Task-specific schemas refine its content and annotations.
