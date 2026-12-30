@@ -1665,7 +1665,7 @@
     "readOnlyHint": false,
     "title": "Build a model from a spec"
    },
-   "description": "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the model's name for apps only when the blind test shows it is better than its base model, and needs the deploy permission. Follow it with get_model_build.",
+   "description": "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the model's name for apps without asking anyone when the blind test shows it is better than its base model, whatever its score, so use it only when the person asked for that. It needs the deploy permission. With 'never' (default) the person sees the score and chooses. Follow it with get_model_build.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
