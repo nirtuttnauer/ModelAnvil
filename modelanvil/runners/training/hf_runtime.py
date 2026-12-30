@@ -450,7 +450,7 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
     if require_capacity and not device_available(worker.capabilities['gpu_device']):
         raise ValueError('The selected local device is busy; retry preflight when it finishes.')
     longest_allowed = profile.LIMITS['sequence_tokens']
-    if profile.RUNTIME_ID == RUNTIME_ID and not distillation:  # a teacher in memory was not part of the measurement
+    if guided and not distillation:  # only the guided models were measured, and a teacher in memory was not part of it
         longest_allowed = sequence_limit(source, backend=observed['device']['backend'], memory_bytes=worker.capabilities['memory_bytes'])
     with staged_files(files, tenant, project) as directory:
         spec = _tokenizer(directory)
