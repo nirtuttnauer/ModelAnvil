@@ -42,6 +42,7 @@ Host keys, device UUIDs and worker ids are never included.
 
 - The counts add up to `data.rows`. They are counted from the published rows, after duplicates were removed, and include the validation rows.
 - Only a build can say that a row is a teacher's or a person's. A mark inside an uploaded file is ignored, and its rows count as `uploaded`.
+- A row from a labeling room whose person had seen a model's suggestion first also carries `saw_suggestion`. It counts as `person`, and a build keeps it out of the blind test.
 - The mark stays on each row (`metadata.row_source`), so a mixture of datasets keeps the counts and the teachers' terms.
 - `terms` is what was known when the build started: `yes`, `no` or `unknown` ([how terms are reviewed](model-terms.md)). `unknown` means nobody checked. It never means that there are no restrictions.
 - `row_sources` is `null` when the dataset version does not say. The model page (Models, a trained model) shows the same record.
