@@ -88,7 +88,7 @@ def prepare_configuration(data, source, dollar_limit, kind):
     return config
 
 
-def dispatch_training(campaign, snapshot, request):
+def dispatch_training(campaign, snapshot, caller):
     config = campaign.configuration.get('cycle')
     if not config or snapshot.training_run_id:
         return
@@ -102,15 +102,10 @@ def dispatch_training(campaign, snapshot, request):
         raise serializers.ValidationError('Campaign training-step cap reached; approved reviews remain available.')
     if not snapshot.dataset_revision_id:
         raise serializers.ValidationError('Approve at least one publishable text label before training.')
-    from modelanvil.api.views.training_views import TrainingRunSerializer
-    from modelanvil.api.training_admission import admit_training
-    form = TrainingRunSerializer(data={'recipe_type': 'full_sft', 'execution_mode': 'worker',
-        'base_model_version': base.pk, 'tokenizer_version': base.tokenizer_id,
-        'dataset_revision': snapshot.dataset_revision_id, 'runner_manifest': runner.pk,
-        'pool': pools[0].pk, 'budget_policy_id': str(policies[0].policy_id),
-        'total_steps': config['steps_per_cycle']}, context={'request': request})
-    form.is_valid(raise_exception=True)
-    snapshot.training_run = admit_training(form, request)
+    from modelanvil.runners.training.launch import launch
+    snapshot.training_run = launch(caller, recipe_type='full_sft', execution_mode='worker', base_model_version=base,
+        tokenizer_version=base.tokenizer, dataset_revision=snapshot.dataset_revision, runner_manifest=runner, pool=pools[0],
+        budget_policy_id=policies[0].policy_id, total_steps=config['steps_per_cycle'])
     snapshot.save(update_fields=['training_run', 'updated_at'])
 
 
