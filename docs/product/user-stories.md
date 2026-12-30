@@ -352,13 +352,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The form explains that each step runs the teacher (about five times slower) and needs a GPU worker with 16 GiB.
 - The saved model is still the small one.
 
-### FT-14 Look inside the model while it trains
+### FT-23 Look inside the model while it trains
 **As a** model builder, **I want** to see the gradient and what each layer learns during training **so that** I understand whether it is getting anywhere.
 - Where: the current run on `#training` and the page of a run, live and after it ended.
 - One sentence says whether the error on held-out examples fell by more than chance.
 - A landscape shows the error around the model with the gradient as an arrow. I turn it, read its measured places and play it from the first look to the newest.
 - A chart shows whether a step down the gradient also helps on examples the model does not train on.
 - A map shows the gradient, the movement and the weights of each layer.
+- Another map shows my examples as the model sees them: alike ones close and linked, colored by how much of the answer it still gets wrong. I read any of them, play how the map changed, and see which group of alike examples is harder than chance would explain.
 - Measuring never changes the model. Runs of other runtimes do not measure this yet and show nothing.
 
 ### FT-12 Compare runs

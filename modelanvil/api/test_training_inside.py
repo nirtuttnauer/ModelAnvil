@@ -48,3 +48,21 @@ class TrainingInsideTests(TestCase):
     def test_another_workspace_cannot_read_it(self):
         self.add('start', 0, layers=[])
         self.assertEqual(self.client_of(self.two).get(self.url).status_code, 404)
+
+    def test_the_text_of_the_mapped_examples_comes_from_the_dataset(self):
+        from unittest.mock import patch
+        from modelanvil.artifacts.models import Dataset, DatasetRevision
+        url, client = f'{self.url}examples/', self.client_of(self.one)
+        self.assertEqual(client.get(url).json(), {'examples': {}, 'missing': 0})
+        self.add('start', 0, map={'examples': ['a', 'gone']})
+        self.assertEqual(client.get(url).json(), {'examples': {}, 'missing': 2})
+        dataset = Dataset.objects.create(tenant_id=self.one.pk, name='mine')
+        self.run_row.dataset_revision = DatasetRevision.objects.create(tenant_id=self.one.pk, dataset=dataset, revision_no=1, manifest_digest='0' * 64)
+        self.run_row.save()
+        chat = [{'type': 'text', 'role': 'system', 'text': 'Sort the message.'}, {'type': 'text', 'role': 'user', 'text': 'Where is my order?'}, {'type': 'text', 'role': 'assistant', 'text': 'delivery'}]
+        rows = [{'sample_id': 'a', 'blocks': chat}, {'sample_id': 'not on the map', 'blocks': chat}]
+        with patch('modelanvil.data.prepared.prepared_manifest', return_value={'rows': rows}):
+            self.assertEqual(client.get(url).json(), {'examples': {'a': {'text': 'Where is my order?', 'answer': 'delivery'}}, 'missing': 1})
+            self.assertEqual(self.client_of(self.two).get(url).status_code, 404)
+        with patch('modelanvil.data.prepared.prepared_manifest', side_effect=ValueError('deleted')):
+            self.assertEqual(client.get(url).json(), {'examples': {}, 'missing': 2})

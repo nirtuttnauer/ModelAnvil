@@ -647,7 +647,7 @@ class TrainingCheckpoint(TenantContextModel):
 class TrainingInsight(TenantContextModel):
     """What a training run measured about its model on the way; see ``runners/training/inside.py``.
 
-    Only numbers and the names of layers. A run is complete without them, and they go when it goes.
+    Only numbers, the names of layers and the identifiers of examples, never their text. A run is complete without them, and they go when it goes.
     """
 
     class Kind(models.TextChoices):
@@ -655,6 +655,7 @@ class TrainingInsight(TenantContextModel):
         LAYERS = "layers", "Layers"
         TREND = "trend", "Trend"
         LOOK = "look", "Look"
+        MAP = "map", "Map"
 
     training_run = models.ForeignKey(TrainingRun, on_delete=models.CASCADE, related_name="insights")
     kind = models.CharField(max_length=8, choices=Kind.choices)

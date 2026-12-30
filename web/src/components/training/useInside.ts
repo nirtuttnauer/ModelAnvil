@@ -3,7 +3,7 @@ import { apiRequest } from '../../api/client';
 import { arrange, mergeRows, type Inside, type InsideAnswer, type InsideRow } from '../../api/inside';
 
 const POLL_MS = 2000, SLOWEST_MS = 30000;
-const nothing: Inside = { start: null, layers: [], trend: null, looks: [] };
+const nothing: Inside = { start: null, layers: [], trend: null, looks: [], maps: [] };
 
 /** Follows a run's measurements while it trains, and reads them once more when it has ended. */
 export function useInside(token: string, runId: string, live: boolean): Inside {

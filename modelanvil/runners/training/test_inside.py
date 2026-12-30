@@ -8,7 +8,7 @@ from django.test import SimpleTestCase, TestCase
 from modelanvil.identity.models import Project, Team, Tenant
 from modelanvil.core.tenancy import set_active_tenant
 from modelanvil.runners.models import TokenizerVersion, TrainingInsight, TrainingRun
-from modelanvil.runners.training import hf_runtime, inside
+from modelanvil.runners.training import example_map, hf_runtime, inside
 from modelanvil.runners.training.inside import Inside, WeightsMoved, layer_of, paired, verdict
 
 HAS_TORCH = all(importlib.util.find_spec(n) for n in ('torch', 'transformers'))
@@ -79,14 +79,15 @@ class Looking(TestCase):
         rows = [[(first + i + k) % 15 + 1 for k in range(4 + i % 5)] for i in range(count)]
         return [{'sample_id': str(first + i), 'token_ids': r, 'labels': [-100, *r[1:]]} for i, r in enumerate(rows)]
 
-    def train(self, run, share, held=8, **kwargs):
+    def train(self, run, share, held=8, count=9, **kwargs):
         """The real update step of the runtime, with and without somebody looking."""
         import torch
-        device, model, samples = torch.device('cpu'), self.model(), self.samples(9)
+        device, model, samples = torch.device('cpu'), self.model(), self.samples(count)
         weights = [p for p in model.parameters() if p.requires_grad]
         optimizer = torch.optim.AdamW(weights, lr=0.01, weight_decay=0.0, foreach=False)
+        aside = [{**s, 'sample_id': f'aside {i}'} for i, s in enumerate(self.samples(held, 3))]
         with patch.object(inside, 'FIRST_SHARE', 1e9):
-            looking = Inside(run, model, samples, self.samples(held, 3), device, share=share, **kwargs)
+            looking = Inside(run, model, samples, aside, device, share=share, **kwargs)
             random = torch.random.get_rng_state()
             for step in range(run.current_step + 1, run.total_steps + 1):
                 hf_runtime._run_update_step(model, optimizer, weights, samples[(step - 1) % len(samples)], device, 'cpu',
@@ -98,12 +99,12 @@ class Looking(TestCase):
 
     def test_the_weights_end_the_same_with_and_without_looking(self):
         import torch
-        run, plain = self.new_run(), self.new_run()
-        _, seen = self.train(run, 0.3)
-        _, unseen = self.train(plain, 0.0)
+        run, plain = self.new_run(steps=20), self.new_run(steps=20)
+        _, seen = self.train(run, 0.3, count=20)
+        _, unseen = self.train(plain, 0.0, count=20)
         self.assertTrue(all(torch.equal(seen[n], unseen[n]) for n in unseen))
         self.assertEqual(plain.insights.count(), 0)
-        self.assertEqual(set(run.insights.values_list('kind', flat=True)), {'start', 'layers', 'trend', 'look'})
+        self.assertEqual(set(run.insights.values_list('kind', flat=True)), {'start', 'layers', 'trend', 'look', 'map'})
 
     def test_a_look_says_what_was_measured(self):
         run = self.new_run()
@@ -191,3 +192,106 @@ class Looking(TestCase):
                                            payload={'train': [1.0] * 9, 'held': [1.0] * 8})
         looking, _ = self.train(run, 0.3)
         self.assertEqual([r['step'] for r in looking.history][:3], [0, 3, 4])
+
+    def test_a_map_shows_the_same_examples_all_through_the_run(self):
+        run = self.new_run(steps=30)
+        looking, _ = self.train(run, 0.3, count=40)
+        said = run.insights.get(kind='start').payload['map']
+        maps = list(run.insights.filter(kind='map').order_by('step'))
+        self.assertEqual((said['state'], [m.step for m in maps], maps[0].step, maps[-1].step), ('measured', said['steps'], 3, 30))
+        self.assertEqual((len(said['examples']), len(set(said['examples'])), said['held']), (48, 48, 8))
+        for row in maps:
+            self.assertEqual({len(row.payload[k]) for k in ('x', 'y', 'error', 'wrong')}, {48})
+            self.assertTrue(all(0 <= w <= 1 for w in row.payload['wrong']) and 0 <= row.payload['kept'] <= 1)
+        # The numbers belong to the example they are next to.
+        import torch
+        model, first = self.model(), looking.mapped[-1]
+        looking.model, looking.places, looking.start['map'] = model, None, said
+        looking._map(99)
+        with torch.no_grad():
+            alone = inside.losses(model, inside._group([first], torch.device('cpu'))).item()
+        self.assertAlmostEqual(run.insights.get(kind='map', step=99).payload['error'][-1], alone, places=4)
+
+    def test_too_few_examples_or_too_little_time_is_said(self):
+        run = self.new_run()
+        self.train(run, 0.3)
+        self.assertEqual(run.insights.get(kind='start').payload['map'], {'state': 'few', 'examples': [], 'held': 0, 'steps': []})
+        run = self.new_run()
+        with patch.object(example_map, 'plan', return_value=(0, 0)):
+            self.train(run, 0.3, count=40)
+        self.assertEqual(run.insights.get(kind='start').payload['map']['state'], 'short')
+
+    def test_a_map_that_fails_ends_the_maps_and_not_the_training(self):
+        for broken in ('read', 'plan'):
+            run = self.new_run()
+            with patch.object(example_map, broken, side_effect=RuntimeError('out of memory')):
+                looking, _ = self.train(run, 0.3, count=40)
+            self.assertTrue(looking.on and looking.landscape)
+            self.assertTrue(run.insights.filter(kind='look').exists())
+            self.assertFalse(run.insights.filter(kind='map').exists())
+            self.assertEqual(run.insights.get(kind='start').payload['map']['state'], 'failed')
+
+    def test_looking_that_ends_before_the_map_says_there_will_be_none(self):
+        run = self.new_run()
+        with patch.object(inside, 'losses', side_effect=RuntimeError('out of memory')):
+            looking, _ = self.train(run, 0.3, count=40)
+        self.assertFalse(looking.on)
+        self.assertEqual(run.insights.get(kind='start').payload['map']['state'], 'failed')
+
+    def test_a_resumed_run_goes_on_with_its_map(self):
+        run = self.new_run(steps=30)
+        self.train(run, 0.3, count=40)
+        before = run.insights.get(kind='start').payload['map']
+        run.current_step = 10
+        self.train(run, 0.3, count=40)
+        after = run.insights.get(kind='start').payload['map']
+        self.assertEqual((after['examples'], after['steps']), (before['examples'], before['steps']))
+        self.assertEqual(list(run.insights.filter(kind='map').order_by('step').values_list('step', flat=True)), before['steps'])
+
+
+@unittest.skipUnless(HAS_TORCH, 'Optional PyTorch runtime is not installed')
+class Mapping(SimpleTestCase):
+    def groups(self, each=20, kinds=3):
+        """Examples of three kinds, each pointing its own way, and what the three share."""
+        import torch
+        made = torch.Generator().manual_seed(1)
+        middles = torch.randn(kinds, 32, generator=made) * 3
+        return 50 + middles.repeat_interleave(each, 0) + torch.randn(each * kinds, 32, generator=made), each
+
+    def test_alike_examples_are_close_and_linked(self):
+        import torch
+        seen, each = self.groups()
+        drawn, place = example_map.draw(seen, [0.5] * len(seen))
+        self.assertTrue(drawn['links'] and all(i // each == j // each for i, j in drawn['links']))
+        near = (-torch.cdist(place, place)).fill_diagonal_(-torch.inf).topk(5).indices
+        self.assertTrue(all(j // each == i // each for i, row in enumerate(near.tolist()) for j in row))
+        self.assertGreater(drawn['kept'], 0.5)
+        again, _ = example_map.draw(seen, [0.5] * len(seen))
+        self.assertEqual(again, drawn)
+        _, later = example_map.draw(seen, [0.5] * len(seen), place)  # nothing new was learned, so nothing moves far
+        self.assertLess((later - place).norm(dim=1).mean(), 0.35 * place.norm(dim=1).mean())
+
+    def test_a_hard_spot_is_named_only_when_it_is_worse_than_chance(self):
+        import random
+        seen, each = self.groups()
+        like, luck = example_map.alike(seen), random.Random(4)
+        spot = example_map.hard_spot(like, [0.9 if i < each else 0.1 for i in range(len(seen))])
+        self.assertEqual((len(spot['members']), spot['wrong'] > 0.8, spot['rest'] < 0.5), (example_map.AROUND, True, True))
+        self.assertTrue(all(i < each for i in spot['members']))
+        named = sum(example_map.hard_spot(like, [luck.random() for _ in seen]) is not None for _ in range(60))
+        self.assertLess(named, 9)  # one in twenty by design
+        self.assertIsNone(example_map.hard_spot(like, [0.5] * len(seen)))
+
+    def test_equal_examples_can_be_laid_out(self):
+        import torch
+        for seen in (torch.ones(24, 8), torch.eye(24)):
+            drawn, _ = example_map.draw(seen, [0.0] * 24)
+            self.assertEqual(len(drawn['x']), 24)
+
+    def test_a_plan_keeps_to_its_time(self):
+        for each in (0.001, 0.02, 0.3):
+            for purse in (0.5, 5, 20, 100):
+                count, maps = example_map.plan(1000, each, purse)
+                self.assertLessEqual(maps * example_map.seconds(count, each) if maps else 0, purse)
+                self.assertTrue(count == 0 or example_map.FEWEST <= count <= example_map.MOST)
+        self.assertEqual(example_map.plan(5, 0.001, 100), (0, 0))

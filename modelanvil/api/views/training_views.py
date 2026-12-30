@@ -57,6 +57,9 @@ __all__ = [
 ]
 
 
+MAP_TEXT = 600  # letters of an example shown on the map of examples
+
+
 class TrainingRunViewSet(TenantScopedViewSet):
     @action(detail=True, methods=['post'], url_path='prepare-evaluation')
     def prepare_evaluation(self, request, **kwargs):
@@ -256,6 +259,27 @@ class TrainingRunViewSet(TenantScopedViewSet):
         return Response({'run_id': str(run.run_id), 'status': run.status, 'current_step': run.current_step, 'total_steps': run.total_steps,
                          'cursor': rows[-1].updated_at if rows else cursor,
                          'rows': [{'kind': r.kind, 'step': r.step, **r.payload} for r in rows]})
+
+    @action(detail=True, methods=['get'], url_path='inside/examples')
+    def inside_examples(self, request, run_id=None):
+        """The text of the examples on the run's map, read from the dataset now: what was deleted there is not shown here."""
+        from modelanvil.artifacts.models import DatasetRevision
+        from modelanvil.data.prepared import prepared_manifest
+        run = self.get_object()
+        start = run.insights.filter(kind='start').first()
+        named = set(((start.payload.get('map') if start else None) or {}).get('examples') or [])
+        revision = get_accessible_queryset(DatasetRevision).filter(pk=run.dataset_revision_id).select_related('manifest_artifact').first() if named else None
+        found = {}
+        if revision is not None:
+            try:
+                rows = prepared_manifest(revision)['rows']
+            except (OSError, ValueError):
+                rows = []
+            # Instructions shared by every example (role system) would make them all look the same.
+            words = lambda row, answer: '\n'.join(b['text'] for b in row.get('blocks') or [] if isinstance(b.get('text'), str)
+                                                  and b.get('role') != 'system' and (b.get('role') == 'assistant') is answer)[:MAP_TEXT]
+            found = {row['sample_id']: {'text': words(row, False), 'answer': words(row, True)} for row in rows if row.get('sample_id') in named}
+        return Response({'examples': found, 'missing': len(named - set(found))})
 
     @action(detail=False, methods=['get'], url_path='runtime-contract')
     def runtime_contract(self, request):

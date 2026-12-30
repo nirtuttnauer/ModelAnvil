@@ -226,6 +226,22 @@ def _samples(path: Path) -> None:
         "A bicycle uses two wheels and pedals to move along a road.",
         "An orchestra plays music with strings, wind instruments and percussion.",
         "A library organizes books so that readers can find useful information.",
+        "The baker kneads dough early so that fresh bread is ready by morning.",
+        "Mix flour, eggs and milk, then rest the pancake batter for ten minutes.",
+        "Simmer the soup slowly and add salt only at the end.",
+        "Roast the vegetables with olive oil until their edges turn brown.",
+        "Jupiter is the largest planet and has dozens of moons.",
+        "A comet grows a bright tail when it comes close to the sun.",
+        "Astronomers measure the distance of stars by their small shift in the sky.",
+        "A solar eclipse happens when the moon hides the sun.",
+        "The violin and the cello share the melody in the second movement.",
+        "A drummer keeps the beat so that the band stays together.",
+        "The choir practices every Tuesday evening in the old hall.",
+        "The pianist repeats the difficult passage slowly before the concert.",
+        "A test fails when the function returns the wrong value.",
+        "The program reads a file and counts the words on each line.",
+        "A database index makes looking up a record much faster.",
+        "The server answers every request with a status code.",
     ]
     rows = []
     for index, text in enumerate(texts):
@@ -258,7 +274,7 @@ def run_steps(directory: Path, steps: int) -> int:
     from modelanvil.jobs.executor import execute_claim
     from modelanvil.jobs.models import JobAttempt, Worker, claim_job
     from modelanvil.runners.models import TrainingInsight, TrainingRun
-    from modelanvil.runners.training import inside
+    from modelanvil.runners.training import example_map, inside
     from modelanvil.runners.training.executor import training_worker_executor
 
     if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
@@ -304,8 +320,8 @@ def run_steps(directory: Path, steps: int) -> int:
     descriptor = claim_job(worker)
     if not descriptor:
         raise RuntimeError("CPU worker did not claim the training job")
-    # A run of a few steps earns no time for a landscape, and here one is wanted: give the first look all it needs.
-    with patch.multiple(inside, FIRST=900.0, FIRST_SHARE=1e9):
+    # A run of a few steps on a few examples earns no landscape and no map, and here both are wanted.
+    with patch.multiple(inside, FIRST=900.0, FIRST_SHARE=1e9), patch.object(example_map, "FEWEST", 5):
         outcome = execute_claim(worker, descriptor, training_worker_executor)
     run.refresh_from_db()
     if not (outcome.get("committed") and outcome.get("status") == "succeeded" and run.status == "completed" and run.current_step == steps):
@@ -323,6 +339,11 @@ def run_steps(directory: Path, steps: int) -> int:
     print(f"measured inside the model: landscape {measured.payload['landscape']}, rows {kinds}", flush=True)
     for look in rows.filter(kind="look"):
         print(f"gradient at step {look.step}: promised {look.payload['steep']}, a small step gave {look.payload['checked']}", flush=True)
+    if steps >= 3:
+        drawn = rows.filter(kind="map").order_by("step").last()
+        if drawn is None:
+            raise RuntimeError(f"The run made no map of its examples: {measured.payload.get('map')}")
+        print(f"map at step {drawn.step}: {len(drawn.payload['x'])} examples, wrong {drawn.payload['wrong']}, links {drawn.payload['links']}", flush=True)
     from modelanvil.runners.training.hf_runtime import FILE_HASHES, LIMITS
 
     verify_snapshot(directory, FILE_HASHES, LIMITS)

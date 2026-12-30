@@ -15,6 +15,7 @@ Rows are kept in ``TrainingInsight`` by kind:
     layers  per layer: the size of the gradient and of the weights, and how far the step moved them against their size
     trend   the error on trained and on held-out examples, and what that says so far
     look    the sheet around the model, filled in from the middle while it is measured
+    map     the examples as the model sees them; see ``example_map``
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ import statistics
 import time
 
 from django.conf import settings
+
+from modelanvil.runners.training import example_map
 
 logger = logging.getLogger(__name__)
 
@@ -176,7 +179,8 @@ class Inside:
         self.landscape = self.on
         self.misses, self.spent, self.cost, self.trend_cost, self.far = 0, 0.0, None, 0.0, None
         self.made = 0  # steps since this training started or was taken up again
-        self.trends = 0.0  # seconds of `spent` that went into trends
+        self.trends = self.maps = 0.0  # seconds of `spent` that went into trends, and into maps
+        self.map_steps = None  # when to make a map; None until the run is far enough to plan it
         self.began = clock()
         self.history, self.trended, self.looked = [], None, None
         self.wanted = False
@@ -205,6 +209,11 @@ class Inside:
             self.misses += 1
             logger.warning('Looking inside a training run failed: %s', type(error).__name__)
             self.on = self.misses < 3 and self.cost is not None
+            if not self.on:
+                try:
+                    self._map_failed()  # or the page would wait for a map that never comes
+                except Exception as untold:
+                    logger.warning('Saving that the map failed did not work: %s', type(untold).__name__)
             return None
 
     def _start(self, samples, held_out):
@@ -214,6 +223,7 @@ class Inside:
             if p.requires_grad:
                 groups.setdefault(layer_of(name), []).append(p)
         self.layers = list(groups.values())
+        self.examples = samples, held_out
         self.weights = [p for ps in self.layers for p in ps]
         self.bytes = sum(p.numel() * p.element_size() for p in self.weights)
         train, held = spread(samples, WATCHED['train']), spread(held_out, WATCHED['held'])
@@ -237,6 +247,8 @@ class Inside:
                       'heights': 'held_out' if len(held_out) > 1 else 'trained'}
         known = TrainingInsight.all_objects.filter(training_run=self.run, kind='start').first()
         self.first_step = known.step if known else self.from_step
+        if known and known.payload.get('map'):
+            self._take_up_map(known.payload['map'])
         self._save('start', self.first_step, self.start)
         self._trend(self.from_step)
 
@@ -257,15 +269,19 @@ class Inside:
 
     def _allowed(self):
         """Seconds the run has earned for looking and not used yet."""
-        return self._earned() - self.spent
+        if not (self.start.get('map') or {}).get('steps'):
+            return self._earned() - self.spent
+        return self._earned() * 2 / 3 - (self.spent - self.maps)  # the maps have a third to themselves
 
     def _whole(self):
         """Seconds this training should take in all, going by its steps so far."""
         return (self.clock() - self.began) / max(1, self.made) * (self.run.total_steps - self.from_step)
 
+    def _share(self):
+        return max(self.share, min(0.3, 3 * self.share, SHORT / max(1e-9, self._whole())))
+
     def _earned(self):
-        share = max(self.share, min(0.3, 3 * self.share, SHORT / max(1e-9, self._whole())))
-        return share * (self.clock() - self.began)
+        return self._share() * (self.clock() - self.began)
 
     def _trend_fits(self):
         """A third of the time is the trend's, so that watching often never eats up the looks."""
@@ -322,6 +338,10 @@ class Inside:
         self.made = step - self.from_step
         if self._due(self.trended, step, TREND_ROWS) and (self._trend_fits() or step == self.run.total_steps):
             self._safely(self._timed, self._trend, step)
+        if self.on and self.map_steps is None and (self.made >= 3 or step == self.run.total_steps):
+            self._safely(self._plan_map, step)
+        if self.on and self.map_steps and step >= self.map_steps[0]:
+            self._safely(self._timed, self._map, step)
         if not self.on or not self.landscape or not self._due(self.looked, step, LOOK_ROWS):
             return
         points = self._points(step)
@@ -353,6 +373,79 @@ class Inside:
         self.trended = step
         self.history = [r for r in self.history if r['step'] < step] + [row]
         self._save('trend', step, {'train': row['train'], 'held': row['held'], 'verdict': verdict(self.history)})
+
+    # ------------------------------------------------------------ the map of the examples
+
+    def _plan_map(self, step):
+        """Choose the examples and the steps once, so that every map of the run shows the same ones."""
+        self.map_steps = []
+        try:
+            self._choose_map(step)
+        except Exception:
+            self._map_failed()
+            raise
+
+    def _choose_map(self, step):
+        samples, held_out = self.examples
+        watched = max(1, len(self.train_order) + len(self.held_order))
+        per_example = self.cost * (len(self.train_groups) + len(self.held_groups)) / watched
+        purse = max(self._share() * self._whole() / 3, min(FIRST, FIRST_SHARE * self._whole()) / 2)
+        available = len(samples) + len(held_out)
+        count, maps = example_map.plan(available, per_example, purse)
+        if not count:
+            return self._say_map({'state': 'few' if available < example_map.FEWEST else 'short', 'examples': [], 'held': 0, 'steps': []})
+        held = min(len(held_out), max(count // 4, count - len(samples)))
+        chosen = [*spread(samples, count - held), *(spread(held_out, held) if held else [])]
+        left, total = self.run.total_steps - step, self.run.total_steps
+        steps = sorted({step + left * k // (maps - 1) for k in range(maps)}) if maps > 1 else [total]
+        self.mapped, self.map_steps, self.places = chosen, steps, None
+        self._say_map({'state': 'waiting', 'examples': [s['sample_id'] for s in chosen], 'held': held, 'steps': steps})
+
+    def _take_up_map(self, known):
+        """After a break, go on with the examples and the steps that were chosen before it."""
+        by_id = {s['sample_id']: s for rows in self.examples for s in rows}
+        self.start['map'], self.places = known, None
+        self.map_steps = [s for s in known['steps'] if s > self.from_step]
+        self.mapped = [by_id[i] for i in known['examples'] if i in by_id]
+        if len(self.mapped) != len(known['examples']) or known['state'] == 'failed':
+            self.map_steps = []
+
+    def _say_map(self, said):
+        self.start['map'] = said
+        self._save('start', self.first_step, self.start)
+
+    def _map_failed(self):
+        """No more maps. Say so, unless there is one to show or another reason was given."""
+        self.map_steps, known = [], self.start.get('map')
+        if known is None or known['state'] == 'waiting':
+            self._say_map({**(known or {'examples': [], 'held': 0, 'steps': []}), 'state': 'failed'})
+
+    def _map(self, step):
+        import torch
+        began = asked = self.clock()
+        self.map_steps = [s for s in self.map_steps if s > step]
+        try:
+            groups, order = _groups(self.mapped, self.device)
+            errors, wrong, seen = [], [], []
+            with torch.no_grad():
+                for group in groups:
+                    for rows, found in zip((errors, wrong, seen), example_map.read(self.model, group), strict=True):
+                        rows.extend(found)
+                    if self.clock() - asked > SAY_EVERY:
+                        asked = self.clock()
+                        if not self.alive():
+                            return
+                back = sorted(range(len(order)), key=order.__getitem__)
+                errors, wrong = [errors[k] for k in back], [wrong[k] for k in back]
+                drawn, self.places = example_map.draw(torch.stack([seen[k] for k in back]), wrong, self.places)
+            self._save('map', step, {**drawn, 'error': errors, 'wrong': wrong})
+            if self.start['map']['state'] != 'measured':
+                self._say_map({**self.start['map'], 'state': 'measured'})
+        except Exception:
+            self._map_failed()
+            raise
+        finally:
+            self.maps += self.clock() - began
 
     # ------------------------------------------------------------ the sheet
 
