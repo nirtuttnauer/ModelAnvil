@@ -229,6 +229,14 @@ class Looking(TestCase):
             self.assertTrue(looking.on and looking.landscape)
             self.assertTrue(run.insights.filter(kind='look').exists())
             self.assertFalse(run.insights.filter(kind='map').exists())
+            self.assertEqual(run.insights.get(kind='start').payload['map']['state'], 'failed')
+
+    def test_looking_that_ends_before_the_map_says_there_will_be_none(self):
+        run = self.new_run()
+        with patch.object(inside, 'losses', side_effect=RuntimeError('out of memory')):
+            looking, _ = self.train(run, 0.3, count=40)
+        self.assertFalse(looking.on)
+        self.assertEqual(run.insights.get(kind='start').payload['map']['state'], 'failed')
 
     def test_a_resumed_run_goes_on_with_its_map(self):
         run = self.new_run(steps=30)

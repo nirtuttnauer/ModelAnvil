@@ -209,6 +209,11 @@ class Inside:
             self.misses += 1
             logger.warning('Looking inside a training run failed: %s', type(error).__name__)
             self.on = self.misses < 3 and self.cost is not None
+            if not self.on:
+                try:
+                    self._map_failed()  # or the page would wait for a map that never comes
+                except Exception as untold:
+                    logger.warning('Saving that the map failed did not work: %s', type(untold).__name__)
             return None
 
     def _start(self, samples, held_out):
@@ -374,6 +379,13 @@ class Inside:
     def _plan_map(self, step):
         """Choose the examples and the steps once, so that every map of the run shows the same ones."""
         self.map_steps = []
+        try:
+            self._choose_map(step)
+        except Exception:
+            self._map_failed()
+            raise
+
+    def _choose_map(self, step):
         samples, held_out = self.examples
         watched = max(1, len(self.train_order) + len(self.held_order))
         per_example = self.cost * (len(self.train_groups) + len(self.held_groups)) / watched
@@ -402,6 +414,12 @@ class Inside:
         self.start['map'] = said
         self._save('start', self.first_step, self.start)
 
+    def _map_failed(self):
+        """No more maps. Say so, unless there is one to show or another reason was given."""
+        self.map_steps, known = [], self.start.get('map')
+        if known is None or known['state'] == 'waiting':
+            self._say_map({**(known or {'examples': [], 'held': 0, 'steps': []}), 'state': 'failed'})
+
     def _map(self, step):
         import torch
         began = asked = self.clock()
@@ -424,9 +442,7 @@ class Inside:
             if self.start['map']['state'] != 'measured':
                 self._say_map({**self.start['map'], 'state': 'measured'})
         except Exception:
-            self.map_steps = []
-            if self.start['map']['state'] != 'measured':
-                self._say_map({**self.start['map'], 'state': 'failed'})
+            self._map_failed()
             raise
         finally:
             self.maps += self.clock() - began

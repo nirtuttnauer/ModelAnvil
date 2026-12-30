@@ -275,7 +275,9 @@ class TrainingRunViewSet(TenantScopedViewSet):
                 rows = prepared_manifest(revision)['rows']
             except (OSError, ValueError):
                 rows = []
-            words = lambda row, wanted: '\n'.join(b['text'] for b in row.get('blocks') or [] if isinstance(b.get('text'), str) and (b.get('role') == 'assistant') is wanted)[:MAP_TEXT]
+            # Instructions shared by every example (role system) would make them all look the same.
+            words = lambda row, answer: '\n'.join(b['text'] for b in row.get('blocks') or [] if isinstance(b.get('text'), str)
+                                                  and b.get('role') != 'system' and (b.get('role') == 'assistant') is answer)[:MAP_TEXT]
             found = {row['sample_id']: {'text': words(row, False), 'answer': words(row, True)} for row in rows if row.get('sample_id') in named}
         return Response({'examples': found, 'missing': len(named - set(found))})
 
