@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { test as base, expect, type Browser, type Page, type Route } from '@playwright/test';
 
 /** The `bootstrap_dev` workspace key. The e2e API is a throwaway local server. */
@@ -100,6 +102,12 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
+  // Pages keep polling, so a stand-in can still be reading an answer when a test ends. Closing the browser then
+  // throws that answer away, which failed a test that had passed. Errors during the test itself still count.
+  page: async ({ page }, use) => {
+    await use(page);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  },
   devPage: async ({ page }, use) => {
     await page.addInitScript((key) => {
       if (!sessionStorage.getItem('e2e-signed-in')) {
@@ -113,3 +121,17 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 export type { Page };
+
+const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+type Violation = { id: string; impact: string | null; help: string; nodes: { target: string[] }[] };
+/** What axe finds against WCAG 2.2 A/AA and best practice on the page as it stands. */
+export async function axeViolations(page: Page): Promise<string[]> {
+  await page.evaluate(axeSource); // not a script tag: the page runs no scripts but the app's
+  const violations = await page.evaluate(async tags => {
+    const result = await (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: Violation[] }> } })
+      .axe.run(document, { runOnly: { type: 'tag', values: tags } });
+    return result.violations;
+  }, TAGS);
+  return violations.map(v => `${v.id} (${v.impact}): ${v.help} → ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(', ')}`);
+}

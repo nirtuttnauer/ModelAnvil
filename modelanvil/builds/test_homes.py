@@ -11,7 +11,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.artifacts.models import Dataset, DatasetRevision
-from modelanvil.builds import homes, pipeline
+from modelanvil.builds import homes, pipeline, progress, verdicts
+from modelanvil.builds.steps import deploy
 from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.builds.test_blind_test import BlindTestCase
 from modelanvil.core.models import AuditEvent
@@ -29,7 +30,7 @@ class HomesCase(BlindTestCase):
         """A finished build; ``passed`` is how the trained and the base model did on its one case."""
         project = project or self.project
         cases = [{'id': 'c1', 'input': 'Hi', 'expected': 'other', 'trained_passed': bool(passed[0]), 'base_passed': bool(passed[1])}]
-        result = {'evaluation': pipeline.verdict(cases), 'cases': cases} if status == 'completed' else {}
+        result = {'evaluation': verdicts.verdict(cases), 'cases': cases} if status == 'completed' else {}
         return ModelBuild.all_objects.create(**{'tenant_id': project.tenant_id, 'project': project, 'name': name, 'spec': SPEC, 'steps': [], 'step': 'deploy',
                                                 'status': status, 'result': result, **extra})
 
@@ -182,7 +183,7 @@ class OldBuildsTests(TransactionTestCase):
 
     def build(self, name='sorter', trained=None, **extra):
         cases = [{'id': 'c1', 'input': 'Hi', 'expected': 'other', 'trained_passed': True, 'base_passed': False}]
-        result = {'evaluation': pipeline.verdict(cases), 'cases': cases, **extra.pop('result', {})}
+        result = {'evaluation': verdicts.verdict(cases), 'cases': cases, **extra.pop('result', {})}
         if trained:
             result['trained_model'] = str(trained.model_version_id)
         return self.make('builds', 'ModelBuild', **{'tenant_id': self.tenant.pk, 'project': self.project, 'name': name, 'spec': SPEC, 'steps': [],
@@ -313,9 +314,9 @@ class LiveTests(HomesCase):
         one.steps = pipeline.initial_steps('classification')
         one.step = 'deploy'
         better = [{'id': f'c{n}', 'input': 'Hi', 'expected': 'other', 'trained_passed': True, 'base_passed': False} for n in range(30)]
-        one.result.update(cases=better, evaluation=pipeline.verdict(better))
-        pipeline.step_deploy(one, None)
-        self.assertIn('already answers to "sorter"', pipeline._step(one, 'deploy')['note'])
+        one.result.update(cases=better, evaluation=verdicts.verdict(better))
+        deploy.Deploy().run(one, None)
+        self.assertIn('already answers to "sorter"', progress.step_of(one, 'deploy')['note'])
         self.assertEqual((one.status, ModelDeployment.all_objects.get().model_version), ('completed', plain))
 
     def test_the_test_in_use_is_the_one_approved_last(self):

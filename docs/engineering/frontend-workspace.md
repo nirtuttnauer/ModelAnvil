@@ -15,12 +15,13 @@ state. The existing local development key behavior is retained.
 
 ## Everyday tasks and where every page lives
 
-The menu holds five pages. Each everyday task starts within two choices from Home.
+The menu holds six pages. Each everyday task starts within two choices from Home.
 
 | Task | From Home |
 |---|---|
 | Build a model | "Build a model" |
 | Add examples | "Add examples" or Data |
+| Label with the team | Label |
 | Try a model | "Try a model" or Playground |
 | Fix mistakes | "Fix mistakes" or Inbox |
 | See how a build went | the next step, or Models |
@@ -35,6 +36,7 @@ the same page as before.
 | Home (was Overview) | `#overview` | Main menu |
 | Models | `#models` | Main menu |
 | Data (was Data Lab) | `#datasets` | Main menu |
+| Label | `#label`, `#label/{room}/{item number}` | Main menu |
 | Playground | `#chat` | Main menu |
 | Inbox (was Failure inbox) | `#inbox` | Main menu |
 | Get started | `#get-started` | Home and search |
@@ -48,14 +50,14 @@ the same page as before.
 | Run details | `#runs/{kind}/{id}` | Linked; marks Fine-tune, Evaluate or Workflows, or Models while those are hidden |
 | Resource details | `#resources/{kind}/{id}` | Linked; marks Models or Data |
 
-A reviewer's menu is Home, Models and Annotation, with Evaluate and Release gate
-under Advanced. A viewer's is Home and Models, with Evaluate, Release gate and
+A reviewer's menu is Home, Models, Label and Annotation, with Evaluate and Release gate
+under Advanced. A viewer's is Home, Models and Label, with Evaluate, Release gate and
 Annotation under Advanced. `web/src/app/navigation.ts` is the one list, and
 `web/e2e/navigation.spec.ts` opens every address as every role.
 
 ### One word for each idea
 
-Home, Models, Data, Playground, Inbox, the model page and the guide use the words
+Home, Models, Data, Label, Playground, Inbox, the model page and the guide use the words
 below, in every language. Exact technical terms stay on the Advanced pages and in
 closed "Technical details", where the person who needs them looks for them.
 

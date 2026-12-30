@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.utils import timezone
 
 from modelanvil.agent_access import tools
-from modelanvil.builds import blind_test, pipeline, teacher
+from modelanvil.builds import asking, blind_test, pipeline, progress, teacher
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.test_blind_test import BlindTestCase
 from modelanvil.builds.tests import fake_chat
@@ -20,7 +20,7 @@ def old_steps():
 class StepOrderTests(BlindTestCase):
     def teacher(self, chat=None):
         for change in (patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')),
-                       patch.object(pipeline, 'chat_with', return_value=chat or fake_chat())):
+                       patch.object(asking, 'chat_with', return_value=chat or fake_chat())):
             change.start()
             self.addCleanup(change.stop)
 
@@ -81,7 +81,7 @@ class StepOrderTests(BlindTestCase):
         self.assertEqual(build.result['kept_out_of_training'], 1)
         self.assertNotIn(kept['input'], upload.call_args.args[1]['content'])
         self.assertEqual(len(upload.call_args.args[1]['content'].splitlines()), 23)
-        self.assertIn('1 that repeated a blind test case were left out', pipeline._step(build, 'train')['note'])
+        self.assertIn('1 that repeated a blind test case were left out', progress.step_of(build, 'train')['note'])
 
     def test_training_examples_never_copy_the_test(self):
         chat, copied = fake_chat(), []
@@ -138,7 +138,7 @@ class StepOrderTests(BlindTestCase):
         build = self.open_test()
         with patch.object(teacher, 'write_examples', side_effect=teacher.TeacherError('The teacher went away.')):
             build = pipeline.advance(build.pk)
-        self.assertEqual((build.status, pipeline._step(build, 'write')['state'], len(build.test_cases)), ('failed', 'failed', 30))
+        self.assertEqual((build.status, progress.step_of(build, 'write')['state'], len(build.test_cases)), ('failed', 'failed', 30))
         self.assertEqual(self.client.post(f'{self.url}resume/', {}, format='json').status_code, 200)
         build = pipeline.advance(build.pk)
         self.assertEqual((build.status, build.step), ('waiting', 'approve'))
@@ -179,7 +179,7 @@ class StepOrderTests(BlindTestCase):
             if len(self.reload(build).examples) == 2:
                 self.client.post(f'{self.url}cancel/', {}, format='json')
             return chat(messages, max_tokens, temperature)
-        with patch.object(pipeline, 'chat_with', return_value=cancel_midway):
+        with patch.object(asking, 'chat_with', return_value=cancel_midway):
             pipeline.advance(build.pk)
         self.assertEqual(self.reload(build).status, 'cancelled')
 

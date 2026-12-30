@@ -16,7 +16,7 @@ from django.conf import settings
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
-from modelanvil.builds import needs, pipeline
+from modelanvil.builds import asking, needs, pipeline, progress
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context, set_active_project, set_active_tenant
 from modelanvil.device_admission import device_available, device_lease
@@ -154,7 +154,7 @@ class LocalModelTests(BuildFixture):
             if device and model == self.models[1]:
                 raise tools.ToolError('MPS process memory headroom is insufficient for this snapshot.')
             return real(ctx, model, *args, seed=seed)
-        with patch.object(pipeline, 'gpu_for', return_value='mps:0'), patch.object(tools, '_chat', side_effect=chat):
+        with patch.object(asking, 'gpu_for', return_value='mps:0'), patch.object(tools, '_chat', side_effect=chat):
             done = pipeline.advance(build.pk)
         self.assertEqual((done.step, len(done.result['cases'])), ('package', 3), done.error)
         self.assertEqual(asked, [(0, 'mps:0')] * 3 + [(1, 'mps:0'), (1, None)] + [(0, None)] * 3 + [(1, None)] * 3)
@@ -177,11 +177,11 @@ class LocalModelTests(BuildFixture):
                 for _ in range(20):
                     self.assertIsNone(pipeline.advance(build.pk))
         with patch('modelanvil.api.views.model_workspace.generate', side_effect=ValueError('weights are damaged')), \
-             patch.object(pipeline, 'time'), self.assertLogs('modelanvil.events.inference', 'ERROR'):
+             patch.object(asking, 'time'), self.assertLogs('modelanvil.events.inference', 'ERROR'):
             self.client.post('/api/v1/inference/chat/completions', {'model': self.models[0], 'messages': [{'role': 'user', 'content': 'hello'}]}, format='json')
         paused = ModelBuild.all_objects.get(pk=build.pk)
         self.assertEqual((paused.status, paused.step, paused.error), ('running', 'evaluate', ''))
-        self.assertIn('busy', pipeline._step(paused, 'evaluate')['note'])
+        self.assertIn('busy', progress.step_of(paused, 'evaluate')['note'])
         self.assertIsNone(paused.claimed_until)
         with patch('modelanvil.api.views.model_workspace.generate', side_effect=original) as rest:
             done = pipeline.advance(build.pk)
@@ -246,14 +246,14 @@ class ConnectedTeacherTests(BuildFixture):
     def test_a_provider_hiccup_does_not_end_the_night(self):
         started = self.start()
         self.failures = 2
-        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+        with patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)):
             build = pipeline.advance(started.pk)
         self.assertEqual((build.step, build.error), ('approve', ''))
 
     def test_a_provider_that_stays_down_fails_with_its_reason(self):
         started = self.start()
         self.failures, self.received = 1000, []
-        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+        with patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)):
             build = pipeline.advance(started.pk)
         self.assertEqual(build.status, 'failed')
         self.assertIn('External generation failed', build.error)
@@ -267,7 +267,7 @@ class ConnectedTeacherTests(BuildFixture):
         self.assertNotIn('Sort support tickets', json.dumps(self.received))
         self.received.clear()
         self.failures = 2
-        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+        with patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)):
             build = pipeline.advance(started.pk)
         self.assertEqual((build.step, build.error), ('approve', ''))
         shown = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data['sent']
@@ -304,10 +304,10 @@ class ConnectedTeacherTests(BuildFixture):
     def test_carrying_on_keeps_the_record_and_adds_its_own_test_message(self):
         started = self.start()
         self.failures = 1000
-        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+        with patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)):
             pipeline.advance(started.pk)
         self.failures = 1
-        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+        with patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)):
             response = self.client.post(f'/api/v1/model-builds/{started.build_id}/resume/', {}, format='json')
         self.assertEqual(response.status_code, 200, response.content)
         testing, writing = response.data['sent']['calls']
@@ -317,7 +317,7 @@ class ConnectedTeacherTests(BuildFixture):
     def test_a_provider_that_is_down_is_refused_before_the_build_starts(self):
         self.failures = 1000
         spec = {**model_spec.draft('Sort support tickets into billing, bugs and other')['spec'], 'examples': 24}
-        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+        with patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)):
             response = self.client.post('/api/v1/model-builds/', {'spec': spec, 'teacher_model': self.target}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertRegex(response.json()['error']['details'][0]['message'],

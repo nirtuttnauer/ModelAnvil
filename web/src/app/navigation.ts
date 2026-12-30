@@ -24,6 +24,7 @@ import {
   Server,
   Sparkles,
   Sun,
+  Tag,
   Tags,
   Workflow,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ export type Page =
   | 'Get Started'
   | 'Dataset Bank'
   | 'Datasets'
+  | 'Label'
   | 'Annotation'
   | 'Evaluation'
   | 'Inbox'
@@ -65,6 +67,7 @@ export const pages: { name: Page; icon: React.ElementType; endpoint: string; slu
   { name: 'Get Started', icon: Sparkles, endpoint: '/api/v1/health/' },
   { name: 'Dataset Bank', icon: Library, endpoint: '/api/v1/dataset-bank/sources/' },
   { name: 'Datasets', icon: Database, endpoint: '/api/v1/datasets/' },
+  { name: 'Label', icon: Tag, endpoint: '/api/v1/labeling-rooms/' },
   { name: 'Annotation', icon: Tags, endpoint: '/api/v1/labeling-campaigns/' },
   { name: 'Models', icon: Package, endpoint: '/api/v1/models/' },
   { name: 'Chat', icon: MessageSquare, endpoint: '/api/v1/inference/models/' },
@@ -110,7 +113,7 @@ export function pageDescription(name: Page): string {
 }
 
 /** Everyday work: always in the menu, without a heading. */
-export const mainNavigation: Page[] = ['Overview', 'Models', 'Datasets', 'Chat', 'Inbox'];
+export const mainNavigation: Page[] = ['Overview', 'Models', 'Datasets', 'Label', 'Chat', 'Inbox'];
 
 /** Every other page. In the menu, search and Home only for people who chose to see the Advanced tools. */
 export const advancedNavigation: { key: MessageKey; names: Page[] }[] = [
@@ -120,10 +123,10 @@ export const advancedNavigation: { key: MessageKey; names: Page[] }[] = [
   { key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets', 'Audit', 'Plugins'] },
 ];
 
-/** The menu for a role. Reviewers and viewers get only pages they can use: approving labels is a reviewer's everyday work. */
+/** The menu for a role. Reviewers and viewers get only pages they can use: labeling is a reviewer's everyday work. */
 export function navigationFor(role: string): { main: Page[]; advanced: { key: MessageKey; names: Page[] }[] } {
-  if (role === 'reviewer') return { main: ['Overview', 'Models', 'Annotation'], advanced: [{ key: 'navgroup.train', names: ['Evaluation', 'Releases'] }] };
-  if (role === 'viewer') return { main: ['Overview', 'Models'], advanced: [{ key: 'navgroup.train', names: ['Evaluation', 'Releases'] }, { key: 'navgroup.dataTools', names: ['Annotation'] }] };
+  if (role === 'reviewer') return { main: ['Overview', 'Models', 'Label', 'Annotation'], advanced: [{ key: 'navgroup.train', names: ['Evaluation', 'Releases'] }] };
+  if (role === 'viewer') return { main: ['Overview', 'Models', 'Label'], advanced: [{ key: 'navgroup.train', names: ['Evaluation', 'Releases'] }, { key: 'navgroup.dataTools', names: ['Annotation'] }] };
   return { main: mainNavigation, advanced: advancedNavigation };
 }
 
@@ -140,7 +143,7 @@ export const journeyPages: Page[] = ['Training', 'Evaluation', 'Releases'];
 /** Words people search for that are not in a page's name or description. */
 export const pageKeywords: Partial<Record<Page, string>> = {
   Training: 'train fine-tune sft lora adapter', Evaluation: 'evaluate benchmark score accuracy compare', Releases: 'release deploy ship gate approve',
-  Annotation: 'label labels', Chat: 'chat prompt', Inbox: 'failures failure wrong mistakes', Datasets: 'data lab datasets import jsonl csv', Overview: 'overview project',
+  Label: 'label annotate tag team images video svg audio text', Annotation: 'label labels campaign', Chat: 'chat prompt', Inbox: 'failures failure wrong mistakes', Datasets: 'data lab datasets import jsonl csv', Overview: 'overview project',
   RAG: 'retrieval documents knowledge', Observability: 'logs metrics', Infrastructure: 'workers compute gpu', Workflows: 'jobs queue', Audit: 'history who changed',
 };
 

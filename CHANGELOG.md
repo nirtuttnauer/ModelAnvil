@@ -9,6 +9,7 @@ Numbers in parentheses are pull requests.
 ### Added
 
 - A training run shows what happens inside the model while it learns: the error around it as a landscape with the gradient as an arrow, whether a step also helps on examples it does not train on, and what each layer learns. One sentence says if the training is getting anywhere. Measuring takes about 5% of the time, at most a minute in a short run, and never changes the model. (421)
+- Label is a new page where a team labels together: images, SVG drawings, video, audio and text, in one room. Drop files, ask one question and add labels. Answer from the keyboard, or press "Label together" so everyone sees the same item and the answers open once all have answered. Items the team sees differently wait to be talked about, a remark can become a rule for everyone, and settled labels download as JSONL, CSV or COCO, or become examples for a model. (423)
 - Delete examples from Data and a whole project from Settings, with all their files. You see the list first. Examples that models learned from ask whether the models may stay without them, examples that are still needed name what needs them, and a project asks an owner to type its name. Other projects never change. (406)
 - Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (405)
 - Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
@@ -17,6 +18,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The menu has a sixth page, Label. Reviewers and viewers have it too. (423)
 - A new model no longer goes live without asking you. After the test, its page shows the score, says that better than the base model is not always good enough, and lets you choose. You can still tick "Put it live without asking me" before the build starts. The API and the build plan have the same default; send `deploy: "if_better"` to keep the old one. (417)
 - Approving a blind test that you checked less than half of says how many cases nobody looked at and what that means for the score. The result says how many cases a person checked. (417)
 - The first step of Get started no longer stops when the starter model for training is missing. It says which model is needed and how big it is, and the owner allows the download once with a button. Setting `MODELANVIL_PUBLIC_MODEL_DOWNLOADS` to `1` still downloads without asking, and `0` never downloads. (416)

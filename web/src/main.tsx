@@ -42,6 +42,7 @@ import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
 import type { Project } from './api/resources';
 import { parseRunRoute } from './api/runs';
+import { LiveContext } from './components/shell/live-context';
 import { LiveCanvas, LiveChanges, LivePresence, useLiveTeam } from './components/shell/LiveTeam';
 import {
   advancedNavigation,
@@ -631,7 +632,7 @@ export function App() {
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
           <ReviewAccess.Provider value={role}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
-          <PageRouter
+          <LiveContext.Provider value={live}><PageRouter
             active={active}
             token={token}
             activeProjectId={activeProjectId}
@@ -651,7 +652,7 @@ export function App() {
             }}
             onPrerequisiteAdded={() => refresh()}
             onCreateProject={() => setShowCreateProjectModal(true)}
-          />
+          /></LiveContext.Provider>
 
           </ScreenBoundary></ReviewAccess.Provider>
           </DraftScope.Provider>

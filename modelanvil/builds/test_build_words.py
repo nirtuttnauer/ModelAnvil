@@ -9,13 +9,20 @@ from django.test import SimpleTestCase
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / 'web/src/i18n/messages/areas/steps.ts'
-# Where the sentences are: whole functions, and constants. Reasons of failures (``raise``) stay English on purpose.
+# Where the sentences are: whole functions, steps and constants. Reasons of failures (``raise``) stay English on purpose.
 SOURCES = {
     'modelanvil/builds/pipeline.py': [
-        'TITLES', 'OWN_TITLES', 'OUTCOME_WORDS', 'OPPONENTS', 'HELD_BACK', 'ON_CPU', 'versus', 'use_version', '_uses', 'initial_steps', 'pick_teacher', 'check_start',
-        'wait_for_disk', '_write', 'step_test', '_written', 'fill_gaps', 'step_write', 'finish_filling', 'hold_out_own', 'step_hold_out', 'step_approve', 'approve',
-        'step_train', 'evaluation_note', 'finish_preview', 'step_evaluate', 'versus_short', 'step_package', 'step_deploy', 'use_anyway', 'advance', 'claim'],
-    'modelanvil/builds/needs.py': ['FREE_UP', 'disk_message'],
+        'use_version', '_uses', 'initial_steps', 'pick_teacher', 'check_start', '_write', 'WriteTest', '_written', 'fill_gaps', 'WriteExamples', 'finish_filling',
+        'hold_out_own', 'HoldOut', 'advance', 'claim'],
+    'modelanvil/builds/steps/approve.py': ['Approve'],
+    'modelanvil/builds/steps/train.py': ['Train'],
+    'modelanvil/builds/steps/evaluate.py': ['Evaluate', 'finish_preview'],
+    'modelanvil/builds/steps/package.py': ['Package'],
+    'modelanvil/builds/steps/deploy.py': ['Deploy', 'use_anyway'],
+    'modelanvil/builds/progress.py': ['approve'],
+    'modelanvil/builds/asking.py': ['ON_CPU'],
+    'modelanvil/builds/verdicts.py': ['OUTCOME_WORDS', 'OPPONENTS', 'HELD_BACK', 'versus', 'versus_short', 'evaluation_note'],
+    'modelanvil/builds/needs.py': ['FREE_UP', 'disk_message', 'wait_for_disk'],
     'modelanvil/builds/next_version.py': ['plan_for', 'draft_build', 'use'],
     'modelanvil/builds/own_data.py': ['checks', 'label_difference'],
     'modelanvil/runners/model_spec.py': ['METRIC_LABEL', 'own_steps', 'plan'],
@@ -42,7 +49,7 @@ def words(node):
         if not (isinstance(node.exc, ast.Call) and getattr(node.exc.func, 'id', '') == 'Paused'):
             return
     body = getattr(node, 'body', None)
-    skip = body[0] if isinstance(node, ast.FunctionDef) and ast.get_docstring(node) else None
+    skip = body[0] if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node) else None
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         yield node.value
     for child in ast.iter_child_nodes(node):
@@ -52,7 +59,7 @@ def words(node):
 
 def named(tree, name):
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name == name:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == name:
             return node
         if isinstance(node, ast.Assign) and any(getattr(target, 'id', '') == name for target in node.targets):
             return node.value

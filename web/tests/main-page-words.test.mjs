@@ -10,7 +10,7 @@ import { de } from '../src/i18n/messages/de.ts';
 
 // The word list is in docs/engineering/frontend-workspace.md, "One word for each idea".
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
-const MAIN_PAGES = ['OverviewPage', 'ModelsPage', 'BuiltModelPage', 'GetStartedPage', 'ChatPage', 'DatasetsPage', 'InboxPage'];
+const MAIN_PAGES = ['OverviewPage', 'ModelsPage', 'BuiltModelPage', 'GetStartedPage', 'ChatPage', 'DatasetsPage', 'InboxPage', 'LabelPage'];
 
 const AVOID = {
   en: /\b(pools?|tokenizers?|budgets?|suites?|specs?|deploy\w*|serv(?:es|ing|ed)|candidates?|datasets?|evaluat\w*|fine-?tun\w*|checkpoints?|endpoints?|inference|epochs?|regist(?:ry|er|ered)|releases?|(?:training|tool|open|this|the|a|latest|finished|interrupted) runs?)\b/i,

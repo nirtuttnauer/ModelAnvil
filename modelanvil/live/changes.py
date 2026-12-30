@@ -44,6 +44,8 @@ def record(request: HttpRequest, response: HttpResponse) -> None:
         return
     if "preview" in request.path or request.path.rstrip("/").endswith(("/validate", "/dry-run", "/draft")):
         return
+    if getattr(request, "live_quiet", False):  # the view says nothing a teammate sees has changed
+        return
     resource = resource_for(request.path)
     key = getattr(request, "user", None)
     # Only people: worker and agent-internal credentials are not ApiKey rows here.

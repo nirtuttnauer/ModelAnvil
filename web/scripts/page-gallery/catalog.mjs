@@ -24,6 +24,8 @@ export const areas = [
     { key: 'chat-research', name: 'Playground · Documents & research', story: 'modelanvil-screens--research-chat', play: true, route: '#chat' },
   ] },
   { area: 'Data', pages: [
+    { key: 'label', name: 'Label', story: 'modelanvil-screens--label', route: '#label' },
+    { key: 'label-room', name: 'Label · A room', story: 'modelanvil-screens--label-room', route: '#label' },
     { key: 'annotation', name: 'Annotation', story: 'modelanvil-screens--annotation', route: '#annotation' },
     { key: 'dataset-bank', name: 'Dataset Bank', story: 'modelanvil-screens--dataset-bank', route: '#dataset-bank' },
     { key: 'recipes', name: 'Recipes', story: 'modelanvil-screens--recipes', route: '#recipes' },
