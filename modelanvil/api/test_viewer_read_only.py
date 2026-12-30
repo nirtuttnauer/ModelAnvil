@@ -36,7 +36,7 @@ REVIEWER_WRITES = {f'/api/v1/evaluation-runs/{PLACEHOLDER}/record-decision/',
                    f'{BUILD}approve/', f'{BUILD}test-cases/', f'{BUILD}test-cases/{PLACEHOLDER}/'}
 # Labeling: answers, talking about them and the shared round. Opening a room or adding files is an engineer's.
 REVIEWER_WRITES |= {f'/api/v1/labeling-items/{PLACEHOLDER}/{step}/' for step in ('answer', 'comments', 'decide', 'undecide')}
-REVIEWER_WRITES |= {f'/api/v1/labeling-rooms/{PLACEHOLDER}/{step}/' for step in ('next', 'together')}
+REVIEWER_WRITES |= {f'/api/v1/labeling-rooms/{PLACEHOLDER}/{step}/' for step in ('next', 'together', 'groups')}
 
 
 def api_paths():

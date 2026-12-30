@@ -226,20 +226,24 @@ def split_rows(rows, wanted=DECISIVE_CASES, seed=SEED, by_label=True):
     order = sorted(groups, key=lambda group: hashlib.sha256(f'{seed}:{group}'.encode()).hexdigest())
     tested, spare, taken = [], [], Counter()
 
+    def led(group):
+        """A model's suggestion was on the screen before a person answered, so this can't be a blind test case."""
+        return any((row.get('mark') or {}).get(row_sources.LED) for row in groups[group])
+
     def take(group):
         tested.append(group)
         taken.update(map(label, groups[group]))
 
     for group in order:
         if any(row['reserved'] for row in groups[group]):
-            take(group) if taken.total() < TEST_COUNTS[-1] else spare.append(group)
+            take(group) if taken.total() < TEST_COUNTS[-1] and not led(group) else spare.append(group)
 
     def fill(candidates, limit, most):
         for group in candidates:
             if taken.total() >= wanted:
                 return
             size = Counter(map(label, groups[group]))
-            if group not in tested and group not in spare and taken.total() + size.total() <= most and all(
+            if not led(group) and group not in tested and group not in spare and taken.total() + size.total() <= most and all(
                     taken[name] + n <= limit[name] for name, n in size.items()):
                 take(group)
     half = {name: count // 2 for name, count in counts.items()}

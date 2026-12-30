@@ -121,8 +121,8 @@ KINDS = (
         'context_lab.ContextExperiment': 'name metrics details',
     }),
     Kind('labels', KEPT, BOTH, counted=('labeling.LabelRoom', 'annotation.LabelingCampaign'), columns={
-        'labeling.LabelRoom': 'name question labels guide decisions together created_by',
-        'labeling.LabelItem': 'name text final settled_by',
+        'labeling.LabelRoom': 'name question labels guide decisions together helper created_by',
+        'labeling.LabelItem': 'name text final settled_by suggestion',
         'labeling.LabelAnswer': 'person_name value first',
         'labeling.LabelComment': 'person_name text',
         'annotation.LabelSchema': 'name classes specification',
@@ -246,6 +246,7 @@ TECHNICAL = {
     'labeling.LabelComment': 'person',
     'labeling.LabelItem': 'digest',
     'labeling.LabelTurn': 'person',
+    'labeling.LabelGlimpse': 'person',
     'live.LiveChange': 'actor_user_id resource',
     'plugins.InstalledPlugin': 'plugin_id version digest',
     'rag.ChunkEmbedding': 'content_hash vector_digest runtime_digest',

@@ -15,6 +15,7 @@ unchanged; they serve cycles of model drafts with a manager's approval.
 | `LabelItem` | One item: its text or cleaned drawing, or the file it came from, its state and the final answer |
 | `LabelAnswer` | One person's answer to one item. A new answer replaces the old one and keeps the first, which the results compare |
 | `LabelComment` | A remark on an item |
+| `LabelGlimpse` | Who saw a model's suggestion for an item before answering it |
 
 An item is `open`, `talk` (the answers differ), `agreed` (enough people gave the same answer) or `decided` (a person chose the
 answer). A room holds up to 5,000 items; size limits per kind are in `bringing_in.py`.
@@ -43,11 +44,31 @@ is here every five seconds; a person who stops is dropped, so a closed laptop do
 the item it moves from, so two people pressing "next" together move the team one item. Changes reach other screens through
 the live channel, and the five-second call is enough on its own when that channel is down.
 
+## Suggestions from a model
+
+`suggesting.py` asks a model for an answer to each text. It gets the model as a function, so it knows nothing about providers. The
+view builds that function (`asking`): it goes through the app's own chat as the person whose browser asks, so roles, limits and
+the project's privacy choices apply, and a connected model gets text only while it is still the one that was chosen.
+
+- **Sure or not.** The model is asked twice, with the labels in opposite order. Two equal answers count as sure. A model's own
+  statement of how sure it is says little, and a small model often prefers the first label in a list.
+- **What it knows.** The question, the labels, the rules, and up to eight settled items: first those it got wrong, then an even
+  share of every label. A changed rule or three new corrections make the open suggestions again.
+- **Answers it did not touch.** About one item in eight shows its suggestion only after the answer (`checked`). The choice comes
+  from the item's id, so nobody can steer it. The results report the model against those answers.
+- **The blind test.** `led_items` names the settled items whose answer nobody gave before a suggestion was visible. Saved
+  examples carry this on the row (`metadata.row_source.saw_suggestion`), and `own_data.split_rows` never tests on such a row.
+- **Who does the work.** The open page of a person who may change the room calls `suggest/` with `step: work`, a few seconds at a
+  time. One browser holds the work, and the hold ends by itself after 90 seconds.
+- **Groups.** `groups/` puts sure items of one label together and sets apart those whose text is least like the rest, measured by
+  shared pieces of three characters. It accepts only items this person was shown.
+
 ## Checks
 
 ```bash
 python manage.py test modelanvil.labeling
-cd web && npm run test:e2e -- label.spec.ts
+cd web && npm run test:e2e -- label.spec.ts label-suggest.spec.ts
 ```
 
-The browser test runs three people in three browsers, and marks one item of every kind.
+The browser test runs three people in three browsers, and marks one item of every kind. The second one lets
+a stand-in model suggest, answers a group, and turns a correction into a rule.
