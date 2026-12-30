@@ -32,6 +32,7 @@ from modelanvil.artifacts.transfers import (
 from modelanvil.core.models import IdempotencyKey, record_audit
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
+from modelanvil.identity.callers import Caller
 from modelanvil.identity.models import Role, role_at_least
 from modelanvil.jobs.models import Job, JobAttempt
 from modelanvil.jobs.access import accessible_jobs, cancellation_endpoint
@@ -652,23 +653,19 @@ class DatasetViewSet(ScopedViewSet):
         return idempotent_write(request, lambda: self._prepare(request, dataset_id))
 
     def _prepare(self, request, dataset_id=None):
-        from modelanvil.data.publication import DatasetPreparationError, publish_prepared_dataset
+        from modelanvil.data import publish
+        from modelanvil.data.publication import DatasetPreparationError
 
         dataset = self.get_object()
         serializer = DatasetPreparationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
-        artifact_id = values.pop("input_artifact_id")
-        artifact = Artifact.all_objects.filter(artifact_id=artifact_id, tenant_id=get_active_tenant()).first()
-        from modelanvil.identity.models import check_resource_access
-        from modelanvil.core.tenancy import get_active_project
-        if artifact is None or not check_resource_access(artifact, dataset.project_id or get_active_project(), get_active_tenant()):
-            raise NotFound()
-        if artifact.state != Artifact.State.COMMITTED:
-            return Response({"detail": "Preparation requires a committed input artifact."},
-                            status=status.HTTP_409_CONFLICT)
         try:
-            revision = publish_prepared_dataset(dataset, artifact, **values)
+            revision = publish.publish_file(Caller.of(request), dataset, values.pop("input_artifact_id"), **values)
+        except publish.NotFound:
+            raise NotFound() from None
+        except publish.NotUploaded as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         except DatasetPreparationError as exc:
             raise ValidationError({"detail": str(exc)}) from None
         return Response(DatasetRevisionSerializer(revision).data, status=status.HTTP_201_CREATED)
@@ -791,8 +788,7 @@ class DatasetRevisionViewSet(ScopedViewSet):
     def mix(self, request):
         """Preview, then publish, a weighted mixture of published dataset versions. Held-out rows stay held out."""
         from modelanvil.data.prepared import prepared_manifest
-        from modelanvil.core.tenancy import get_active_project
-        from modelanvil.data import mixing
+        from modelanvil.data import mixing, publish
         data = request.data if isinstance(request.data, dict) else {}
         allowed = {'name', 'components', 'total_train', 'curriculum', 'max_repeat', 'seed', 'confirm'}
         if set(data) - allowed:
@@ -827,17 +823,17 @@ class DatasetRevisionViewSet(ScopedViewSet):
         if not role_at_least(getattr(request, 'modelanvil_role', None), Role.ENGINEER):
             raise PermissionDenied('An engineer can publish dataset mixtures.')
         try:
-            revision = mixing.publish_mixture(tenant_id=get_active_tenant(), project_id=get_active_project() or sources[0].project_id,
-                                              name=name, sources=sources, prepared=prepared)
+            revision = publish.publish_mixture(Caller.of(request), name=name, sources=sources, prepared=prepared)
         except ValueError as exc:
             raise ValidationError({'name': str(exc)}) from exc
         return Response({'report': report, 'revision': DatasetRevisionSerializer(revision).data}, status=201)
 
     @action(detail=True, methods=("post",))
     def publish(self, request, revision_id=None):
+        from modelanvil.data.publish import publish_draft
         revision = self.get_object()
         try:
-            revision.publish()
+            publish_draft(Caller.of(request), revision)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
         return Response(DatasetRevisionSerializer(revision).data)

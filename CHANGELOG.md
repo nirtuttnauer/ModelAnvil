@@ -52,6 +52,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- The audit history now records who added data: an uploaded file, a mixture or a draft that becomes a version of a dataset. Before, only corrections and deletions were recorded. (432)
 - When a new version that you try on part of the traffic (experimental) goes live by itself, the audit history now has an event that says when and why. Before, only promotions by hand were recorded. (430)
 - A model import or a dataset download whose worker stopped for good now ends as failed, or cancelled if you had cancelled it. It used to look like it was still running forever, and a download kept its share of the budget. A download can then be resumed from what it had already checked. Other kinds of work, such as evaluations and document jobs, also close properly when the app gives up on a lost worker. (419)
 - Get started ticks a step only when it is done. When a build starts before this computer is ready, the step says that training waits for it. (416)
