@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
-from modelanvil.builds import pipeline, sent, teachers
+from modelanvil.builds import asking, pipeline, progress, sent, teachers
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.tests import fake_chat
 from modelanvil.core.models import ProjectPrivacyPolicy
@@ -40,15 +40,15 @@ class LocalTeacherTests(SimpleTestCase):
         self.assertEqual(pipeline.size_in_name('Qwen2.5-0.5B'), 0.5e9)
 
     def test_no_local_model_stops_the_build_instead_of_going_outside(self):
-        with self.assertRaisesMessage(pipeline.StepError, 'there is no chat model here to write the examples'):
+        with self.assertRaisesMessage(progress.StepError, 'there is no chat model here to write the examples'):
             pipeline.pick_teacher(listing(FAR), self.build())
 
     def test_a_removed_local_model_stops_the_build(self):
         chosen = {'where': 'this_computer', 'model': 'gone', 'name': 'Gone-3B', 'receives': []}
-        with self.assertRaisesMessage(pipeline.StepError, 'Gone-3B cannot be used on this computer any more'):
+        with self.assertRaisesMessage(progress.StepError, 'Gone-3B cannot be used on this computer any more'):
             pipeline.pick_teacher(listing(NEAR, FAR), self.build(teacher_choice=chosen))
         # The same after a restart, when an earlier step already settled on a model.
-        with self.assertRaises(pipeline.StepError):
+        with self.assertRaises(progress.StepError):
             pipeline.pick_teacher(listing(NEAR, FAR), self.build(teacher_model='gone'))
         self.assertEqual(pipeline.pick_teacher(listing(NEAR, FAR), self.build(teacher_model='near'))[0], 'near')
 
@@ -56,7 +56,7 @@ class LocalTeacherTests(SimpleTestCase):
         old = self.build(teacher_choice={})
         self.assertEqual(pipeline.pick_teacher(listing(NEAR, FAR), old)[0], 'near')
         for fields in ({'teacher_model': 'far'}, {'plan': {'teacher': {'id': 'far', 'name': 'Far Model', 'outside': True}}}):
-            with self.subTest(fields=fields), self.assertRaisesMessage(pipeline.StepError, 'Start it again and choose who writes the examples'):
+            with self.subTest(fields=fields), self.assertRaisesMessage(progress.StepError, 'Start it again and choose who writes the examples'):
                 build = self.build(teacher_choice={}, **{k: v for k, v in fields.items() if k != 'plan'})
                 build.plan = fields.get('plan', build.plan)
                 pipeline.pick_teacher(listing(NEAR, FAR), build)
@@ -103,7 +103,7 @@ class ChoiceFixture(TestCase):
         return ModelBuild.all_objects.get(build_id=response.data['build_id']), response.data
 
     def advance(self, build, chat=None):
-        with patch.object(pipeline, 'chat_with', return_value=chat or fake_chat()) as asked, patch.object(pipeline, 'gpu_for', return_value=None):
+        with patch.object(asking, 'chat_with', return_value=chat or fake_chat()) as asked, patch.object(asking, 'gpu_for', return_value=None):
             pipeline.advance(build.pk)
         build.refresh_from_db()
         return asked
@@ -199,7 +199,7 @@ class TeacherChoiceTests(ChoiceFixture):
                         yield {'finish_reason': 'stop', 'usage': None, 'elapsed_seconds': 0.1, 'provider_model': None}
                     yield parts()
 
-                with patch.object(external_inference, '_send', answer), patch.object(pipeline, 'gpu_for', return_value=None):
+                with patch.object(external_inference, '_send', answer), patch.object(asking, 'gpu_for', return_value=None):
                     pipeline.advance(build.pk)
                 build.refresh_from_db()
                 self.assertEqual(build.status, 'failed', build.error)
@@ -248,7 +248,7 @@ class TeacherChoiceTests(ChoiceFixture):
     def test_every_step_of_a_build_runs_under_its_choice(self):
         seen = []
         build, _ = self.start('this_computer')
-        with patch.dict(pipeline.RUN, {'test': lambda b, ctx: seen.append(external_inference._only.get())}):
+        with patch.object(pipeline.KINDS['test'], 'run', lambda b, ctx: seen.append(external_inference._only.get())):
             pipeline.advance(build.pk)
         self.assertEqual(seen, [None])
 

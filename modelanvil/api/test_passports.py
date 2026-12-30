@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.artifacts.models import Dataset, DatasetRevision
-from modelanvil.builds import pipeline
+from modelanvil.builds import verdicts
 from modelanvil.builds.models import ModelBuild
 from modelanvil.data.models import DataSource, SourceSnapshot
 from modelanvil.identity.models import ApiKey, Role, Tenant, generate_api_key
@@ -240,12 +240,12 @@ class BuildTestSectionTests(PassportFixture):
         return ModelBuild.all_objects.create(**{
             'tenant_id': (tenant or self.one).tenant_id, 'project': self.project, 'name': 'tickets', 'status': 'completed', 'step': 'deploy',
             'spec': {'metric': 'label', 'task': 'classification'}, 'training_run': str(self.child.run_id), 'finished_at': timezone.now(),
-            'result': {'evaluation': {**pipeline.verdict(cases), 'base_instructions': 'Sort into billing or bugs.'}, 'cases': cases}, **changes})
+            'result': {'evaluation': {**verdicts.verdict(cases), 'base_instructions': 'Sort into billing or bugs.'}, 'cases': cases}, **changes})
 
     def test_a_finished_build_puts_its_score_in_both_cards(self):
         build = self.build()
         card = self.get(self.child).json()
-        tested, score = card['build_test'], pipeline.evaluation_of(build)
+        tested, score = card['build_test'], verdicts.evaluation_of(build)
         self.assertEqual((tested['outcome'], tested['cases'], tested['wins'], tested['losses'], tested['p_value']),
                          ('better', 30, 10, 0, score['p_value']))
         self.assertEqual(tested['model'], {'passed': 30, 'score': 1.0, 'range': score['trained_range'], 'instructions': None})

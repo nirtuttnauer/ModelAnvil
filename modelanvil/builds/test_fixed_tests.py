@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 
-from modelanvil.builds import fixed_tests, pipeline
+from modelanvil.builds import asking, fixed_tests, pipeline
+from modelanvil.builds.steps import train
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.test_blind_test import BlindTestCase, example
 from modelanvil.builds.tests import fake_chat
@@ -96,7 +97,7 @@ class FixedTests(BlindTestCase):
 
     def test_without_a_check_the_earlier_approval_counts(self):
         version = self.approve().test_version
-        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(pipeline, 'chat_with', return_value=fake_chat()):
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(asking, 'chat_with', return_value=fake_chat()):
             build = self.run_until(self.ask(version.suite_version_id, review='skip').build_id, step='train')
         self.assertEqual(([s['state'] for s in build.steps][:3], build.approved_at), (['skipped', 'skipped', 'done'], None))
         self.assertIn('approved before', build.steps[1]['note'])
@@ -119,7 +120,7 @@ class FixedTests(BlindTestCase):
         build = self.waiting()  # a new build of the same model, with a test of its own
         build.test_cases = [{**case, 'input': f'something else entirely, number {case["id"]}'} for case in build.test_cases]
         build.examples = [example(f'example {n} says thing{n} about matter{n}') for n in range(12)] + [example('question 2 about topic2'), example('about topic3: question 3')]
-        self.assertEqual(pipeline.keep_test_apart(build), 2)
+        self.assertEqual(train.keep_test_apart(build), 2)
         self.assertEqual(sum(e['split'] == 'train' for e in build.examples), 12)
         stranger = ModelBuild(tenant_id=build.tenant_id, project=build.project, name='Another model', spec=build.spec, test_cases=[])
         self.assertEqual(fixed_tests.kept_apart(stranger), [])
