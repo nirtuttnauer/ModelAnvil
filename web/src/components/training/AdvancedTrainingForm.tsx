@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { TrainingPresetPicker } from './TrainingPresetPicker';
 import { DistillationPanel } from './DistillationPanel';
 import { t } from '../../i18n';
+import { madeName } from '../../api/made-names';
 
 /** Every input of a run, editing the same draft as the wizard. */
 export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisions, pools, policies, runners, loading, busy, hardware, referenceRuntime, token, refreshKey }: {
@@ -59,7 +60,7 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       reason={capability?.eligible && !capability.recipes.includes(recipe) ? t('train.form.unsupportedMethod') : capability?.reason} headingLevel={3} />
       {hardware.error && <p className="muted" role="status">{t('train.form.hardwareUnavailable', { error: hardware.error })}</p>}</div>}
     <ResourcePicker label={t('train.form.datasetVersion')} action={registeredRevision && <Identifier value={registeredRevision.manifest_digest} label={t('train.form.manifestDigest')} />} loading={loading} disabled={busy} required={worker} value={selectedDataset} onChange={setSelectedDataset}
-      options={datasetRevisions.map(d => ({ value: String(d.id), id: d.revision_id, name: d.dataset_name || t('train.form.dataset'), revision: d.revision_no, state: d.state, description: d.row_count == null ? t('train.form.unknownExamples') : t('train.form.examples', { count: d.row_count }), href: resourceHash('dataset-revision', d.revision_id) }))} />
+      options={datasetRevisions.map(d => ({ value: String(d.id), id: d.revision_id, name: madeName(d.dataset_name ?? '') || t('train.form.dataset'), revision: d.revision_no, state: d.state, description: d.row_count == null ? t('train.form.unknownExamples') : t('train.form.examples', { count: d.row_count }), href: resourceHash('dataset-revision', d.revision_id) }))} />
     {worker && recipe === 'continued_pretraining' && <Disclosure summary={t('train.form.buildCorpus')} variant="quiet" open={corpusOpen} onToggle={event => setCorpusOpen(event.currentTarget.open)}>{corpusOpen && <ContinuedCorpusBuilder key={refreshKey} token={token} revisions={datasetRevisions.map(d => ({ id: d.id, revision_id: d.revision_id, dataset_name: d.dataset_name, revision_no: d.revision_no, metadata: d.metadata as { preparation_kind?: string } | undefined }))} onPublished={id => { setSelectedDataset(String(id)); setPreset('custom'); setSteps('3'); }} />}</Disclosure>}
     {worker && registeredRevision && <div className="training-full"><PreparedDatasetPreview key={`${registeredRevision.revision_id}-${refreshKey}`} revisionId={registeredRevision.revision_id} token={token} /></div>}
     <Select label={t('train.form.pool')} disabled={!worker} required={worker} value={selectedPool} onChange={e => setSelectedPool(e.target.value)}>

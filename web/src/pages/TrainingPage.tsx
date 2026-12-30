@@ -41,6 +41,7 @@ import { useFunTitle } from '../components/delight/useFun';
 import { t, type MessageKey } from '../i18n';
 import { retrainSuggestion } from '../api/retrain';
 import { RotateCcw } from 'lucide-react';
+import { madeName } from '../api/made-names';
 
 export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const funTitle = useFunTitle();
@@ -127,7 +128,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const steps = trainingStepCount(configuration, revision);
   const plan = guidedPlan(revision, recipe === 'lora_adapter');
   const modelLabel = modelName || (selectedModel ? shownModel(selectedModel) : '');
-  const datasetLabel = registeredRevision?.dataset_name || (revision?.dataset_name ?? '');
+  const datasetLabel = madeName(registeredRevision?.dataset_name || (revision?.dataset_name ?? ''));
   const canReview = !!tokenizer && (recipe === 'scratch_pretraining' || !!base) && Number.isInteger(steps) && steps > 0 && steps <= (scaleModel ? SCALE_MAX_STEPS : 3000) &&
     (mode === 'simulation' || !!selectedDataset && !!selectedPool && !!selectedPolicy && !!runner);
   const focusRun = latestTrainingRun(runs, currentRunId);

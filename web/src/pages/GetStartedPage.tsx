@@ -3,8 +3,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Cpu, LoaderCircle, Moon, Package, Sparkles, X } from 'lucide-react';
 import { Badge, Button, CommandLine, LinkButton, Notice } from '../components/ui';
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
+import { pickText } from '../api/model-hub';
 import { nextBuildAction } from '../api/improvement';
-import { chatModels, deviceLabel, dismissGuide, guideDismissed, memoryLabel, parameterLabel, resultReadyAt, stepIndex, type GuideStep } from '../api/first-run';
+import { canWrite, chatModels, deviceLabel, dismissGuide, guideDismissed, memoryLabel, parameterLabel, resultReadyAt, stepIndex, type GuideStep } from '../api/first-run';
 import { readBuild, type BuildDetail, type BuildSummary } from '../api/model-builds';
 import { BUILD_MODEL_HASH } from '../api/model-spec';
 import { useReviewOnly } from '../components/access/Access';
@@ -95,8 +96,8 @@ export function GetStartedPage({ token, onNavigate }: { token: string; onNavigat
 
   const ready = !!options?.compute.available;
   const here = chatModels(models ?? []);
-  const connected = (models ?? []).filter(model => model.owned_by === 'external-provider');
-  const writers = here.length ? here : connected;
+  const able = (models ?? []).filter(canWrite), local = able.filter(model => model.owned_by !== 'external-provider');
+  const writers = local.length ? local : able;
   const open = (name: GuideStep) => !loading && name === step;
   const past = (name: GuideStep) => !loading && stepIndex(name) < stepIndex(step);
   const desktop = options?.compute.desktop_runtime, starter = options?.compute.starter_model;
@@ -146,7 +147,7 @@ export function GetStartedPage({ token, onNavigate }: { token: string; onNavigat
         <p>{t('start.modelWhy')}</p>
         {options && <div className="first-run-model">
           <div className="first-run-model-head"><strong>{options.model.name}</strong><Badge tone="info">{t('start.recommended')}</Badge></div>
-          <p dir="auto">{options.model.description}</p>
+          <p dir="auto">{pickText(options.model.description)}</p>
           <p className="muted">{t('start.modelFacts', { params: parameterLabel(options.model.parameters), license: options.model.license, device: deviceLabel(options.compute.device), memory: memoryLabel(options.compute.memory_bytes) })}</p>
           <div className="first-run-actions">
             <Button type="button" variant="primary" size="lg" disabled={setupBusy || !ready} onClick={() => void setUpModel()}>

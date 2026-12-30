@@ -50,6 +50,9 @@ export const built = {
   'built.count.other': ['{count} versions', '{count} גרסאות', '{count} versiones', '{count} Versionen'],
   'built.score': ['{passed} of {cases} right', '{passed} מתוך {cases} נכונות', '{passed} de {cases} correctas', '{passed} von {cases} richtig'],
   'built.noScore': ['No test result', 'אין תוצאת מבחן', 'Sin resultado de prueba', 'Kein Testergebnis'],
+  'built.name.test': ['Blind test of {name}', 'המבחן העיוור של {name}', 'Prueba ciega de {name}', 'Blindtest von {name}'],
+  'built.name.rows': ['{name} (training rows, build {build})', '{name} (שורות אימון, בנייה {build})', '{name} (filas de entrenamiento, construcción {build})', '{name} (Trainingszeilen, Bau {build})'],
+  'built.name.teacher': ['{name} (teacher examples, build {build})', '{name} (דוגמאות ממודל מורה, בנייה {build})', '{name} (ejemplos del modelo profesor, construcción {build})', '{name} (Beispiele vom Lehrermodell, Bau {build})'],
   'built.testUsed': ['Test: "{name}", version {version}', 'מבחן: "{name}", גרסה {version}', 'Prueba: "{name}", versión {version}', 'Test: „{name}“, Version {version}'],
 
   'built.details': ['Technical details of version {version}', 'פרטים טכניים של גרסה {version}', 'Detalles técnicos de la versión {version}', 'Technische Details von Version {version}'],

@@ -2,7 +2,7 @@ import type { BuiltVersionName } from './model-names.ts';
 import { apiPath, ApiRequestError, getActiveProjectId, authHeaders } from './client.ts';
 
 export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
-export interface LocalModel { modalities?: string[]; endpoint?: string; credential_id?: string; model?: string; id: string; name: string; built_version?: BuiltVersionName | null; format: string; load_tested: boolean; load_tested_devices?: string[]; chat_template: string; devices?: string[]; max_tokens?: number; context_limit?: number; tokenizer_kind?: string; base_model_id?: string | null; training_run_id?: string | null; owned_by?: string; deployment?: { name: string; model_version_id: string; model_name: string } }
+export interface LocalModel { modalities?: string[]; endpoint?: string; credential_id?: string; model?: string; id: string; name: string; built_version?: BuiltVersionName | null; format: string; load_tested: boolean; load_tested_devices?: string[]; chat_template: string; devices?: string[]; max_tokens?: number; context_limit?: number; tokenizer_kind?: string; base_model_id?: string | null; training_run_id?: string | null; /** Trained, aligned or built on this computer. */ made_here?: boolean; owned_by?: string; deployment?: { name: string; model_version_id: string; model_name: string } }
 /** The Playground lists model versions; deployment names are for connected apps. */
 export function versionModels<T extends { deployment?: unknown }>(models: T[]): T[] { return models.filter(model => !model.deployment); }
 export interface TokenUsage { prompt_tokens: number; completion_tokens: number; total_tokens: number }

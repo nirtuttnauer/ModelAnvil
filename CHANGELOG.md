@@ -53,6 +53,8 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- The guide no longer counts a model you built, such as one that sorts tickets, as a model that can write examples. The step stays open until there is a chat model on this computer or a connected one. (435)
+- In Hebrew, Spanish and German, the names a build gives its test and its example collections, the reasons a row of your file can't be used, and the description of the recommended model are no longer in English. (435)
 - When a new version that you try on part of the traffic (experimental) goes live by itself, the audit history now has an event that says when and why. Before, only promotions by hand were recorded. (430)
 - A model import or a dataset download whose worker stopped for good now ends as failed, or cancelled if you had cancelled it. It used to look like it was still running forever, and a download kept its share of the budget. A download can then be resumed from what it had already checked. Other kinds of work, such as evaluations and document jobs, also close properly when the app gives up on a lost worker. (419)
 - Get started ticks a step only when it is done. When a build starts before this computer is ready, the step says that training waits for it. (416)

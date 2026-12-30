@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatModels, deviceLabel, dismissGuide, formatDuration, guideBuild, guideDismissed, guideState, hasWriter, memoryLabel, offersTraining, parameterLabel, resultReadyAt } from '../src/api/first-run.ts';
+import { canWrite, chatModels, deviceLabel, dismissGuide, formatDuration, guideBuild, guideDismissed, guideState, hasWriter, memoryLabel, offersTraining, parameterLabel, resultReadyAt } from '../src/api/first-run.ts';
 
 const build = (status, day = 1) => ({ status, created_at: `2026-12-0${day}T10:00:00Z` });
 const at = (found = {}) => guideState({ computerReady: true, canWrite: true, builds: [], ...found }).state;
@@ -92,4 +92,8 @@ test('a chat model here or a connected one can write examples', () => {
   assert.equal(hasWriter(models), true);
   assert.equal(hasWriter([models[0], models[2]]), false);
   assert.equal(hasWriter([{ id: 'far', name: 'Far', owned_by: 'external-provider' }]), true);
+  // A small model that was built or trained here learned one job, so it writes no examples and suggests no labels.
+  const sorter = { ...models[1], built_version: { name: 'ticket-sorter', version: 1, made_at: null } }, trained = { ...models[1], training_run_id: 'run' };
+  assert.deepEqual([sorter, trained, { ...models[1], deployment: { name: 'app' } }, { ...models[1], made_here: true }, models[1]].map(canWrite), [false, false, false, false, true]);
+  assert.equal(hasWriter([sorter, trained]), false);
 });

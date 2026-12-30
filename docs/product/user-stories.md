@@ -73,7 +73,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The step says what the model is for: it writes practice examples and a test from my description.
 - One model is marked "Recommended for this computer", with parameter count, licence and the device and memory it fits.
 - "Set up this model" downloads and registers it; "Choose a different model" lists the others.
-- With my own examples I can go on without it. A connected model also counts.
+- With my own examples I can go on without it. A connected model also counts. A model I built or trained here for one job, such as sorting tickets, does not.
 
 ### FR-04 Start my first build
 **As a** newcomer, **I want** one place to say what my model should do **so that** I reach a model of my own, with or without a file.

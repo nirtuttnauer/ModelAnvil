@@ -11,6 +11,7 @@ import { DataInspector } from '../components/shared/DataInspector';
 import { ResourceState } from '../components/shared/ResourceState';
 import { t } from '../i18n';
 import './styles/ml-pages.css';
+import { madeName } from '../api/made-names';
 
 interface Lineage {
   training_runs: { run_id: string; recipe: string; status?: string; output_model_version?: string | null; dataset_revision: string | null; base_model_version: string | null; recovery_parent: string | null }[];
@@ -37,7 +38,7 @@ export function ResourceDetailPage({ token, kind, id, refreshKey }: { token: str
     return () => c.abort();
   }, [token, path, kind, refreshKey, retry, query, cursor]);
   const paths: LineagePath[] = [];
-  const shown = record ? shownModel(record) || record.dataset_name || t('res.exact') : t('res.exact'), name = shown;
+  const shown = record ? shownModel(record) || madeName(record.dataset_name ?? '') || t('res.exact') : t('res.exact'), name = shown;
   const current = { kind: kind === 'model-version' ? t('res.kind.model') : t('res.kind.dataset'), name: shown, id, revision: record?.built_version ? undefined : record?.revision_no, href: resourceHash(kind, id) };
   for (const run of lineage?.training_runs || []) {
     const inputs: LineagePath['nodes'] = [];

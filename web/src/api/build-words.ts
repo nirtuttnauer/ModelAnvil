@@ -1,5 +1,6 @@
 import type { ExampleCheck } from './build-examples.ts';
 import { getLocale, t, type MessageKey } from '../i18n/index.ts';
+import { madeName } from './made-names.ts';
 import { steps } from '../i18n/messages/areas/steps.ts';
 
 /** The rows a named place takes its words from, for a place that is itself a phrase the server writes. */
@@ -60,7 +61,7 @@ function fill({ key, places }: Pattern, found: RegExpMatchArray): string {
     const text = found[index + 1];
     values[place] = Object.hasOwn(PHRASES, place) ? phrase(PHRASES[place], text) : place === 'language' ? languageName(text)
       : place === 'names' ? isolated(text.replace(/(\d+) more(?: rows?)?(?=\)|$)/g, (_, n: string) => t('steps.more', { n })))
-      : TEXTS.has(place) ? isolated(text) : number(text);
+      : place === 'name' ? isolated(madeName(text)) : TEXTS.has(place) ? isolated(text) : number(text);
   }
   return t(key, values);
 }

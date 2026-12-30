@@ -18,6 +18,7 @@ import { comparedWith, LearnedFixes, VersionDecision, VersionScores } from './Ve
 import { SentOutside } from './SentOutside';
 import { RowCounts } from './OwnExamples';
 import './build-progress.css';
+import { madeName } from '../../api/made-names';
 
 const POLL_MS = 4000;
 const ICONS: Record<BuildStepState, ReactNode> = {
@@ -159,7 +160,7 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
     {build.status !== 'completed' && made}
     {build.source && build.split && <section className="build-rows" aria-labelledby={`rows-${build.build_id}`}>
       <h4 id={`rows-${build.build_id}`}>{t('own.report')}</h4>
-      <p className="muted" dir="auto">{t('own.version', { name: build.source.dataset_name, version: build.source.revision_no })}</p>
+      <p className="muted" dir="auto">{t('own.version', { name: madeName(build.source.dataset_name), version: build.source.revision_no })}</p>
       <RowCounts split={build.split} />
     </section>}
     {!evaluation && build.approved_at && <Approval build={build} />}
@@ -172,7 +173,7 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
         <BlindTestAuthor author={evaluation.test_author ?? 'unknown'} counts={evaluation.test_authors} />
       </>}
       <Approval build={build} />
-      {build.test_version && <p className="build-approval">{t('build.testVersion', { name: build.test_version.name, version: build.test_version.version })} {build.test_version.used === 1 ? t('build.testUsedOnce') : t('build.testUsed', { count: build.test_version.used })}
+      {build.test_version && <p className="build-approval">{t('build.testVersion', { name: madeName(build.test_version.name), version: build.test_version.version })} {build.test_version.used === 1 ? t('build.testUsedOnce') : t('build.testUsed', { count: build.test_version.used })}
         {build.test_version.add_fresh_cases && <> <strong>{t('build.addFresh')}</strong></>}</p>}
       <Disclosure summary={t('build.how')} variant="quiet"><ul className="build-how">
         <li>{t(next ? 'improve.how.blind' : 'build.how.blind', { cases: evaluation.cases })}</li>

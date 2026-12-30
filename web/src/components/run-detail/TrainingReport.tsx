@@ -12,6 +12,7 @@ import { VERDICT_TONE, loss, lossSeries, percent, rate } from './training-report
 import { EvaluationVerdict } from '../evaluation/EvaluationVerdict';
 import { summarizeEvaluation } from '../evaluation/evaluation-summary';
 import './training-report.css';
+import { madeName } from '../../api/made-names';
 
 const FIXABLE: TrainingVerdict[] = ['still_improving', 'overfitting', 'barely_learned', 'diverged'];
 
@@ -90,7 +91,7 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
             <RecipeRow icon={Cpu} label={t('report.baseModel')} href={recipe.base_model ? resourceHash('model-version', recipe.base_model.id) : undefined}
               value={recipe.base_model ? shownModel(recipe.base_model) : (recipe.source_repo ?? t('common.notReported'))} detail={recipe.base_model && !recipe.base_model.built_version ? `v${recipe.base_model.version}` : undefined} />
             <RecipeRow icon={Database} label={t('report.data')} href={recipe.dataset ? resourceHash('dataset-revision', recipe.dataset.id) : undefined}
-              value={recipe.dataset ? recipe.dataset.name : t('common.notReported')}
+              value={recipe.dataset ? madeName(recipe.dataset.name) : t('common.notReported')}
               detail={recipe.dataset ? [t('report.revisionNumber', { revision: recipe.dataset.revision }), recipe.examples.train !== null ? t('report.split', { train: recipe.examples.train, validation: recipe.examples.validation ?? 0 }) : null].filter(Boolean).join(' · ') : undefined} />
             <RecipeRow icon={Layers} label={t('report.method')} value={method} detail={recipe.adapter_rank ? t('report.rank', { rank: recipe.adapter_rank }) : undefined} />
             <RecipeRow icon={SlidersHorizontal} label={t('report.settings')} value={t('report.stepsOnly', { steps: recipe.steps })}

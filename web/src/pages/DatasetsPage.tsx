@@ -18,6 +18,7 @@ import { DatasetClientError, loadDatasetFirstPages, prepareUploadedDataset } fro
 import type { PrepareUploadedDatasetOptions, Dataset, DatasetFirstPages, DatasetRevision, PreparedDataset, DatasetSourceFormat } from '../api/datasets';
 import { t, tp } from '../i18n';
 import './styles/datasets.css';
+import { madeName } from '../api/made-names';
 
 export interface DatasetsPageProps {
   token: string;
@@ -163,8 +164,8 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
   const validSplits = validationPercent.trim() !== '' && testPercent.trim() !== '' && Number.isInteger(validation) && Number.isInteger(test) && validation >= 0 && test >= 0 && validation + test < 100;
   const structured = sourceFormat === 'csv' || sourceFormat === 'json';
   const needle = query.trim().toLowerCase();
-  const datasets = visiblePages?.datasets.results.filter(item => `${item.name} ${item.dataset_id}`.toLowerCase().includes(needle)) ?? [];
-  const revisions = visiblePages?.revisions.results.filter(item => `${item.revision_id} ${item.dataset} ${item.dataset_name ?? ""} ${item.revision_no}`.toLowerCase().includes(needle)) ?? [];
+  const datasets = visiblePages?.datasets.results.filter(item => `${item.name} ${madeName(item.name)} ${item.dataset_id}`.toLowerCase().includes(needle)) ?? [];
+  const revisions = visiblePages?.revisions.results.filter(item => `${item.revision_id} ${item.dataset} ${item.dataset_name ?? ""} ${madeName(item.dataset_name ?? "")} ${item.revision_no}`.toLowerCase().includes(needle)) ?? [];
   // current_revision is the revision's database key, not its version number.
   const currentVersionLabel = (item: Dataset) => {
     if (item.current_revision == null) return t('common.none');
@@ -184,9 +185,9 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
           <caption>{visiblePages && (needle || datasets.length) ? t('data.datasetsCount', { shown: datasets.length, total: visiblePages.datasets.results.length }) : t('data.datasets')}</caption>
           <thead><tr><th scope="col">{t('data.set')}</th><th scope="col">{t('data.currentVersion')}</th><th scope="col">{t('run.created')}</th><th scope="col"><span className="datasets-visually-hidden">{t('common.actions')}</span></th></tr></thead>
           <tbody>{datasets.map(item => <tr key={item.dataset_id}>
-            <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
+            <td><strong>{madeName(item.name)}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
             <td>{currentVersionLabel(item)}</td><td><When value={item.created_at} /></td>
-            <td className="datasets-row-end"><DeleteDataset token={token} id={item.dataset_id} name={item.name} onDeleted={() => void refresh()} /></td>
+            <td className="datasets-row-end"><DeleteDataset token={token} id={item.dataset_id} name={madeName(item.name)} onDeleted={() => void refresh()} /></td>
           </tr>)}{!datasets.length && <tr><td colSpan={4}>{visiblePages ? <EmptyState kind={visiblePages.datasets.results.length ? 'search' : 'datasets'} title={visiblePages.datasets.results.length ? t('data.noMatch') : t('data.noDatasets')} /> : <span className="muted">{emptyMessage}</span>}</td></tr>}</tbody>
         </RecordTable>
       </div>
@@ -198,7 +199,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
               <caption>{visiblePages && (needle || revisions.length) ? t('data.versionsCount', { shown: revisions.length, total: visiblePages.revisions.results.length }) : t('data.versions')}</caption>
               <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('data.set')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col"><span className="sr-only">{t('data.inspect')}</span></th></tr></thead>
               <tbody>{revisions.map(item => <tr key={item.revision_id} className={visibleRevision?.revision_id === item.revision_id ? 'datasets-selected-row' : undefined}>
-                <td>{t('data.version', { number: item.revision_no })}</td><td>{item.dataset_name || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
+                <td>{t('data.version', { number: item.revision_no })}</td><td>{madeName(item.dataset_name ?? '') || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
                 <td>{item.published_at ? <When value={item.published_at} /> : t('data.notPublished')}</td>
                 <td className="datasets-row-end"><Button type="button" variant="quiet" size="sm" icon onClick={() => setSelectedRevision(item)} aria-label={t('data.inspectVersion', { number: item.revision_no })} title={t('data.inspect')}><PanelRightOpen size={16} aria-hidden="true" /></Button></td>
               </tr>)}{!revisions.length && <tr><td colSpan={6}>{visiblePages ? <EmptyState kind={visiblePages.revisions.results.length ? 'search' : 'datasets'} title={visiblePages.revisions.results.length ? t('data.noVersionMatch') : t('data.noVersions')} /> : <span className="muted">{emptyMessage}</span>}</td></tr>}</tbody>
@@ -276,7 +277,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
         <Disclosure summary={t('data.rawPreview')} variant="quiet"><DataInspector value={preview} /></Disclosure>
       </div>}
       {visiblePrepared && <Notice tone="success" role="status">
-        <span><strong>{t('data.publishedVersion', { number: visiblePrepared.revision.revision_no })}</strong> {visiblePrepared.dataset.name} · {visiblePrepared.revision.row_count == null ? t('train.form.unknownExamples') : t('train.form.examples', { count: visiblePrepared.revision.row_count })}</span>
+        <span><strong>{t('data.publishedVersion', { number: visiblePrepared.revision.revision_no })}</strong> {madeName(visiblePrepared.dataset.name)} · {visiblePrepared.revision.row_count == null ? t('train.form.unknownExamples') : t('train.form.examples', { count: visiblePrepared.revision.row_count })}</span>
         <span data-ui="actions"><LinkButton variant="primary" href={`#training?dataset_revision=${encodeURIComponent(visiblePrepared.revision.revision_id)}`}>{t('data.fineTuneWith')}</LinkButton><LinkButton href={resourceHash('dataset-revision', visiblePrepared.revision.revision_id)}>{t('data.openVersion')}</LinkButton></span>
       </Notice>}
     </Section>

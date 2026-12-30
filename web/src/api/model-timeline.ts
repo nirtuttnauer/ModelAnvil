@@ -1,4 +1,5 @@
 /** The history of a model in plain sentences. What the record does not say is said to be missing, and never guessed. */
+import { madeName } from './made-names.ts';
 import { getLocale, t, tp, type MessageKey } from '../i18n/index.ts';
 import type { TimelineEntry, Which, Who } from './built-models.ts';
 
@@ -28,7 +29,7 @@ const learnedText = (examples: number | null, corrections: number, added = 0) =>
 
 function scoreText({ score, test, compared }: Made): string {
   if (!score) return t('timeline.score.none');
-  const own = test ? t('timeline.score.test', { ...test, ...score }) : t('timeline.score', score);
+  const own = test ? t('timeline.score.test', { ...test, name: madeName(test.name), ...score }) : t('timeline.score', score);
   return compared ? `${own} ${t('timeline.score.same', compared)}` : own;
 }
 

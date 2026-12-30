@@ -1,5 +1,7 @@
 /** Model builds: one spec carried from teacher-written examples to a scored, deployed model without clicks. */
 import { apiRequest } from './client.ts';
+import { canWrite } from './first-run.ts';
+import type { LocalModel } from './inference.ts';
 import type { ModelSpec, SpecPlan, TeacherOption } from './model-spec.ts';
 
 export type BuildStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
@@ -99,10 +101,10 @@ export function fittingTests(tests: TestVersion[], spec: ModelSpec): TestVersion
   return tests.filter(test => test.task === spec.task && test.metric === spec.metric && key(test.labels) === key(spec.labels));
 }
 export type TeacherChoice = { id: string; name: string; owned_by?: string };
-/** Chat models that can write a build's examples: not a trained model or a deployment. */
+/** Models that can write a build's examples or suggest labels, by the one rule in first-run.ts. */
 export function listTeachers(token: string, signal?: AbortSignal) {
-  return apiRequest<{ data: (TeacherChoice & { training_run_id?: string | null; deployment?: unknown })[] }>('/api/v1/inference/models/', token, { signal })
-    .then(result => result.data.filter(model => !model.training_run_id && !model.deployment));
+  return apiRequest<{ data: LocalModel[] }>('/api/v1/inference/models/', token, { signal })
+    .then(result => result.data.filter(canWrite));
 }
 export function listBuilds(token: string, signal?: AbortSignal) {
   return apiRequest<{ results: BuildSummary[] }>('/api/v1/model-builds/', token, { signal }).then(data => data.results);

@@ -4,6 +4,7 @@ import { ArrowRight, Cpu, FileSpreadsheet, GraduationCap, LoaderCircle } from 'l
 import { chatExamplesFile } from '../../api/chat-examples';
 import { TeacherDataset, type TeacherPreset } from './TeacherDataset';
 import { apiRequest, errorMessage } from '../../api/client';
+import { pickText } from '../../api/model-hub';
 import { prepareUploadedDataset, type PrepareUploadedDatasetOptions } from '../../api/datasets';
 import { readGuidedValue, type GuidedInputs, type GuidedOptions, type GuidedPreview, type GuidedRevision } from '../../api/guided-training';
 import { useDraft } from '../shared/Draft';
@@ -110,7 +111,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
         <span className="guided-model-glyph" aria-hidden="true"><Cpu size={20} /></span>
         <div className="guided-model-body">
           <div><strong>{options.model.name}</strong> <Badge tone="info">{t('guided.recommended')}</Badge></div>
-          <p dir="auto">{options.model.description}</p>
+          <p dir="auto">{pickText(options.model.description)}</p>
           <p className="muted">{t(options.model.parameters >= 1000000000 ? 'guided.params1700m' : 'guided.params135m')} · {options.model.license} · {t('guided.maxTokens', { count: options.model.max_tokens })} · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">{t('guided.license')}</a></p>
         </div>
       </div>

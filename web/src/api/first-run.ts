@@ -52,10 +52,14 @@ export function chatModels(models: LocalModel[]): LocalModel[] {
   return models.filter(model => !model.deployment && (model.devices?.length ?? 0) > 0 && (model.modalities ?? ['text']).includes('text'));
 }
 
-/** Whether some model here can write examples: a chat model on this computer, or a connected one. */
-export function hasWriter(models: LocalModel[]): boolean {
-  return chatModels(models).length > 0 || models.some(model => model.owned_by === 'external-provider');
+/**
+ * Whether a model can write examples or suggest labels: a chat model on this computer, or a connected one.
+ * A model that was built or trained here learned one narrow job, such as sorting tickets, so it does not count.
+ */
+export function canWrite(model: LocalModel): boolean {
+  return model.owned_by === 'external-provider' || (!model.made_here && !model.built_version && !model.training_run_id && chatModels([model]).length > 0);
 }
+export function hasWriter(models: LocalModel[]): boolean { return models.some(canWrite); }
 
 export const stepIndex = (step: GuideStep) => GUIDE_STEPS.indexOf(step);
 

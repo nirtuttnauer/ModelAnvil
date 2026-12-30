@@ -38,6 +38,7 @@ import { StressTest } from '../components/evaluation/StressTest';
 import { ModelShowdown } from '../components/evaluation/ModelShowdown';
 import { useFunTitle } from '../components/delight/useFun';
 import { t, tp } from '../i18n';
+import { madeName } from '../api/made-names';
 
 interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; blind_test?: boolean; scorer_type: string; scorer_config?: { plugin?: string; plugin_version?: string; metric?: { name?: string } } | null; protected_role: string }
 interface Metric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval: unknown }
@@ -162,7 +163,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const sliceCases = [...new Set(cases.map(c => c.slice_name || allSamples))].map(slice => ({ label: slice, value: cases.filter(c => (c.slice_name || allSamples) === slice).length, color: 0 }));
   const canQueue = !!selected && selected.status === 'pending' && !selected.job && !route.trainingRun && !selected.decision_report?.training_run_id;
   const shownRuns = filterRuns(runs, runQuery, r => [runLabel(r.run_id), r.run_id, modelName(r.candidate_model_version),
-    modelName(r.baseline_model_version), suites.find(s => s.id === r.suite_version)?.suite_name, statusLabel(r.status)]);
+    modelName(r.baseline_model_version), madeName(suites.find(s => s.id === r.suite_version)?.suite_name ?? ''), statusLabel(r.status)]);
   const modelOptions = models.map(m => ({ value: String(m.id), id: m.model_version_id, ...pickedModel(m), state: m.state, href: resourceHash('model-version', m.model_version_id), description: m.capabilities?.evaluate.reason, unavailable: m.capabilities?.evaluate.eligible === false ? m.capabilities.evaluate.reason || t('eval.unavailable') : undefined }));
 
   const handoffError = useResourceHandoff(token, (kind, value) => { if (kind === 'model-version') { setCandidate(String(value.id)); setSetup(true); } });
@@ -193,7 +194,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         <KeyValueList columns={2} items={[
           { label: t('eval.candidate'), value: modelName(selected.candidate_model_version) },
           { label: t('eval.baseline'), value: modelName(selected.baseline_model_version) },
-          { label: t('eval.suite'), value: selectedSuite ? `${selectedSuite.suite_name} · r${selectedSuite.revision_no}` : t('eval.suiteUnavailable') },
+          { label: t('eval.suite'), value: selectedSuite ? `${madeName(selectedSuite.suite_name)} · r${selectedSuite.revision_no}` : t('eval.suiteUnavailable') },
           { label: t('eval.scorer'), value: scorerLabel(selectedSuite?.scorer_type, selectedSuite?.scorer_config) },
           { label: t('eval.evidence'), value: `${evidenceTitle(selected.execution_evidence?.level)} · ${selected.execution_evidence?.source || t('eval.noSource')}` },
           { label: t('eval.cases'), value: t(typeof totalCases === 'number' ? 'eval.casesSummaryOf' : 'eval.casesSummary', { recorded: String(recordedCases ?? t('common.notReported')), total: String(totalCases ?? ''), missing: String(missingCases ?? t('eval.notReportedLower')), failed: String(coverage?.failed ?? t('eval.notReportedLower')) }) },
@@ -247,7 +248,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         <tbody>{shownRuns.map(r => <tr key={r.run_id} aria-selected={r.run_id === selectedId || undefined}>
           <td><a href={runHash('evaluation', r.run_id)}>{runLabel(r.run_id)}</a></td>
           <td>{modelName(r.candidate_model_version)}</td><td>{modelName(r.baseline_model_version)}</td>
-          <td>{suites.find(s => s.id === r.suite_version)?.suite_name || t('eval.suiteUnavailable')}</td>
+          <td>{madeName(suites.find(s => s.id === r.suite_version)?.suite_name ?? '') || t('eval.suiteUnavailable')}</td>
           <td><StatusBadge status={r.status} /><small title={r.execution_evidence?.source}>{evidenceTitle(r.execution_evidence?.level)}</small></td>
           <td className="ops-row-end"><Button type="button" variant="quiet" size="sm" icon disabled={busy} aria-label={t('eval.inlineDetailsFor', { run: runLabel(r.run_id) })} title={t('eval.inlineDetails')} aria-pressed={r.run_id === selectedId} onClick={() => selectRun(r.run_id)}><PanelRightOpen size={16} aria-hidden="true" /></Button></td>
         </tr>)}</tbody>
@@ -258,7 +259,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
       <form id={setupFormId} data-ui="form" onSubmit={create}>
         <DraftIndicator draft={draft} disabled={busy} />
         <Select label={t('eval.suiteVersion')} required value={suite} onChange={e => setSuite(e.target.value)}>
-          <option value="">{t('eval.selectSuite')}</option>{suites.map(s => <option key={s.id} value={s.id}>{s.suite_name} · r{s.revision_no} · {tp('eval.caseCount', s.cases_count)} · {s.protected_role === 'protected_eval' ? t('eval.role.protectedLower') : (s.protected_role || t('eval.roleUndeclared'))} · {s.source_group_count == null ? t('eval.groupsUndeclared') : tp('eval.groups', s.source_group_count)}</option>)}
+          <option value="">{t('eval.selectSuite')}</option>{suites.map(s => <option key={s.id} value={s.id}>{madeName(s.suite_name)} · r{s.revision_no} · {tp('eval.caseCount', s.cases_count)} · {s.protected_role === 'protected_eval' ? t('eval.role.protectedLower') : (s.protected_role || t('eval.roleUndeclared'))} · {s.source_group_count == null ? t('eval.groupsUndeclared') : tp('eval.groups', s.source_group_count)}</option>)}
         </Select>
         <ResourcePicker label={t('eval.candidate')} loading={loading} required disabled={busy} value={candidate} onChange={setCandidate} options={modelOptions} />
         <ResourcePicker label={t('eval.baselineOptional')} loading={loading} disabled={busy} value={baseline} onChange={setBaseline} placeholder={t('eval.noBaseline')} options={modelOptions} />
@@ -272,7 +273,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         <DraftIndicator draft={draft} disabled={busy} />
         <div data-ui="field-grid">
           <Select label={t('eval.suiteVersionShort')} value={suiteTarget} onChange={e => { const value = e.target.value; setSuiteTarget(value); const chosen = suiteFamilies.find(item => String(item.suite) === value); if (chosen) setSuiteName(chosen.suite_name); }}>
-            <option value="">{t('eval.newSuite')}</option>{suiteFamilies.map(item => <option key={item.suite} value={item.suite}>{item.suite_name} · {t('eval.currentR', { revision: String(item.revision_no) })}</option>)}
+            <option value="">{t('eval.newSuite')}</option>{suiteFamilies.map(item => <option key={item.suite} value={item.suite}>{madeName(item.suite_name)} · {t('eval.currentR', { revision: String(item.revision_no) })}</option>)}
           </Select>
           <TextControl label={t('eval.suiteName')} required maxLength={200} readOnly={Boolean(suiteTarget)} value={suiteName} onChange={e => setSuiteName(e.target.value)} />
           <Select label={t('eval.protectedRoleLabel')} required value="protected_eval" onChange={() => undefined} options={[{ value: 'protected_eval', label: t('eval.role.protectedHeldOut') }]} />

@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { filterRuns } from '../../api/run-filter';
 import { statusLabel } from '../../api/status';
 import { t } from '../../i18n';
+import { madeName } from '../../api/made-names';
 
 export function RunHistory({ runs, models = [], datasets = [], selectedId, comparisonIds, onComparisonChange, compared, compareBlocked, runLabel, runHref, onInspect, onMonitor }: {
   runs: TrainingRun[]; models?: ModelVersion[]; datasets?: DatasetRevision[]; selectedId?: string; comparisonIds: string; onComparisonChange(value: string): void; compared: TrainingRun[]; compareBlocked: string[];
@@ -27,7 +28,7 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
   const modelName = (id: number | null) => { const found = models.find(item => item.id === id); return found && shownModel(found); };
   const dataName = (id: number | null) => {
     const revision = datasets.find(item => item.id === id);
-    return revision ? t('report.revisionShort', { name: revision.dataset_name || t('train.form.datasetVersion'), revision: revision.revision_no }) : undefined;
+    return revision ? t('report.revisionShort', { name: madeName(revision.dataset_name ?? '') || t('train.form.datasetVersion'), revision: revision.revision_no }) : undefined;
   };
   if (!runs.length) return <EmptyState kind="runs" title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
   const shown = filterRuns(runs, query, run => [runLabel(run.run_id), run.run_id, trainingMethodLabel(run.recipe_type), statusLabel(run.status),
