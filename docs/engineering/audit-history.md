@@ -27,7 +27,7 @@ Each decision about a build is one event, also when the same request is sent twi
 
 A new version that is tried on part of the traffic goes live with `deployment.canary_promote`. When ModelAnvil promotes it by itself, the event has no person and says why.
 
-Adding data is one event: `dataset.publish`, for an uploaded file, a mixture or a draft that becomes a version. It holds the version, the number of rows and the id of the file or of the versions it was mixed from, never the text. Correcting examples is `dataset.edit`, and saving a labeling room as examples is `labeling.examples`.
+Adding data through the API is one event: `dataset.publish`, for an uploaded file, a mixture or a draft that becomes a version. It holds the version, the number of rows and the id of the file or of the versions it was mixed from, never the text. Correcting examples is `dataset.edit`, and saving a labeling room as examples is `labeling.examples`. Versions that come out of a recipe, the Dataset Bank or a reviewed annotation batch have no `dataset.publish` event yet.
 
 Deleting something else is one event too, with ids and counts only: `dataset.delete`, `file.delete`, `chat.delete` and `project.delete`. The events of a deleted project stay, and administrators see its deletion from every other project.
 

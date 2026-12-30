@@ -96,7 +96,8 @@ class PublishTests(TestCase):
     def test_a_draft_is_published_once(self):
         draft = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=self.dataset(), revision_no=1,
                                                       manifest_digest='a' * 64, recipe_digest='b' * 64)
+        seen_before = DatasetRevision.all_objects.get(pk=draft.pk)  # a second click that read the draft before the first one finished
         publish.publish_draft(self.caller(), draft)
         with self.assertRaises(ValueError):
-            publish.publish_draft(self.caller(), draft)
+            publish.publish_draft(self.caller(), seen_before)
         self.assertEqual(AuditEvent.all_objects.filter(action='dataset.publish').count(), 1)

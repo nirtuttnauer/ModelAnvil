@@ -62,6 +62,7 @@ def publish_draft(caller: Caller, revision):
     caller.require(Role.ENGINEER)
     if not check_resource_access(revision):
         raise NotFound('No such dataset version in this project.')
+    revision = type(revision).all_objects.select_for_update().get(pk=revision.pk)  # two clicks publish it once
     revision.publish()
     _record(caller, revision)
     return revision

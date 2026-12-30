@@ -833,7 +833,7 @@ class DatasetRevisionViewSet(ScopedViewSet):
         from modelanvil.data.publish import publish_draft
         revision = self.get_object()
         try:
-            publish_draft(Caller.of(request), revision)
+            revision = publish_draft(Caller.of(request), revision)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
         return Response(DatasetRevisionSerializer(revision).data)
