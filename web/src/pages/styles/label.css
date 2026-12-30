@@ -93,6 +93,13 @@
   .label-stretch[data-moment] { inline-size: 24px; margin-inline-start: -12px; background: linear-gradient(var(--live) 0 0) center / 6px 100% no-repeat; opacity: 1; }
   .label-stretch[data-running] { opacity: .45; }
 
+  .label-ai { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  .label-ai-end { margin-inline-start: auto; }
+  .label-suggested { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-8) var(--space-12); border: 1px dashed var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .label-suggested p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+  .label-helpers { display: grid; gap: var(--space-8); margin: 0; padding: 0; border: 0; }
+  .label-group h3:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .label-group-list { display: grid; gap: var(--space-8); max-block-size: 50vh; margin: 0; padding: 0; overflow: auto; list-style: none; }
   .label-choices { display: grid; gap: var(--space-8); }
   .label-choice { display: flex; align-items: center; gap: var(--space-10); min-block-size: 44px; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
   .label-choice:hover { background: color-mix(in srgb, var(--live) 8%, var(--surface)); }

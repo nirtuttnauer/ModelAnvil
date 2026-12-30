@@ -30,6 +30,8 @@ class LabelRoom(TenantContextModel):
     answers_needed = models.PositiveSmallIntegerField(default=1)
     # The live round everyone answers at once, or empty. See modelanvil/labeling/together.py.
     together = models.JSONField(default=dict, blank=True)
+    # The model that suggests answers, and whose browser is asking it now, or empty. See modelanvil/labeling/suggesting.py.
+    helper = models.JSONField(default=dict, blank=True)
     created_by = models.CharField(max_length=120, blank=True, default="")
 
     def __str__(self) -> str:
@@ -63,6 +65,9 @@ class LabelItem(TenantContextModel):
     state = models.CharField(max_length=8, choices=State.choices, default=State.OPEN)
     final = models.JSONField(null=True, blank=True)
     settled_by = models.CharField(max_length=120, blank=True, default="")
+    # What a model suggested: {value, by, basis, fixes}. ``doubt`` is 1 when it was sure, 2 when it was not, 0 without a usable suggestion.
+    suggestion = models.JSONField(null=True, blank=True)
+    doubt = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         constraints = [
@@ -83,6 +88,7 @@ class LabelAnswer(TenantContextModel):
     person_name = models.CharField(max_length=120, blank=True, default="")
     value = models.JSONField(default=dict)
     first = models.JSONField(default=dict)
+    led = models.BooleanField(default=False)  # this person had seen a model's suggestion before their first answer
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("item", "person"), name="label_answer_item_person_uniq")]
@@ -103,6 +109,19 @@ class LabelTurn(TenantContextModel):
 
     def __str__(self) -> str:
         return f"Turn on item {self.item_id}"
+
+
+class LabelGlimpse(TenantContextModel):
+    """Somebody saw a model's suggestion for an item before they answered it."""
+
+    item = models.ForeignKey(LabelItem, on_delete=models.CASCADE, related_name="glimpses")
+    person = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("item", "person"), name="label_glimpse_item_person_uniq")]
+
+    def __str__(self) -> str:
+        return f"Glimpse of item {self.item_id}"
 
 
 class LabelComment(TenantContextModel):

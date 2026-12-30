@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { batches, boxFrom, clock, emptyAnswer, moveBox, pieces, ready, roomInHash, splitLabels, trimmed } from '../src/api/labeling.ts';
+import { batches, boxFrom, clock, emptyAnswer, moveBox, pieces, ready, roomInHash, startingAnswer, splitLabels, trimmed } from '../src/api/labeling.ts';
 
 test('text splits at the edges of its marks, and an emoji is one character', () => {
   const first = { start: 0, end: 4, label: 'a' }, second = { start: 3, end: 6, label: 'b' };
@@ -43,6 +43,14 @@ test('nothing to mark is an answer, nothing chosen or written is not', () => {
   assert.equal(ready(emptyAnswer('choose')), false);
   assert.equal(ready({ text: '  ' }), false);
   assert.equal(ready({ unsure: true }), true);
+});
+
+test('a suggested label is never chosen for anybody, while suggested marks are there to correct', () => {
+  const marks = { marks: [{ start: 0, end: 2, label: 'a' }] }, one = { labels: ['a'] };
+  assert.deepEqual(startingAnswer({ tool: 'choose', several: false }, { suggestion: { value: one } }), { labels: [] });
+  assert.deepEqual(startingAnswer({ tool: 'choose', several: true }, { suggestion: { value: one } }), one);
+  assert.deepEqual(startingAnswer({ tool: 'mark', several: false }, { suggestion: { value: marks } }), marks);
+  assert.deepEqual(startingAnswer({ tool: 'mark', several: false }, { mine: { marks: [] }, suggestion: { value: marks } }), { marks: [] });
 });
 
 test('a moment is read as minutes and seconds', () => {

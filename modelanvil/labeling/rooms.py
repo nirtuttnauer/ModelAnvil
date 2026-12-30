@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import combinations
-from typing import Any
+from typing import Any, Iterable
 
 from django.db import transaction
 from django.db.models import Count, F, OuterRef, Q, QuerySet, Subquery
@@ -13,7 +13,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from modelanvil.labeling import answers
-from modelanvil.labeling.models import LabelAnswer, LabelComment, LabelItem, LabelRoom, LabelTurn
+from modelanvil.labeling.models import LabelAnswer, LabelComment, LabelGlimpse, LabelItem, LabelRoom, LabelTurn
 
 TURN = timedelta(minutes=5)  # how long an open item stays yours without an answer
 AWAY = timedelta(seconds=25)  # a screen in a round together says it is still here every few seconds
@@ -49,8 +49,10 @@ def _count(model: type, **where: Any) -> Any:
 
 
 @transaction.atomic
-def next_item(room: LabelRoom, person: Person, after: int = 0) -> LabelItem | None:
-    """The next item that still needs this person's answer, reserved for them so a teammate gets another one."""
+def next_item(room: LabelRoom, person: Person, after: int = 0, skipped: Iterable[int] = ()) -> LabelItem | None:
+    """The next item that still needs this person's answer, reserved for them so a teammate gets another one.
+
+    With a model's suggestions, the ones it was not sure of come first, except those this person ``skipped``."""
     room, now = locked(room), timezone.now()
     LabelTurn.all_objects.filter(item__room=room).filter(Q(until__lte=now) | Q(person=person.id)).delete()
     waiting = (LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN)
@@ -58,7 +60,8 @@ def next_item(room: LabelRoom, person: Person, after: int = 0) -> LabelItem | No
                .exclude(item_id__in=[room.together["item"]] if here(room.together) else [])
                .annotate(given=_count(LabelAnswer), taken=_count(LabelTurn))
                .filter(given__lt=room.answers_needed - F("taken")).order_by("number"))
-    item = waiting.filter(number__gt=after).first() or waiting.first()
+    doubtful = waiting.filter(doubt=2).exclude(number__in=skipped).first() if room.helper else None
+    item = doubtful or waiting.filter(number__gt=after).first() or waiting.first()
     if item is not None:
         LabelTurn.all_objects.create(tenant_id=room.tenant_id, item=item, person=person.id, until=now + TURN)
     return item
@@ -83,10 +86,11 @@ def answer(item: LabelItem, person: Person, value: Any, size: Any = None) -> Lab
     mine = LabelAnswer.all_objects.filter(item=item, person=person.id).first()
     others = LabelAnswer.all_objects.filter(item=item).exclude(person=person.id).exists()
     live = round_on(room, item)
-    # Until the others' answers are shown, a changed answer is still a first answer.
-    unseen = live["phase"] == "answer" if live else not others
+    # Until the others' answers or a model's suggestion are shown, a changed answer is still a first answer.
+    unseen = live["phase"] == "answer" if live else not (others or item.doubt)
     if mine is None:
-        LabelAnswer.all_objects.create(tenant_id=room.tenant_id, item=item, person=person.id, person_name=person.name, value=said, first=said)
+        LabelAnswer.all_objects.create(tenant_id=room.tenant_id, item=item, person=person.id, person_name=person.name, value=said, first=said,
+                                       led=LabelGlimpse.all_objects.filter(item=item, person=person.id).exists())
     else:
         mine.value, mine.person_name = said, person.name
         if unseen:

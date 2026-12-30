@@ -352,6 +352,15 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The form explains that each step runs the teacher (about five times slower) and needs a GPU worker with 16 GiB.
 - The saved model is still the small one.
 
+### FT-14 Look inside the model while it trains
+**As a** model builder, **I want** to see the gradient and what each layer learns during training **so that** I understand whether it is getting anywhere.
+- Where: the current run on `#training` and the page of a run, live and after it ended.
+- One sentence says whether the error on held-out examples fell by more than chance.
+- A landscape shows the error around the model with the gradient as an arrow. I turn it, read its measured places and play it from the first look to the newest.
+- A chart shows whether a step down the gradient also helps on examples the model does not train on.
+- A map shows the gradient, the movement and the weights of each layer.
+- Measuring never changes the model. Runs of other runtimes do not measure this yet and show nothing.
+
 ### FT-12 Compare runs
 **As a** model builder, **I want** to overlay loss curves of two runs **so that** I can see which setting learned better.
 - Where: `#training`, History.
@@ -828,7 +837,18 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Results show how often two people gave the same first answer, which labels the team mixes up, and each person's answers.
 - Settled items download as JSONL or CSV, and boxes on images as COCO.
 - A room of texts with one label each becomes an example set that a build can start from. Other rooms say that models built here can't learn from them yet.
+- With a model's suggestions, results also show how often the model was right where nobody had seen its suggestion, and which labels it takes for another.
 - Viewers can look at everything and change nothing. Reviewers can answer, settle and comment. Opening, changing and deleting a room needs an engineer or above.
+
+### LA-11 Let a model suggest, and stay the one who decides
+**As a** team, **we want** a model to suggest labels by our rules **so that** we spend our time on the hard items.
+- In a room with texts, an engineer or above presses "Let a model suggest labels" and picks a model. The window says whether it runs on this computer or what its provider receives. Nothing outside is chosen for us.
+- A suggestion is marked as one. Enter accepts it and a number key answers something else. Items the model is not sure of come first.
+- "Answer alike items at once" shows texts the model gave the same label. Those unlike the rest are set apart and not ticked. What I leave ticked is saved as my answers.
+- On about one item in eight I answer before I see the suggestion, so the results can say how good the model is. In a round together nobody sees it before the answers open.
+- The model learns from our answers and rules as we go. Where it keeps taking one label for another, it can write a rule, which I change and add for the whole room.
+- Answers given after seeing a suggestion can train a model, but a build never puts them in its blind test.
+- **Limit:** suggestions read text only, for choosing labels and marking words. They are made while somebody who may change the room has it open.
 
 ---
 

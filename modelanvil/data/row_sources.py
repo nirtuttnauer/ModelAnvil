@@ -17,6 +17,8 @@ TEACHER, PERSON, UPLOADED, CORRECTED, NOT_RECORDED = 'teacher', 'person', 'uploa
 KINDS = (TEACHER, PERSON, UPLOADED, CORRECTED, NOT_RECORDED)
 VERSION = 1
 MARK = 'row_source'
+#: On a row a person answered after seeing a model's suggestion. It may be trained on, but it can't be a blind test case.
+LED = 'saw_suggestion'
 
 _declared = ContextVar('declared_row_teacher', default=None)
 
@@ -38,11 +40,11 @@ def of_record(record):
     if _declared.get() is None or by not in KINDS:
         return {}
     teacher = record.get('teacher') or (_declared.get()[0]['id'] if by == TEACHER else None)
-    return {MARK: _mark(by, teacher)}
+    return {MARK: _mark(by, teacher, record.get(LED) is True)}
 
 
-def _mark(by, teacher):
-    return {'by': by, **({'teacher': teacher} if teacher and by in (TEACHER, CORRECTED) else {})}
+def _mark(by, teacher, led=False):
+    return {'by': by, **({'teacher': teacher} if teacher and by in (TEACHER, CORRECTED) else {}), **({LED: True} if led else {})}
 
 
 def carried(mark, recorded):
@@ -51,7 +53,7 @@ def carried(mark, recorded):
     by = (mark or {}).get('by')
     if by not in KINDS:
         return {'written_by': UPLOADED if recorded else NOT_RECORDED}
-    return {'written_by': by, **{key: value for key, value in _mark(by, mark.get('teacher')).items() if key != 'by'}}
+    return {'written_by': by, **{key: value for key, value in _mark(by, mark.get('teacher'), mark.get(LED) is True).items() if key != 'by'}}
 
 
 def settle(rows):
@@ -65,7 +67,7 @@ def settle(rows):
 def corrected(row):
     """Mark a row whose answer a person changed. A teacher that wrote it stays on the record, with its terms."""
     metadata = row.get('metadata') or {}
-    row['metadata'] = {**metadata, MARK: _mark(CORRECTED, (metadata.get(MARK) or {}).get('teacher'))}
+    row['metadata'] = {**metadata, MARK: _mark(CORRECTED, (metadata.get(MARK) or {}).get('teacher'), (metadata.get(MARK) or {}).get(LED) is True)}
 
 
 def summary(rows, teachers=(), unmarked=lambda row: UPLOADED):

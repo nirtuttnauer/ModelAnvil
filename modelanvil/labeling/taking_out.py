@@ -13,7 +13,8 @@ from django.db import transaction
 from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.core.ids import uuid7
-from modelanvil.labeling import rooms
+from modelanvil.data import row_sources
+from modelanvil.labeling import rooms, suggesting
 from modelanvil.labeling.models import LabelItem, LabelRoom
 
 FORMATS = {"jsonl": "application/x-ndjson", "csv": "text/csv; charset=utf-8", "coco": "application/json"}
@@ -91,9 +92,11 @@ def trainable(room: LabelRoom) -> str:
     return ""
 
 
-def _examples(room: LabelRoom) -> Iterator[dict[str, str]]:
+def _examples(room: LabelRoom) -> Iterator[dict[str, Any]]:
+    led = suggesting.led_items(room)
     for item in rooms.settled(room).filter(kind=LabelItem.Kind.TEXT).iterator():
-        yield {"prompt": item.text, "response": item.final["labels"][0] if "labels" in item.final else item.final["text"]}
+        yield {"prompt": item.text, "response": item.final["labels"][0] if "labels" in item.final else item.final["text"],
+               "written_by": row_sources.PERSON, **({row_sources.LED: True} if item.pk in led else {})}
 
 
 def _dataset(room: LabelRoom) -> Dataset:
@@ -124,7 +127,8 @@ def as_examples(room: LabelRoom) -> tuple[DatasetRevision, int]:
     upload_staged_artifact(artifact, io.BytesIO(payload), backend=artifact_storage_backend())
     dataset = _dataset(room)
     try:
-        revision = publish_prepared_dataset(dataset, artifact, source_format="training", validation_percent=0, test_percent=0)
+        with row_sources.declared():  # people of this team answered these, and the rows say who saw a suggestion first
+            revision = publish_prepared_dataset(dataset, artifact, source_format="training", validation_percent=0, test_percent=0)
     except DatasetPreparationError as exc:
         raise NothingToTake(str(exc)) from None
     return revision, max(0, len(rows) - MOST_EXAMPLES)

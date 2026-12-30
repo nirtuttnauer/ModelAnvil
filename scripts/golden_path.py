@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 MAX_STEPS = 10
 DEFAULT_STEPS = 3
@@ -256,7 +257,8 @@ def run_steps(directory: Path, steps: int) -> int:
     from modelanvil.identity.models import Project, Tenant
     from modelanvil.jobs.executor import execute_claim
     from modelanvil.jobs.models import JobAttempt, Worker, claim_job
-    from modelanvil.runners.models import TrainingRun
+    from modelanvil.runners.models import TrainingInsight, TrainingRun
+    from modelanvil.runners.training import inside
     from modelanvil.runners.training.executor import training_worker_executor
 
     if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
@@ -302,7 +304,9 @@ def run_steps(directory: Path, steps: int) -> int:
     descriptor = claim_job(worker)
     if not descriptor:
         raise RuntimeError("CPU worker did not claim the training job")
-    outcome = execute_claim(worker, descriptor, training_worker_executor)
+    # A run of a few steps earns no time for a landscape, and here one is wanted: give the first look all it needs.
+    with patch.multiple(inside, FIRST=900.0, FIRST_SHARE=1e9):
+        outcome = execute_claim(worker, descriptor, training_worker_executor)
     run.refresh_from_db()
     if not (outcome.get("committed") and outcome.get("status") == "succeeded" and run.status == "completed" and run.current_step == steps):
         attempt = JobAttempt.all_objects.filter(job_id=run.job_id).order_by("-started_at").first()
@@ -311,6 +315,14 @@ def run_steps(directory: Path, steps: int) -> int:
             f"training did not finish {steps} CPU steps: outcome={outcome} status={run.status} step={run.current_step} error={detail}"
         )
     print(f"completed {run.current_step} SmolLM2-135M CPU LoRA steps", flush=True)
+    rows = TrainingInsight.all_objects.filter(training_run=run)
+    measured = rows.filter(kind="start").first()
+    kinds = list(rows.order_by("step").values_list("kind", "step"))
+    if measured is None or (steps >= 3 and measured.payload["landscape"] != "measured") or not {"layers", "trend"} <= {kind for kind, _ in kinds}:
+        raise RuntimeError(f"The run did not measure what happens inside the model: {kinds}")
+    print(f"measured inside the model: landscape {measured.payload['landscape']}, rows {kinds}", flush=True)
+    for look in rows.filter(kind="look"):
+        print(f"gradient at step {look.step}: promised {look.payload['steep']}, a small step gave {look.payload['checked']}", flush=True)
     from modelanvil.runners.training.hf_runtime import FILE_HASHES, LIMITS
 
     verify_snapshot(directory, FILE_HASHES, LIMITS)
