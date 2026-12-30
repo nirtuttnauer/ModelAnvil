@@ -258,11 +258,14 @@ def _write(build, ctx, step, field, brief, *, seed, taken=lambda: (), pause=lamb
             stopped.append(True)
         return bool(stopped)
 
+    from modelanvil.runners.training.managed import guided_limit, guided_tokenizer
+    # The same count that training makes, so no example passes here and stops the build there.
+    fits, _ = own_data.length_check(guided_tokenizer(), brief['language'], guided_limit())
     done = getattr(build, field)
     try:
         chat = asking.chat_with(ctx, model, seed=asking.build_seed(build) + seed + SEEDS_PER_EXAMPLE * len(done), place=place, beat=lambda: progress.renew(build))
         written = teacher.write_examples(brief, chat, seed=PLAN_SEED + seed, progress=show, cancelled=stop,
-                                         dimensions=build.result.get('dimensions'), done=done, taken=taken)
+                                         dimensions=build.result.get('dimensions'), done=done, taken=taken, fits=fits)
     except teacher.TeacherError as exc:
         raise StepError(str(exc)) from None
     setattr(build, field, written['examples'])

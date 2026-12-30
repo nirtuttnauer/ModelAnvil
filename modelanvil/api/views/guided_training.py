@@ -14,7 +14,7 @@ from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import Role, Project, Tenant, key_project_restriction, role_at_least
 from modelanvil.runners.models import LocalTrainingHost
 from modelanvil.runners.training import hf_runtime
-from modelanvil.runners.training.managed import STARTER_MESSAGES, host_status, prepare_resources, verified_model_directory, recommended_source
+from modelanvil.runners.training.managed import STARTER_MESSAGES, guided_limit, host_status, prepare_resources, verified_model_directory, recommended_source
 
 
 def may_allow_starter_model(request):
@@ -55,7 +55,7 @@ class GuidedOptions(APIView):
             'description': 'An instruction model selected for this computer. Lightweight adapters adapt its answers while keeping the base weights frozen.' if large else 'A small model that already follows instructions. Fine-tuning adapts its answers to your examples.',
             'parameters': 1700000000 if large else 135000000,
             'license': source['license'], 'source': source,
-            'max_examples': hf_runtime.LIMITS['rows'], 'max_tokens': hf_runtime.LIMITS['sequence_tokens'],
+            'max_examples': hf_runtime.LIMITS['rows'], 'max_tokens': guided_limit(),
             'memory_requirements': {'weights_bytes': None, 'training': training_memory_requirements(hf_runtime.RUNTIME_ID, source)}},
             'default_epochs': 3, 'small_adapter_epochs': 6, 'max_steps': 3000})
 
@@ -88,12 +88,12 @@ def preview_training(raw, source_mapping=None):
     prepared, _ = prepare_source(raw, source_format='training', source_mapping=source_mapping, dedup={'exact': True, 'near': False})
     directory = verified_model_directory()
     tokenizer = local_tokenizer(str(directory), hf_runtime.CONTRACT_DIGEST)
-    objectives = set()
+    objectives, limit = set(), guided_limit()
     for number, row in enumerate(prepared['rows'], 1):
         try:
             _, tokens, labels = tokenize_blocks(row['blocks'], tokenizer)
-            if not 2 <= len(tokens) <= hf_runtime.LIMITS['sequence_tokens']:
-                raise ValueError(f'This example contains {len(tokens)} tokens; shorten it to 2–128 tokens. Nothing was truncated.')
+            if not 2 <= len(tokens) <= limit:
+                raise ValueError(f'This example contains {len(tokens)} tokens; shorten it to 2–{limit} tokens. Nothing was truncated.')
         except ValueError as exc:
             raise DatasetPreparationError(f'Example {number}: {exc}') from None
         objectives.add('assistant responses' if labels != tokens else 'all text tokens')

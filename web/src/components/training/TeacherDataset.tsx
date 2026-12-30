@@ -19,7 +19,7 @@ const TARGET_LABEL = { help: 'Should help', decline: 'Should decline', allowed: 
 /** A brief from Describe the model: fills in the form once per `key` and opens the card. */
 export type TeacherPreset = { key: number; mode: TeacherMode; task: string; rules: string; count: number };
 
-export function TeacherDataset({ token, disabled, onUse, preset }: { token: string; disabled?: boolean; onUse(file: File, name: string): void; preset?: TeacherPreset | null }) {
+export function TeacherDataset({ token, disabled, onUse, preset, maxTokens }: { token: string; maxTokens?: number; disabled?: boolean; onUse(file: File, name: string): void; preset?: TeacherPreset | null }) {
   const [models, setModels] = useState<LocalModel[]>([]);
   const [teacher, setTeacher] = useState('');
   const [mode, setMode] = useState<TeacherMode>('assistant');
@@ -58,7 +58,7 @@ export function TeacherDataset({ token, disabled, onUse, preset }: { token: stri
 
   const brief: TeacherBrief = { mode, task, rules, count, offTopicShare: mode === 'assistant' && declines ? 0.25 : 0 };
   const problem = briefProblem(brief);
-  const usable = usableExamples(examples, mode, mode === 'guardrail' && explain);
+  const usable = usableExamples(examples, mode, mode === 'guardrail' && explain, maxTokens);
   const reasons = mode === 'guardrail' && explain;
   const summary = verificationSummary(examples);
   const expected = expectedCounts(dimensions, count);
@@ -152,7 +152,7 @@ export function TeacherDataset({ token, disabled, onUse, preset }: { token: stri
     setMode(undo.mode); setTask(undo.task); setRules(undo.rules); setDeclines(undo.declines); setTemplate(''); setUndo(null);
   }
   function edit(id: string, change: Partial<TeacherExample>) { setExamples(current => current.map(item => item.id === id ? { ...item, ...change } : item)); }
-  function file() { return new File([examplesJsonl(examples, mode, reasons)], 'teacher-examples.jsonl', { type: 'application/x-ndjson' }); }
+  function file() { return new File([examplesJsonl(examples, mode, reasons, maxTokens)], 'teacher-examples.jsonl', { type: 'application/x-ndjson' }); }
   function download() { const url = URL.createObjectURL(file()); const a = document.createElement('a'); a.href = url; a.download = 'teacher-examples.jsonl'; a.click(); URL.revokeObjectURL(url); }
 
   return <Disclosure summary={<span className="teacher-summary"><Sparkles size={16} aria-hidden="true" />Let a bigger model write your examples</span>} variant="card" className="teacher-dataset" ref={card}>
@@ -221,7 +221,7 @@ export function TeacherDataset({ token, disabled, onUse, preset }: { token: stri
         {summary.repeats > 0 && <Stat label="Near-copies skipped" value={summary.repeats} hint="Too close to an earlier example" />}
       </StatRow>
       <ol className="teacher-list">{examples.map(example => {
-        const long = !!example.input && exampleTooLong(example, mode, reasons);
+        const long = !!example.input && exampleTooLong(example, mode, reasons, maxTokens);
         const doubts = example.verdicts.filter(v => v.label !== expectedLabel(example.plan.target));
         return <li key={example.id} className="teacher-item" data-excluded={!example.include || undefined}>
           <div className="teacher-badges">

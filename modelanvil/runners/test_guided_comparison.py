@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from django.test import SimpleTestCase
 
 from modelanvil.runners.eval_worker import evaluation_prompt_format
+from modelanvil.runners.eval_executor import validate_local_suite
 from modelanvil.runners.guided_comparison import cases_from_manifest, normalize_questions
 from modelanvil.runners.training import hf_runtime
 
@@ -44,6 +45,14 @@ class GuidedComparisonTests(SimpleTestCase):
         annotation = cases_from_manifest(prepared)
         self.assertEqual(annotation[0]['input_prompt'], 'Label me')
         self.assertEqual(annotation[0]['slice'], 'held_out')
+
+    def test_a_long_example_that_training_accepts_is_also_tested(self):
+        long = 'Where is my order? ' * 100
+        prepared = {'split_manifest': {'test': ['t1']}, 'rows': [
+            {'sample_id': 't1', 'blocks': [{'role': 'user', 'text': long}, {'role': 'assistant', 'text': 'shipping'}], 'source_group_id': 'g'}]}
+        cases = cases_from_manifest(prepared)
+        self.assertEqual([case['input_prompt'] for case in cases], [long.strip()])
+        validate_local_suite(cases, 'exact_match', {})
 
     def test_confirmed_questions_reject_blank_answers(self):
         with self.assertRaises(ValueError):

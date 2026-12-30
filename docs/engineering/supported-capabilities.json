@@ -25,7 +25,7 @@
       ],
       "remaining": [
         "Acquiring data is distinct from executable model/training compatibility.",
-        "Guided training still limits input to 1000 examples and 128 tokens.",
+        "Guided training still limits input to 1000 examples and 128 tokens, or up to 512 tokens on Apple GPUs with enough memory.",
         "Live Hub transfer and managed-store/private-worker transfer need separate qualification."
       ],
       "production_qualified": false,

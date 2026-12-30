@@ -26,7 +26,7 @@ def acting_for(build):
 def examined(build, asked=None):
     """The rows of the exact dataset version this build was started from, examined for its spec."""
     from modelanvil.data.prepared import prepared_manifest
-    from modelanvil.runners.training.managed import guided_tokenizer
+    from modelanvil.runners.training.managed import guided_limit, guided_tokenizer
     revision = build.source_revision
     if revision is None or revision.manifest_digest != build.source.get('manifest_digest'):
         raise StepError('The version of the examples this build was started from is no longer available.')
@@ -35,7 +35,7 @@ def examined(build, asked=None):
             prepared = prepared_manifest(revision)
     except (ValueError, OSError) as exc:
         raise StepError(f'The examples could not be read. {exc if isinstance(exc, ValueError) else ""}'.strip()) from None
-    return own_data.examine(prepared, build.spec, guided_tokenizer(), asked=asked)
+    return own_data.examine(prepared, build.spec, guided_tokenizer(), asked=asked, limit=guided_limit())
 
 
 def for_training(build):

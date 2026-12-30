@@ -49,7 +49,7 @@ The default model cache follows the selected model: `data/smollm2-1.7b-instruct`
 
 ## Supported scope
 
-The guided path supports two verified instruction snapshots: 1.7B FP32 LoRA on Apple GPUs with at least 32 GiB host RAM and 12 GiB process memory headroom, and 135M FP32 full SFT on the other supported GPUs, up to 1,000 examples, 16 MiB source files, 128 actual tokenizer tokens per example and 1–3,000 updates per run. Oversized examples are refused with repair guidance rather than truncated. The recommended complete passes adapt the instruction model to the dataset without asking users to guess a step count. AdamW uses 2e-4 for the large adapter profile or 2e-5 for the small full-SFT profile, with gradient clipping at norm 1. Only adapter parameters change in the large profile. The GPU installation requirements include the pinned PEFT and Accelerate dependencies. Three spaced checkpoints bound disk use, with the final checkpoint always saved; the checkpoint with the lowest measured validation loss supplies chat and download. A three-step setup check remains an explicit optional choice. Time estimates are approximate, and validation loss does not establish answer accuracy. New workspaces receive a 10,000-step local allowance; existing owner-configured allowances are retained. The advanced training workspace retains the other registered recipes and reference runtimes.
+The guided path supports two verified instruction snapshots: 1.7B FP32 LoRA on Apple GPUs with at least 32 GiB host RAM and 12 GiB process memory headroom, and 135M FP32 full SFT on the other supported GPUs, up to 1,000 examples, 16 MiB source files, 128 actual tokenizer tokens per example (more where it was measured, see [Longer examples](#longer-examples)) and 1–3,000 updates per run. Oversized examples are refused with repair guidance rather than truncated. The recommended complete passes adapt the instruction model to the dataset without asking users to guess a step count. AdamW uses 2e-4 for the large adapter profile or 2e-5 for the small full-SFT profile, with gradient clipping at norm 1. Only adapter parameters change in the large profile. The GPU installation requirements include the pinned PEFT and Accelerate dependencies. Three spaced checkpoints bound disk use, with the final checkpoint always saved; the checkpoint with the lowest measured validation loss supplies chat and download. A three-step setup check remains an explicit optional choice. Time estimates are approximate, and validation loss does not establish answer accuracy. New workspaces receive a 10,000-step local allowance; existing owner-configured allowances are retained. The advanced training workspace retains the other registered recipes and reference runtimes.
 
 The local Apple GPU run, independently loaded export, browser chat and regression results are recorded in the [acceptance report](verification/guided-fine-tuning-2026-10-13/report.md).
 The [fresh account browser retest](verification/first-user-retest-2026-10-13/report.md) covers UI signup, ordinary CSV, two local GPU runs, follow-up chat and the subsequent usability fixes.
@@ -68,3 +68,24 @@ DATABASE_NAME=storage/guided-local/modelanvil.sqlite3 MODELANVIL_ARTIFACT_ROOT="
 The existing Vite server for this instance uses `VITE_API_URL=http://127.0.0.1:8010` and port 5180. This startup configuration belongs to the installation owner; users create accounts and train through the browser.
 
 Password reset codes and invitation codes are consumed atomically and cannot be reused. A successful password reset revokes all existing API keys and browser sessions created by that account before issuing a fresh browser session. With DEBUG off, reset requests return the same response for known and unknown addresses. Email delivery remains unconfigured; development-only reset codes are never returned in production.
+
+## Longer examples
+
+The limit is 128 tokens unless `docs/engineering/verification/guided-length-2026-12-30/report.json` allows more. `scripts/measure_guided_length.py` writes that report: for each model and length it runs the app's own update step and one look of the view inside a training (which scores several examples at once), saves the weights, loads them back and compares every byte, three times in separate processes. `modelanvil/runners/training/gpu_envelope.py` reads it with these rules:
+
+- It counts only for the kind of GPU it was measured on, the pinned packages and the pinned weights. Anything else leaves 128.
+- A length counts when all its runs passed and every shorter length passed too.
+- A run needs the measured peak plus a quarter. The limit is the longest length that needs at most half of the computer's memory.
+- When a dataset's longest example is above 128 tokens, preflight checks the free GPU memory for that length and refuses the run with the number it needs.
+- Training with a teacher model in memory (distillation) keeps 128, because that was not measured. So do the MLX runtime and other GPUs.
+
+The [report of 30 December 2026](verification/guided-length-2026-12-30/report.json) comes from one Apple Mac with 48 GB of memory. All 18 runs passed:
+
+| Model | 128 tokens | 256 tokens | 512 tokens | Limit by the computer's memory |
+|---|---|---|---|---|
+| SmolLM2-135M, full fine-tuning | 6.4 GiB, 0.97 s a step | 9.4 GiB, 1.01 s | 11.1 GiB, 1.11 s | 512 from 32 GB, 256 on 24 GB, 128 below |
+| SmolLM2-1.7B, adapter | 9.1 GiB, 0.76 s a step | 10.3 GiB, 1.16 s | 10.3 GiB, 1.72 s | 512 from 32 GB, the least this model needs |
+
+Memory is the highest that PyTorch held on the GPU, cached memory included. Other programs were running, so the times are rough. Lengths above 512 were not measured, and none of this says how good a model gets.
+
+`managed.guided_limit()` is the one number that the options, previews, build plans and builds show and use. Nothing is ever shortened to fit. The comparison after a fine-tune takes messages of up to 4,096 characters, so long held-out examples are tested too.

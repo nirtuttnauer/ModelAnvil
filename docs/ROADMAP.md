@@ -5,7 +5,7 @@
 ## Current release sequence
 
 1. Keep one ledger and make browser evidence labels use it.
-2. Raise a SmolLM2 token envelope only after `scripts/measure_sequence_envelope.py` writes a valid report. The guided GPU wall stays 128 tokens until a GPU measurement exists.
+2. Raise a SmolLM2 token envelope only after `scripts/measure_sequence_envelope.py` writes a valid report. The guided GPU limit is 128 tokens, and up to 512 on Apple GPUs, where it was measured. Other GPUs stay at 128 until `scripts/measure_guided_length.py` has run on them.
 3. Ship the decision report, three playbooks, and development-case exclusion.
 4. Qualify the single-host install named in [installation qualification](engineering/installation-qualification.md). Do not claim a recovery time.
 5. Leave customer discovery and paid packaging gated on observed human pilots.

@@ -124,7 +124,7 @@ export function GuidedDecision({ token, runId }: { token: string; runId: string 
       </> : <>
         <p>This dataset has no held-out questions. Confirm a short list and the answers you expect.</p>
         {questions.map((question, index) => <div key={index} data-ui="field-grid">
-          <TextControl label={`Question ${index + 1}`} value={question.input_prompt} maxLength={1024} disabled={busy} onChange={event => setQuestions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, input_prompt: event.target.value } : item))} />
+          <TextControl label={`Question ${index + 1}`} value={question.input_prompt} maxLength={4096} disabled={busy} onChange={event => setQuestions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, input_prompt: event.target.value } : item))} />
           <TextControl label={`Expected answer ${index + 1}`} value={question.expected_output} maxLength={4096} disabled={busy} onChange={event => setQuestions(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, expected_output: event.target.value } : item))} />
         </div>)}
         <div data-ui="actions"><Button type="button" disabled={busy || questions.length >= 8} onClick={() => setQuestions(current => [...current, { input_prompt: '', expected_output: '' }])}>Add a question</Button></div>

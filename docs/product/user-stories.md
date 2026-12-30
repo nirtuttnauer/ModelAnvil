@@ -448,7 +448,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - A teacher model is used only when a label has fewer than 8 rows left to train on. It writes training rows only, never test cases, and is never shown my rows. When nothing is missing, no chat model is needed.
 - The build shows the dataset and version it used, and counts every row: trained on, blind test, left out and why, and added by a teacher model. A later version of the dataset does not change it.
 - "Build without them" goes back to a build from the description alone.
-- **Limit:** a message and its answer must fit in 128 tokens, about 410 characters in English and less in other languages. Longer rows are left out and listed.
+- **Limit:** a message and its answer must fit in one training example: 128 tokens, about 410 characters in English and less in other languages, or up to 512 tokens on an Apple Mac with enough memory. The plan shows the number. Longer rows are left out and listed.
 
 ### FT-20 Build the next version from corrections
 **As a** person whose model is in use, **I want** to turn its mistakes into a better version **so that** I improve it without starting over.

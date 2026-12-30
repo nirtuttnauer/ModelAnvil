@@ -27,6 +27,7 @@ from modelanvil.identity.models import check_resource_access
 from modelanvil.runners import disk_space
 from modelanvil.runners.training.runtime import digest, read_artifact, _locked_live_run, _finalize_worker_job
 from modelanvil.runners.training import early_stopping as stopping
+from modelanvil.runners.training import gpu_envelope
 from modelanvil.runners.training import distillation as distillation_rules
 from modelanvil.runners.training.inside import Inside
 from modelanvil.runners.training.distillation import validate_spec as validate_distillation
@@ -76,6 +77,11 @@ CONTRACT_DIGEST = digest(CONTRACT)
 MPS_MEMORY_FRACTION = 0.9
 
 
+def sequence_limit(source, *, backend, memory_bytes):
+    """The longest training example, in tokens, for this model on this computer. Above 128 only where it was measured."""
+    return gpu_envelope.limit(large=source == LARGE_GUIDED_SOURCE, backend=backend, memory_bytes=memory_bytes)
+
+
 def validate_options(*, precision='fp32', adapter=None, quantization=None, recipe_type='full_sft'):
     allowed = (None, 'lora') if recipe_type == 'lora_adapter' else (None, 'none')
     if precision != 'fp32' or adapter not in allowed or quantization not in (None, 'none'):
@@ -122,7 +128,7 @@ def runner_manifest():
 
 def build_digest():
     root = Path(__file__).parent
-    paths = [root / name for name in ['hf_runtime.py', 'inside.py', 'runtime.py', 'executor.py', 'registry.py', 'admission.py', 'launch.py']]
+    paths = [root / name for name in ['hf_runtime.py', 'inside.py', 'runtime.py', 'executor.py', 'registry.py', 'admission.py', 'launch.py', 'gpu_envelope.py']]
     paths.extend(root.parents[1] / name for name in ('accelerators.py', 'device_admission.py', 'data/training_import.py', 'data/continued_corpus.py', 'jobs/models.py', 'runners/training/preflight_report.py'))
     return hashlib.sha256(b''.join(p.read_bytes() for p in paths)).hexdigest()
 
@@ -356,7 +362,7 @@ def _training_samples(dataset, tokenizer, tenant, project, *, split='train', seq
         raise ValueError('Protected split contamination or duplicate train identifiers; republish the dataset.')
     selected = splits.get(split, [])
     seen, samples, groups = set(), [], {}
-    for row in rows:
+    for number, row in enumerate(rows, 1):
         validate_envelope(row)
         identifier = row['sample_id']
         if identifier in seen:
@@ -373,7 +379,7 @@ def _training_samples(dataset, tokenizer, tenant, project, *, split='train', seq
         text, ids, labels = tokenize_blocks(row['blocks'], tokenizer)
         token_limit = LIMITS['sequence_tokens'] if sequence_tokens is None else sequence_tokens
         if not text or not 2 <= len(ids) <= token_limit:
-            raise ValueError(f'Prepare nonempty samples of 2–{token_limit} actual tokenizer tokens; samples are never truncated.')
+            raise ValueError(f'Example {number} has {len(ids)} tokens; use 2–{token_limit} actual tokenizer tokens. Examples are never truncated.')
         samples.append({'sample_id': identifier, 'text': text, 'token_ids': ids, **({'labels': labels} if labels != ids else {}),
             **({'source_revision':row['metadata']['mixture_source_revision']} if prepared.get('recipe',{}).get('version') == 'modelanvil.continued-corpus.v1' and row.get('metadata',{}).get('mixture_source_revision') else {})})
     if (not samples and split == 'train') or (set(train) | set(held)) - seen:
@@ -443,15 +449,23 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
         raise ValueError('Free the training worker slot before launching.')
     if require_capacity and not device_available(worker.capabilities['gpu_device']):
         raise ValueError('The selected local device is busy; retry preflight when it finishes.')
+    longest_allowed = profile.LIMITS['sequence_tokens']
+    if guided and not distillation:  # only the guided models were measured, and a teacher in memory was not part of it
+        longest_allowed = sequence_limit(source, backend=observed['device']['backend'], memory_bytes=worker.capabilities['memory_bytes'])
     with staged_files(files, tenant, project) as directory:
         spec = _tokenizer(directory)
         config = json.loads((directory / 'config.json').read_text())
         if len(spec) != tokenizer.vocabulary_size or config['vocab_size'] != tokenizer.vocabulary_size:
             raise ValueError('Tokenizer vocabulary does not match the pinned transformer.')
-        samples, splits = _training_samples(dataset, spec, tenant, project, sequence_tokens=profile.LIMITS['sequence_tokens'])
+        samples, splits = _training_samples(dataset, spec, tenant, project, sequence_tokens=longest_allowed)
         if guided and tokenizer.chat_template != spec.chat_template:
             raise ValueError('The instruction model requires its verified native chat template.')
-        validation = _training_samples(dataset, spec, tenant, project, split='validation', sequence_tokens=profile.LIMITS['sequence_tokens'])[0] if guided or recipe_type == 'continued_pretraining' else []
+        validation = _training_samples(dataset, spec, tenant, project, split='validation', sequence_tokens=longest_allowed)[0] if guided or recipe_type == 'continued_pretraining' else []
+    longest = max(len(sample['token_ids']) for sample in [*samples, *validation])
+    needed = gpu_envelope.memory_for(longest, large=large_guided, backend=observed['device']['backend']) if longest_allowed > LIMITS['sequence_tokens'] else 0
+    if needed and memory_observation(worker.capabilities['gpu_device'])['headroom_bytes'] < needed:
+        raise ValueError(f'The longest example has {longest} tokens, which needs {needed / 1024**3:.1f} GiB of free GPU memory. '
+                         'Close other apps that use the GPU, or shorten the longest examples.')
     pins = {'runtime': profile.RUNTIME_ID, 'contract_digest': profile.CONTRACT_DIGEST, 'build_digest': profile.build_digest(),
             'dataset_id': str(dataset.revision_id), 'dataset_digest': dataset.manifest_digest,
             'base_id': str(base.model_version_id), 'base_artifact_id': str(artifact.artifact_id),
@@ -705,7 +719,9 @@ def training_sample_index(step, count, pins):
     return order[offset]
 
 
-def _run_update_step(model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step, inside):
+def _run_update_step(model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step, inside, recorded=True):
+    """One optimizer step. ``recorded`` steps also score the sample again afterwards. The others skip that extra pass, because
+    only a checkpoint's metrics are kept; weights that stopped being finite are then refused by the next step's loss."""
     import torch
 
     ids = torch.tensor([sample['token_ids']], device=device, dtype=torch.long)
@@ -738,10 +754,12 @@ def _run_update_step(model, optimizer, trainable, sample, device, backend, teach
     torch.nn.utils.clip_grad_norm_(trainable, 1.0)
     optimizer.step()
     inside.moved(step, optimizer)
-    with torch.no_grad():
-        post_loss = model(input_ids=ids, labels=labels).loss.item()
-    if not torch.isfinite(torch.tensor(post_loss)).item():
-        raise ValueError('Training update produced non-finite loss.')
+    post_loss = None
+    if recorded:
+        with torch.no_grad():
+            post_loss = model(input_ids=ids, labels=labels).loss.item()
+        if not math.isfinite(post_loss):
+            raise ValueError('Training update produced non-finite loss.')
     if backend != 'cpu':
         api.synchronize() if backend == 'mps' else api.synchronize(device)
 
@@ -903,14 +921,15 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                 if run.recipe_type == 'continued_pretraining':
                     _check_corpus(run)
                 sample = inputs['samples'][training_sample_index(step, len(inputs['samples']), pins)]
+                checkpoint_due = step == run.total_steps or not step % pins.get('checkpoint_interval', 1)
                 metrics = _run_update_step(
-                    model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step, inside,
+                    model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step, inside, checkpoint_due,
                 )
                 inside.after(step)
                 for key in ('training_pairs', 'cpu_seconds', 'engine_wall_seconds'):
                     window[key] += metrics[key]
                 window['updates'] += 1
-                if step % pins.get('checkpoint_interval', 1) and step != run.total_steps:
+                if not checkpoint_due:
                     continue
                 metrics.update({key: window[key] for key in ('training_pairs', 'cpu_seconds', 'engine_wall_seconds')}, updates_since_checkpoint=window['updates'])
                 metrics['tokens_per_second'] = window['training_pairs'] / window['engine_wall_seconds']

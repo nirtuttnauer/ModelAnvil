@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  agreed, answerMessages, briefProblem, cleanMessage, completionText, datasetName, dimensionMessages, exampleTooLong, examplesJsonl,
+  agreed, answerMessages, briefProblem, cleanMessage, completionText, datasetName, dimensionMessages, exampleCharacterLimit, exampleTooLong, examplesJsonl,
   expectedLabel, generatorMessages, judgeMessages, objections, parseDimensions, parseVerdict, planSamples, usableExamples, verificationSummary,
 } from '../src/api/teacher-data.ts';
 
@@ -69,6 +69,15 @@ test('writes guardrail labels and assistant answers as chat JSONL', () => {
   const qa = [row('1', 'help', 'Why is my bill high?', 'Roaming was added.'), row('2', 'help', 'Long', 'x'.repeat(500)), row('3', 'help', 'Pending', '')];
   assert.equal(exampleTooLong(qa[1], 'assistant'), true);
   assert.deepEqual(usableExamples(qa, 'assistant').map(r => r.id), ['1']);
+});
+
+test('the room for one example follows the server and the language', () => {
+  const long = row('1', 'help', 'x'.repeat(1500), 'Yes.'), hebrew = row('2', 'help', 'ש'.repeat(200), 'כן');
+  assert.equal(exampleTooLong(long, 'assistant'), true);
+  assert.equal(exampleTooLong(long, 'assistant', false, 512), false);
+  assert.equal(exampleTooLong(hebrew, 'assistant'), true);
+  assert.equal(exampleTooLong(hebrew, 'assistant', false, 512), false);
+  assert.deepEqual(['hello', 'größe', 'שלום'].map(text => exampleCharacterLimit(text)), [410, 240, 80]);
 });
 
 test('summarises verification and names datasets', () => {

@@ -106,7 +106,7 @@ export const evaluationFields: FormField[] = [
   { key: 'case_id', label: 'Case ID', required: true, maxLength: 128 },
   { key: 'source_group_id', label: 'Source group', required: true, maxLength: 128, defaultValue: 'held-out', help: 'Cases that share a source stay in one group. This group must stay out of training.' },
   { key: 'slice', label: 'Slice', maxLength: 64, defaultValue: 'general' },
-  { key: 'input_prompt', label: 'Input prompt', multiline: true, required: true, allowEmpty: true, maxLength: 1024, defaultValue: '' },
+  { key: 'input_prompt', label: 'Input prompt', multiline: true, required: true, allowEmpty: true, maxLength: 4096, defaultValue: '' },
   { key: 'expected_output', label: 'Expected response', multiline: true, required: true, allowEmpty: true, maxLength: 4096, defaultValue: '' },
 ];
 export const preferenceFields: FormField[] = [

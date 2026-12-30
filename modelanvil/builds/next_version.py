@@ -196,7 +196,7 @@ def plan_for(model, *, settled=None, more_rows=0, teacher=None):
 
     ``digest`` names exactly this plan; ``start`` refuses any other. ``teacher`` is a choice from ``teachers.choose``."""
     from modelanvil.runners import model_spec
-    from modelanvil.runners.training.managed import guided_tokenizer, host_status
+    from modelanvil.runners.training.managed import guided_limit, guided_tokenizer, host_status
     base = base_of(model)
     if base is None:
         raise NextVersionError('This model has no finished version to start from yet.')
@@ -205,7 +205,7 @@ def plan_for(model, *, settled=None, more_rows=0, teacher=None):
     if not base.test_cases:
         raise NextVersionError(f'Version {base.version} has no blind test, so a next version could not be compared with it.')
     spec, revision, rows = base.spec, *rows_behind(base)
-    fits, _ = own_data.length_check(guided_tokenizer(), spec['language'])
+    fits, _ = own_data.length_check(guided_tokenizer(), spec['language'], guided_limit())
     tested, compared = fixed_tests.kept_apart(base), opponent_of(model)
     made = combine(rows, wanted_fixes(model, base), version=base.version, tested=tested, settled=settled or {}, fits=fits, sorting=spec['task'] in own_data.SORTING)
     fill, cases = extra_rows(spec, more_rows), fixed_tests.cases_of(base.test_version) if base.test_version_id else base.test_cases

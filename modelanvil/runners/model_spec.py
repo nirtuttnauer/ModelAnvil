@@ -50,9 +50,9 @@ LANGUAGE_EVIDENCE = {
     'Hebrew': ('not_tested', 'One build in Hebrew is recorded. It stopped before training, because 41 of its 48 examples were too long. '
                              f'{_ENGLISH_CHECKS}'),
 }
-# About how many characters of one message fit in a training example, from docs/engineering/language-evidence.md.
-# Training refuses a longer example instead of cutting it, so one long message stops the build.
-MESSAGE_ROOM = {'English': 410, 'Hebrew': 80, 'Spanish': 240, 'German': 240}
+# About how many characters one token holds, from docs/engineering/language-evidence.md, and the tokens of the model's own wrapping.
+CHARACTERS_PER_TOKEN = {'English': 4.28, 'Hebrew': 0.84, 'Spanish': 2.51, 'German': 2.51}
+WRAPPING_TOKENS = 32
 
 LANGUAGES = {
     'english': 'English', 'hebrew': 'Hebrew', 'arabic': 'Arabic', 'spanish': 'Spanish', 'german': 'German',
@@ -287,12 +287,12 @@ def _backend(device):
 
 
 def guided_base():
-    """The model this computer fine-tunes in the guided path (and in builds), as ``{'name', 'parameters'}``."""
+    """The model this computer fine-tunes in the guided path (and in builds), and the longest example it takes: ``{'name', 'parameters', 'tokens'}``."""
     from modelanvil.runners.training import hf_runtime
-    from modelanvil.runners.training.managed import recommended_source
+    from modelanvil.runners.training.managed import guided_limit, recommended_source
     source = recommended_source()
     large = source == hf_runtime.LARGE_GUIDED_SOURCE
-    return {'name': source['repo_id'].split('/')[-1], 'parameters': 1_710_000_000 if large else 135_000_000}
+    return {'name': source['repo_id'].split('/')[-1], 'parameters': 1_710_000_000 if large else 135_000_000, 'tokens': guided_limit()}
 
 
 def is_preview(task):
@@ -300,15 +300,21 @@ def is_preview(task):
     return task not in SUPPORTED_JOBS
 
 
-def language_evidence(language):
-    """What is known about building in this language: ``{'language', 'level', 'note', 'message_characters'}``."""
-    known = {name.lower(): name for name in (*MESSAGE_ROOM, *LANGUAGE_EVIDENCE)}
+def message_room(language, tokens):
+    """About how many characters of one message fit in a training example of ``tokens``, or None for a language nobody counted."""
+    per_token = CHARACTERS_PER_TOKEN.get(language)
+    return int((tokens - WRAPPING_TOKENS) * per_token) // 10 * 10 if per_token else None
+
+
+def language_evidence(language, tokens=128):
+    """What is known about building in this language: ``{'language', 'level', 'note', 'message_characters'}``. ``tokens`` is the longest training example."""
+    known = {name.lower(): name for name in (*CHARACTERS_PER_TOKEN, *LANGUAGE_EVIDENCE)}
     name = known.get(language.strip().lower(), language.strip())
     level, note = LANGUAGE_EVIDENCE.get(name) or (
         'not_tested', f'No build in {name} has been recorded, so nobody knows how well it works. {_ENGLISH_CHECKS}')
-    room = MESSAGE_ROOM.get(name)
+    room = message_room(name, tokens)
     if room:
-        note += f' Messages of up to about {room} characters fit in training; a longer one stops the build.'
+        note += f' Messages of up to about {room} characters fit in training; longer ones are left out.'
     return {'language': name, 'level': level, 'note': note, 'message_characters': room}
 
 
@@ -465,7 +471,7 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='never
                            + '. A tenth of them only check its progress.')
     different = compare(spec, base) + ([own['difference']] if own and own['difference'] else [])
     return {'base_model': base, 'support': {'level': 'preview' if preview else 'supported', 'reason': PREVIEW_REASON.get(spec['task'], '') if preview else ''},
-            'comparison': different, 'language': language_evidence(spec['language']),
+            'comparison': different, 'language': language_evidence(spec['language'], base.get('tokens', 128)),
             'teacher': teacher, 'advice': advice, 'writing': write, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
 
 

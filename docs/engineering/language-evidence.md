@@ -1,6 +1,6 @@
 # What we know about each language
 
-A build trains a SmolLM2 model, which learned mostly from English text. This page records what has been measured for other languages. The app shows the same facts beside the build plan (`LANGUAGE_EVIDENCE` and `MESSAGE_ROOM` in `modelanvil/runners/model_spec.py`).
+A build trains a SmolLM2 model, which learned mostly from English text. This page records what has been measured for other languages. The app shows the same facts beside the build plan (`LANGUAGE_EVIDENCE` and `message_room` in `modelanvil/runners/model_spec.py`).
 
 | Language | Build result | Messages that fit | Characters that fit |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ A build trains a SmolLM2 model, which learned mostly from English text. This pag
 
 ## How much text fits
 
-Training allows 128 tokens for one example. The model's own wrapping takes 32 of them and the longest label takes 2. The rest is for the message. An example that is too long is refused, never cut, so one long message stops the build at the training step.
+Training allows 128 tokens for one example, and up to 512 on an Apple Mac with enough memory ([Longer examples](guided-fine-tuning.md#longer-examples)). The builds on this page were made with 128. The model's own wrapping takes 32 of them and the longest label takes 2. The rest is for the message. An example that is too long is never cut. A build leaves it out, or asks the teacher model for a shorter one.
 
 The same message takes about 3.8 times as many tokens in Hebrew as in English, 1.8 times in Spanish and 2.0 times in German. Characters that fit are averages over these messages, rounded down; a message full of rare words or numbers can need more room.
 
