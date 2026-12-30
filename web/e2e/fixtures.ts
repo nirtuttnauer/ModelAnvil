@@ -102,6 +102,12 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
+  // Pages keep polling, so a stand-in can still be reading an answer when a test ends. Closing the browser then
+  // throws that answer away, which failed a test that had passed. Errors during the test itself still count.
+  page: async ({ page }, use) => {
+    await use(page);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  },
   devPage: async ({ page }, use) => {
     await page.addInitScript((key) => {
       if (!sessionStorage.getItem('e2e-signed-in')) {
