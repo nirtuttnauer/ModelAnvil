@@ -1,9 +1,13 @@
-import { t } from '../i18n/index.ts';
+type Fault = { code?: string; message?: string; details?: { code?: string; message?: string }[] };
+let faultWords: (code: string) => string | null = () => null;
+/** Sets the words, in the person's language, for errors the server marks with a code. This file imports no package, so it asks. */
+export function onFault(words: (code: string) => string | null): void { faultWords = words; }
 
-/** A server error the app says in the person's language: the drive with the model files is not connected. */
+/** The words for an error with a code, or null to say it the way the server does. */
 export function knownFault(error: unknown): string | null {
-  const fault = error as { code?: string; details?: { code?: string }[] } | null | undefined;
-  return fault?.code === 'files_away' || (Array.isArray(fault?.details) && fault.details.some(detail => detail?.code === 'files_away')) ? t('files.awayError') : null;
+  const fault = error as Fault | null | undefined;
+  const marked = [fault, ...(Array.isArray(fault?.details) ? fault.details : [])].find(item => item?.code === 'files_away');
+  return marked ? faultWords('files_away') ?? marked.message ?? null : null;
 }
 
 export class ApiRequestError extends Error {

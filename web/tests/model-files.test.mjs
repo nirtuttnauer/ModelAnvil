@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apiRequest } from '../src/api/client.ts';
+import { apiRequest, onFault } from '../src/api/client.ts';
 import { askOnce, streamCompletion } from '../src/api/inference.ts';
 import { formatDiskBytes } from '../src/api/system-monitor.ts';
-import { setLocale } from '../src/i18n/index.ts';
+import { setLocale, t } from '../src/i18n/index.ts';
 import { modelFilesNotice, nextFilesPoll } from '../src/components/shell/modelFilesStatus.ts';
 
 const quiet = { connected: true, can_move: true, ready: null, operation: null, outcome: null };
@@ -37,11 +37,13 @@ test('a missing drive is named in the language of the person, whatever they aske
   const real = globalThis.fetch;
   setLocale('he'); globalThis.fetch = refused;
   try {
+    await assert.rejects(apiRequest('/api/v1/models/', 'key'), { message: 'English.' }); // not "Request failed (HTTP 503)"
+    onFault(code => code === 'files_away' ? t('files.awayError') : null);
     const said = { message: 'הכונן שבו נמצאים קובצי המודלים לא מחובר. חברו אותו ונסו שוב.' };
     const signal = new AbortController().signal, nothing = () => {};
     await assert.rejects(apiRequest('/api/v1/models/', 'key'), said);
     await assert.rejects(askOnce('key', { model: 'm', message: 'x', max_tokens: 1, temperature: 0 }, signal, refused), said);
     await assert.rejects(streamCompletion('key', {}, signal, nothing, nothing, refused), said);
     await assert.rejects(streamCompletion('key', {}, signal, nothing, nothing, cutOff), said);
-  } finally { globalThis.fetch = real; setLocale('en'); }
+  } finally { globalThis.fetch = real; setLocale('en'); onFault(() => null); }
 });

@@ -37,7 +37,7 @@ import { UpdateBanner } from './components/shell/UpdateBanner';
 import { ConnectionKeyPanel } from './components/shell/ConnectionKey';
 import { BackupNotice, BackupPanel, useDesktopBackup } from './components/shell/Backup';
 import { ModelFilesNotice, ModelFilesPanel, useModelFiles } from './components/shell/ModelFiles';
-import { apiPage, apiRequest, ApiRequestError, errorMessage, setActiveProjectId } from './api/client';
+import { apiPage, apiRequest, ApiRequestError, errorMessage, onFault, setActiveProjectId } from './api/client';
 import { connectedWorkspaces, connectKey, otherSignIn, rememberedProject, rememberedSignIn, rememberProject, rememberSignIn, resumeSignIn } from './api/sign-in';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
@@ -64,6 +64,8 @@ import {
   type Page,
 } from './app/navigation';
 import { PageRouter } from './app/PageRouter';
+
+onFault(code => code === 'files_away' ? t('files.awayError') : null);
 
 interface Organization {
   tenant_id: string;
