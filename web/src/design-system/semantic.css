@@ -143,6 +143,7 @@
   --live-6: #0369a1;
   --live-7: #a16207;
   --live-on: #ffffff;
+  --paper: #ffffff;                 /* under drawings people bring, which are made for white paper, in both themes */
   --chart-grid: var(--color-border);
   /* Layout */
   --rail-width: 232px;
