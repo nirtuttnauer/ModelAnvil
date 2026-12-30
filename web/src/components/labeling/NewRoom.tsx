@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
 import { Files, X } from 'lucide-react';
 import { Button, Checkbox, Notice, SegmentedControl, Select, TextControl } from '../ui';
-import { addFiles, addTexts, openRoom, slotOf, splitLabels, type Added, type Room, type Tool } from '../../api/labeling';
+import { addFiles, addTexts, freeName, openRoom, slotOf, splitLabels, type Added, type Room, type Tool } from '../../api/labeling';
 import { errorMessage } from '../../api/client';
 import { t, tp } from '../../i18n';
 
@@ -53,17 +53,26 @@ export function NeededSelect({ value, onChange }: { value: number; onChange: (va
     options={[1, 2, 3, 4, 5].map(count => ({ value: String(count), label: tp('label.people', count) }))} />;
 }
 
-const roomName = (brought: Brought) => brought.files.length === 1 ? brought.files[0].name.replace(/\.[^.]+$/, '').slice(0, 120) : t('label.newName');
+/** What a room is called until somebody names it: its question, or else what is in it. */
+function roomName(question: string, brought: Brought): string {
+  const asked = question.trim().replace(/[?？؟¿]+/g, '').trim();
+  if (asked) return asked;
+  const files = brought.files.filter(file => file.size);
+  const first = ((files[0] ?? brought.files[0])?.name.replace(/(.)\.[^.]+$/, '$1') ?? brought.texts[0] ?? '').slice(0, 60).trim(), more = files.length + brought.texts.length - 1;
+  return more > 0 ? tp('label.nameMore', more, { first }) : first;
+}
 
 /** One short form: a question, the labels, and off you go. */
-export function NewRoom({ token, brought, onOpened, onCancel }: { token: string; brought: Brought; onOpened: (room: Room, added: Added) => void; onCancel: () => void }) {
-  const [name, setName] = useState(() => roomName(brought)), [question, setQuestion] = useState(''), [tool, setTool] = useState<Tool>('choose');
+export function NewRoom({ token, brought, taken, onOpened, onCancel }: { token: string; brought: Brought; taken: string[]; onOpened: (room: Room, added: Added) => void; onCancel: () => void }) {
+  const [named, setNamed] = useState<string | null>(null), [question, setQuestion] = useState(''), [tool, setTool] = useState<Tool>('choose');
   const [labels, setLabels] = useState<string[]>([]), [several, setSeveral] = useState(false), [needed, setNeeded] = useState(1);
   const [done, setDone] = useState(-1), [error, setError] = useState(''), opened = useRef<Room | null>(null);
+  const name = named ?? freeName(roomName(question, brought), taken);
+  const empty = brought.files.filter(file => !file.size).length, usable = broughtCount(brought) - empty;
   const missing = tool === 'choose' ? 2 - labels.length : tool === 'mark' ? 1 - labels.length : 0;
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setError(''); setDone(0);
+    setError(''); setDone(0); setNamed(name);
     try {
       // A second try after a failed upload goes on in the same room.
       const room = opened.current ??= await openRoom(token, { name: name.trim(), question: question.trim() || t(`label.ask.${tool}`), tool, labels: tool === 'write' ? [] : labels, several: tool === 'choose' && several, answers_needed: needed, guide: '' });
@@ -71,15 +80,15 @@ export function NewRoom({ token, brought, onOpened, onCancel }: { token: string;
     } catch (e) { setError(errorMessage(e)); setDone(-1); }
   }
   return <form className="label-new" onSubmit={submit}>
-    <p className="label-brought">{tp('label.brought', broughtCount(brought))}</p>
+    <p className="label-brought">{usable > 0 && tp('label.brought', usable)}{empty > 0 && ` ${tp('label.emptyFiles', empty)}`}</p>
     <TextControl label={t('label.question')} placeholder={t(`label.ask.${tool}`)} value={question} onChange={event => setQuestion(event.target.value)} maxLength={500} autoFocus />
     <div className="label-field"><SegmentedControl<Tool> label={t('label.how')} value={tool} onChange={setTool}
       options={(['choose', 'mark', 'write'] as const).map(value => ({ value, label: t(`label.tool.${value}`) }))} /><small>{t(`label.toolHint.${tool}`)}</small></div>
     {tool !== 'write' && <LabelsField labels={labels} onChange={setLabels} />}
     {tool === 'choose' && <Checkbox label={t('label.several')} checked={several} onChange={event => setSeveral(event.target.checked)} />}
-    <div className="label-row"><TextControl label={t('label.name')} value={name} onChange={event => setName(event.target.value)} maxLength={120} required /><NeededSelect value={needed} onChange={setNeeded} /></div>
+    <div className="label-row"><TextControl label={t('label.name')} value={name} onChange={event => setNamed(event.target.value)} maxLength={120} required /><NeededSelect value={needed} onChange={setNeeded} /></div>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
-    <div className="label-actions"><Button type="submit" variant="primary" disabled={done >= 0 || !name.trim() || missing > 0}>{t('label.start')}</Button>
+    <div className="label-actions"><Button type="submit" variant="primary" disabled={done >= 0 || !usable || !name.trim() || missing > 0}>{t('label.start')}</Button>
       <Button type="button" variant="quiet" disabled={done >= 0} onClick={onCancel}>{t('common.cancel')}</Button>
       {done >= 0 ? <span role="status">{t('label.adding', { done, all: broughtCount(brought) })}</span> : missing > 0 && <span>{tp('label.missing', missing)}</span>}</div>
   </form>;

@@ -84,6 +84,12 @@ export function batches(files: File[]): File[][] {
   return result;
 }
 
+/** The name, or with a number behind it when another room already has it. */
+export function freeName(wanted: string, taken: string[]): string {
+  const name = wanted.trim().slice(0, 110).trim(), used = new Set(taken.map(one => one.trim().toLowerCase()));
+  for (let number = 1; ; number++) { const tried = number === 1 ? name : `${name} ${number}`; if (!used.has(tried.toLowerCase())) return tried; }
+}
+
 const nothing = (): Added => ({ added: 0, repeated: 0, refused: [], columns: [], column: '' });
 export async function addFiles(token: string, id: string, files: File[], onProgress: (done: number) => void = () => {}): Promise<Added> {
   const total = nothing();

@@ -33,7 +33,7 @@ class LocalTeacherTests(SimpleTestCase):
 
     def test_this_computer_uses_its_largest_untrained_model_and_warns_when_it_is_the_trained_one(self):
         local = [{'id': 'small', 'name': 'SmolLM2-360M-Instruct'}, {'id': 'big', 'name': 'SmolLM2-1.7B-Instruct'},
-                 {'id': 'mine', 'name': 'triage-7B', 'training_run_id': 'r1'}, {'id': 'triage', 'name': 'triage-7B', 'deployment': {'name': 'triage'}}]
+                 {'id': 'mine', 'name': 'triage-7B', 'training_run_id': 'r1'}, {'id': 'built', 'name': 'sorter-7B', 'made_here': True}, {'id': 'triage', 'name': 'triage-7B', 'deployment': {'name': 'triage'}}]
         model, note = pipeline.pick_teacher(listing(*local, FAR), self.build())
         self.assertEqual(model, 'big')
         self.assertIn('same model being trained', note)
@@ -110,6 +110,18 @@ class ChoiceFixture(TestCase):
 
 
 class TeacherChoiceTests(ChoiceFixture):
+    def test_the_list_of_models_says_which_were_made_here_even_without_a_training_run(self):
+        model = Model.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='sorter')
+        tokenizer = TokenizerVersion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='t', vocabulary_size=1, configuration_digest='1' * 64)
+        added, built, aligned = (ModelVersion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, model=model, tokenizer=tokenizer, revision_no=n,
+            architecture_ref='modelanvil.safetensors.v1', metadata={'imported': True, **extra}) for n, extra in ((1, {}), (2, {}), (3, {'source_run_id': 'gone'})))
+        ModelBuild.objects.create(tenant_id=self.tenant.pk, project=self.project, name='sorter', spec={}, output_version=built)
+        chat = {'chat': {'eligible': True, 'devices': ['cpu'], 'max_tokens': 32, 'context_limit': 64}}
+        with patch('modelanvil.runners.capabilities.model_capabilities', return_value=chat):
+            listed = {row['id']: row for row in self.client.get('/api/v1/inference/models/').data['data'] if row['owned_by'] == 'modelanvil'}
+        self.assertEqual([listed[str(one.model_version_id)]['made_here'] for one in (added, built, aligned)], [False, True, True])
+        self.assertIsNone(listed[str(built.model_version_id)]['training_run_id'])
+
     def test_a_start_without_a_choice_is_refused_with_the_options(self):
         for body in ({}, {'teacher_model': ''}):
             refused = self.post(**body)

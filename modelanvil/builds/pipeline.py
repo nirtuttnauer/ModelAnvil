@@ -148,7 +148,7 @@ def pick_teacher(ctx, build):
             raise StepError(f'{choice.get("name") or "The local model chosen as teacher"} cannot be used on this computer any more. '
                             'Nothing was sent outside. Add the model again in Models and carry on, or start a new build with another teacher.')
         return wanted, ''
-    untrained = [m for m in local if not m.get('training_run_id') and not m.get('deployment')]
+    untrained = [m for m in local if not m.get('training_run_id') and not m.get('made_here') and not m.get('deployment')]
     if not untrained:
         if build.source:
             raise StepError(f'Your examples have too few rows to train on{short_rows(build)}. This build stays on this computer, and there is no '

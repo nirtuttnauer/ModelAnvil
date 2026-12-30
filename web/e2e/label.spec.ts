@@ -183,3 +183,26 @@ test('every kind of file can be marked, each in its own way', async ({ page }, i
   expect(rows[4].marks).toEqual([{ start: 15, end: 22, label: 'Vehicle' }]);
   expect(rows[0]).toMatchObject({ width: 640, height: 400 });
 });
+
+test('an empty file is not counted as ready, and every room proposes a name of its own', async ({ page }, info) => {
+  await signUp(page, { name: 'Name Er', email: uniqueEmail(), password: 'label-names-password-1' });
+  const text = (name: string, body: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(body) }), name = page.getByLabel('Room name');
+  const bring = async (files: ReturnType<typeof text>[]) => { await openPage(page, 'label', 'Label'); await page.locator('input[type=file]').setInputFiles(files); };
+  await bring([text('nothing.txt', '')]);
+  await expect(page.locator('.label-brought')).toHaveText('1 empty file will be left out.');
+  for (const label of ['Yes', 'No']) { await page.getByLabel('Labels', { exact: true }).fill(label); await page.keyboard.press('Enter'); }
+  await expect(page.getByRole('button', { name: 'Start labeling' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  const files = [text('mail.txt', 'Hello'), text('note.txt', 'Goodbye'), text('nothing.txt', '')];
+  await bring(files);
+  await expect(page.locator('.label-brought')).toHaveText('2 files or lines are ready. 1 empty file will be left out.');
+  await expect(name).toHaveValue('mail and 1 more');
+  await page.screenshot({ path: info.outputPath('new-room.png') });
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  for (const proposed of ['Is it kind', 'Is it kind 2']) {
+    await newRoom(page, files as never, { question: 'Is it kind?', labels: ['Yes', 'No'] });
+    await page.goto('/#label');
+    await expect(page.locator('.label-rooms strong', { hasText: new RegExp(`^${proposed}$`) })).toBeVisible();
+  }
+});

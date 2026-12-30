@@ -34,7 +34,7 @@ export function LabelPage({ token, refreshKey }: { token: string; refreshKey?: n
   return <div className="label-page">
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {mayOpen && (brought
-      ? <Section title={t('label.newTitle')}><NewRoom token={token} brought={brought} onCancel={() => setBrought(null)} onOpened={(room, result) => { setAdded(result); setBrought(null); window.location.hash = `label/${room.room_id}`; }} /></Section>
+      ? <Section title={t('label.newTitle')}><NewRoom token={token} brought={brought} taken={rooms?.map(room => room.name) ?? []} onCancel={() => setBrought(null)} onOpened={(room, result) => { setAdded(result); setBrought(null); window.location.hash = `label/${room.room_id}`; }} /></Section>
       : <><DropArea onBring={setBrought} /><div className="label-actions"><Button type="button" variant="quiet" onClick={() => setPasting(true)}><ListPlus size={16} aria-hidden="true" />{t('label.pasteText')}</Button></div></>)}
     {rooms === null ? !error && <p role="status">{t('label.loading')}</p> : rooms.length === 0 ? !brought && <EmptyState kind="annotations" title={t('label.noRooms')} description={t(mayOpen ? 'label.noRoomsMore' : 'label.noRoomsReview')} />
       : <Section title={t('label.rooms')}><ul className="label-rooms">{rooms.map(room => <li key={room.room_id}><a className="label-card" href={`#label/${room.room_id}`}>

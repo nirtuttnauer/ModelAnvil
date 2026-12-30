@@ -728,6 +728,7 @@ class ModelWorkspaceTests(TransactionTestCase):
         entry = next(m for m in catalog if m['id'] == str(candidate.model_version_id))
         self.assertEqual(entry['base_model_id'], str(base.model_version_id))
         self.assertEqual(entry['training_run_id'], str(run.run_id))
+        self.assertEqual({m['id']: m['made_here'] for m in catalog}, {str(candidate.model_version_id): True, str(base.model_version_id): False})
         body = {'model': str(candidate.model_version_id), 'messages': [{'role': 'user', 'content': 'hello world'}], 'max_tokens': 2}
         with patch('socket.socket.connect', side_effect=AssertionError('Candidate chat must stay offline')) as network:
             response = self.client.post('/api/v1/inference/chat/completions', body, format='json')

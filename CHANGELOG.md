@@ -20,6 +20,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- In Label, no model is chosen in advance to suggest labels, an empty file is not counted as ready, and a new room is named after its question or its files, never like another room. A build on this computer no longer takes a model you built as its teacher by itself. (434)
 - The menu has a sixth page, Label. Reviewers and viewers have it too. (423)
 - A new model no longer goes live without asking you. After the test, its page shows the score, says that better than the base model is not always good enough, and lets you choose. You can still tick "Put it live without asking me" before the build starts. The API and the build plan have the same default; send `deploy: "if_better"` to keep the old one. (417)
 - Approving a blind test that you checked less than half of says how many cases nobody looked at and what that means for the score. The result says how many cases a person checked. (417)

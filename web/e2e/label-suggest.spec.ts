@@ -18,8 +18,14 @@ test('a model suggests, what it is unsure about comes first, alike items go toge
   await expect(page.locator('.label-stage')).toBeVisible();
 
   // The dialog says what leaves the computer before anything does.
+  // A single model on this computer is offered, never chosen.
+  await page.route('**/api/v1/inference/models/', async route => {
+    const reply = await route.fetch(), body = await reply.json();
+    await route.fulfill({ response: reply, json: { ...body, data: [{ id: 'only-one', object: 'model', name: 'Only model here', owned_by: 'modelanvil', devices: ['cpu'] }, ...body.data.filter((model: { owned_by: string }) => model.owned_by === 'external-provider')] } });
+  });
   await page.getByRole('button', { name: 'Let a model suggest labels' }).click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('radio', { name: /Only model here/ })).not.toBeChecked();
   await expect(dialog.getByRole('button', { name: 'Start suggesting' })).toBeDisabled();
   await dialog.getByRole('radio', { name: new RegExp(ECHO_PROVIDER) }).check();
   await expect(dialog).toContainText('receives the question, the labels, the rules, the texts in this room');
