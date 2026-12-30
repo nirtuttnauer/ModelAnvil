@@ -22,7 +22,7 @@ SOURCES = {
     'modelanvil/builds/progress.py': ['approve'],
     'modelanvil/builds/asking.py': ['ON_CPU'],
     'modelanvil/builds/verdicts.py': ['OUTCOME_WORDS', 'OPPONENTS', 'HELD_BACK', 'versus', 'versus_short', 'evaluation_note'],
-    'modelanvil/builds/needs.py': ['FREE_UP', 'disk_message', 'wait_for_disk'],
+    'modelanvil/builds/needs.py': ['FREE_UP', 'disk_message', 'wait_for_disk', 'wait_for_drive'],
     'modelanvil/builds/next_version.py': ['plan_for', 'draft_build', 'use'],
     'modelanvil/builds/own_data.py': ['checks', 'label_difference'],
     'modelanvil/runners/model_spec.py': ['METRIC_LABEL', 'own_steps', 'plan'],

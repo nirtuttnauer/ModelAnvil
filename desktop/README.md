@@ -57,6 +57,9 @@ or `sudo dnf install ./ModelAnvil-*.x86_64.rpm`.
   `%APPDATA%\com.modelanvil.desktop` on Windows and
   `~/.local/share/com.modelanvil.desktop` on Linux. Logs are in the app's log
   folder (tray menu > Show logs).
+- **Another drive**: Settings > Where files are kept moves models, checkpoints, uploads
+  and starter models to a folder you choose. See
+  [Where files are kept](../docs/engineering/file-location.md).
 - **Sign-in**: the first launch creates a single-user workspace and an owner API
   key. The key's secret stays in `desktop-key` (mode 0600) in the data folder,
   and the shell hands it to the window before the page loads. The backend only
