@@ -27,10 +27,12 @@ import shutil
 import time
 from pathlib import Path
 
+from modelanvil import file_location
+
 # Everything in the data folder that belongs to a workspace. Training software, logs, the port and update files
 # belong to the app and stay. The copy for going back from an update holds the old workspace's database, so it goes along.
 ITEMS = ('modelanvil.db', 'modelanvil.db-wal', 'modelanvil.db-shm', 'modelanvil.db-journal', 'secret-key', 'installation-keys', 'desktop-key',
-         'storage', 'media', 'home-helper', 'phone-link', 'updates/rollback')
+         'storage', 'media', 'home-helper', 'phone-link', 'updates/rollback', file_location.LOCATION)
 STARTS = 2
 log = logging.getLogger(__name__)
 
@@ -211,5 +213,8 @@ def remove_previous(data_dir: Path, name: str) -> bool:
     """Delete one replaced workspace, at the person's request."""
     if name not in previous_names(data_dir):
         return False
+    # Its model files may be on another drive. Without that drive nothing is deleted, so nothing is forgotten there.
+    if not file_location.remove_with(previous_root(data_dir) / name):
+        raise file_location.FilesAway
     shutil.rmtree(previous_root(data_dir) / name)
     return True

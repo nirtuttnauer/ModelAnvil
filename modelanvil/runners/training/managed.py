@@ -103,7 +103,8 @@ def recommended_source():
 
 
 def model_directory(source):
-    return Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.MODELANVIL_HOME / 'data' / source['repo_id'].split('/')[-1].lower()))
+    name, folder = source['repo_id'].split('/')[-1].lower(), settings.MODELANVIL_FILES_FOLDER
+    return Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (folder / 'starter-models' / name if folder else settings.MODELANVIL_HOME / 'data' / name))
 
 
 def managed_name(source, project):

@@ -25,7 +25,7 @@ from typing import Callable
 
 from django.conf import settings
 
-from modelanvil import desktop_restore
+from modelanvil import desktop_restore, file_location
 from modelanvil.desktop_updates import _read, _write
 from modelanvil.ops.workspace_backup import BackupCancelled, BackupError, WrongPassword
 from modelanvil.ops.workspace_backup.store import BACKUP_ID, Store
@@ -37,6 +37,8 @@ RETRY = 60 * 60
 CHOICE_TIMEOUT = 10 * 60
 # Backups with and without a password can't share a folder, so each kind has its own inside the one the person picked.
 FOLDERS = {False: 'ModelAnvil backups', True: 'ModelAnvil backups (password)'}
+# Operations of modelanvil/desktop_files.py. They take turns with backups, and Backup and restore does not show them.
+FILE_KINDS = ('move', 'switch')
 log = logging.getLogger(__name__)
 
 
@@ -151,6 +153,10 @@ def _start(operation: Operation, work: Callable[[Operation], dict | None]) -> Op
         waiting = desktop_restore.pending(home())
         if waiting and waiting.get('state') != 'ready':
             raise Busy('A restore is being finished. Restart ModelAnvil first.')
+        if operation.kind == 'restore' and file_location.journal(home()):
+            raise Busy('Your model files are being moved. Restart ModelAnvil to finish that first.')
+        if operation.kind == 'move' and waiting:
+            raise Busy('A restored workspace is waiting for a restart. Finish that first.')
         _current = operation
 
     def run() -> None:
@@ -382,7 +388,11 @@ def start_again() -> None:
 # -- the whole picture ----------------------------------------------------------------------------------------------
 def _same_disk(folder: str | None) -> bool | None:
     try:
-        return os.stat(folder).st_dev == os.stat(home()).st_dev if folder else None
+        if not folder:
+            return None
+        files = settings.MODELANVIL_FILES_FOLDER
+        disks = {os.stat(home()).st_dev, *([os.stat(files).st_dev] if files and file_location.connected(files) else [])}
+        return os.stat(folder).st_dev in disks
     except OSError:
         return None
 
@@ -417,7 +427,7 @@ def status() -> dict:
         'weekly': bool(state.get('weekly')), 'next_at': due, 'overdue': late and now > due + GRACE,
         'waiting_for': working() if late else None,
         'backups': [{key: entry[key] for key in ('backup_id', 'protected')} for entry in backups[:50]], 'backups_problem': problem,
-        'operation': operation.describe() if operation else None,
+        'operation': operation.describe() if operation and operation.kind not in FILE_KINDS else None,
         'restore_ready': waiting.get('report') if waiting and waiting.get('state') == 'ready' else None,
         'outcome': desktop_restore.outcome(home()), 'previous_workspaces': _previous(),
         'reminder': _reminder(state),

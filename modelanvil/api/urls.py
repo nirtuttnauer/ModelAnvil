@@ -174,6 +174,7 @@ urlpatterns = [
     path("accounts/invitations/accept/", accounts.AccountInviteAccept.as_view()),
     path("desktop/training-runtime/", desktop_views.DesktopTrainingRuntime.as_view()),
     path("desktop/backup/", desktop_views.DesktopBackup.as_view()),
+    path("desktop/files/", desktop_views.ModelFiles.as_view()),
     path("desktop/sign-in/", desktop_views.DesktopSignIn.as_view()),
     path("desktop/key/", desktop_views.DesktopKey.as_view()),
     path("desktop/workers/", desktop_views.DesktopWorkers.as_view()),

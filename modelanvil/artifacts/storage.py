@@ -11,6 +11,7 @@ from typing import BinaryIO
 
 from django.conf import settings
 
+from modelanvil import file_location
 from modelanvil.artifacts.models import Artifact
 
 
@@ -27,6 +28,12 @@ class LocalArtifactStorage:
         configured = root if root is not None else settings.MODELANVIL["artifact_root"]
         self.root = Path(configured).expanduser().resolve()
         self.chunk_size = chunk_size
+
+    def require(self) -> None:
+        """Refuse while the drive that holds this store is unplugged. A missing file would look deleted or damaged instead."""
+        folder = settings.MODELANVIL_FILES_FOLDER
+        if folder and self.root.is_relative_to(folder.resolve()):
+            file_location.require(folder)
 
     @staticmethod
     def _tenant_id(value: object) -> str:
@@ -48,6 +55,7 @@ class LocalArtifactStorage:
     def _path(self, tenant_id: object, object_key: str, *, create_parent: bool) -> Path:
         tenant = self._tenant_id(tenant_id)
         key = self._object_key(object_key)
+        self.require()
         tenant_root = self.root / tenant
         target = tenant_root.joinpath(*key.parts)
         boundary = tenant_root.resolve(strict=False)
@@ -97,7 +105,14 @@ class LocalArtifactStorage:
                 raise ValueError("Uploaded bytes do not match the staged byte size.")
             # A hard-link is an atomic create-if-absent on the same filesystem.
             # It prevents a concurrent uploader from silently replacing bytes.
-            os.link(temp_path, target)
+            try:
+                os.link(temp_path, target)
+            except OSError as error:
+                if isinstance(error, FileExistsError) or error.errno not in file_location.NO_LINKS:
+                    raise
+                # Drives formatted as exFAT have no hard links: claim the name first, then put the bytes there.
+                os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+                os.replace(temp_path, target)
             return {"sha256": digest.hexdigest(), "byte_size": size}
         finally:
             if temp_path is not None:
@@ -118,6 +133,7 @@ class LocalArtifactStorage:
 
     def abandoned(self, tenant_id: object, *, before: float) -> list[str]:
         """Keys of half-written files a stopped process left behind, last touched before that time."""
+        self.require()
         root = self.root / self._tenant_id(tenant_id)
         found = []
         for path in root.rglob(".upload-*"):
