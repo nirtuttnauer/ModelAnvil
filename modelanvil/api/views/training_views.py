@@ -565,3 +565,78 @@ class TrainingRunViewSet(TenantScopedViewSet):
             "inference": inference,
         }, status=status.HTTP_200_OK)
 
+
+    # --- Frontier model creation: any size from an SLM to a Claude-sized plan ---------------
+
+    @action(detail=False, methods=['get'], url_path='frontier-catalog')
+    def frontier_catalog(self, request):
+        """Tiers, accelerators, runtimes, flavors, readiness and the sizing range for from-scratch planning."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.catalog_payload()))
+
+    @action(detail=False, methods=['get'], url_path='frontier-readiness')
+    def frontier_readiness(self, request):
+        """What the from-scratch path can and cannot do yet."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.readiness_payload()))
+
+    @action(detail=False, methods=['post'], url_path='frontier-size-model')
+    def frontier_size_model(self, request):
+        """Size a valid dense or MoE architecture to any parameter target from 10M to 5T."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.size_payload(request.data)))
+
+    @action(detail=False, methods=['post'], url_path='frontier-plan')
+    def frontier_plan(self, request):
+        """Preview a distributed training plan and its cluster launch bundle without saving anything."""
+        from modelanvil.api.views._training import frontier
+        return frontier.preview(request)
+
+    @action(detail=False, methods=['post'], url_path='frontier-capacity')
+    def frontier_capacity(self, request):
+        """Suggest the largest models the connected runtimes' GPUs can train."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.capacity_payload(request.data)))
+
+    @action(detail=False, methods=['get', 'post'], url_path='frontier-plans')
+    def frontier_plans(self, request):
+        """List saved from-scratch plans, or compute and save one."""
+        from modelanvil.api.views._training import frontier
+        return frontier.list_plans() if request.method == 'GET' else frontier.create_plan(request)
+
+    @action(detail=False, methods=['get', 'delete'], url_path=r'frontier-plans/(?P<plan_id>[^/.]+)')
+    def frontier_plan_detail(self, request, plan_id=None):
+        from modelanvil.api.views._training import frontier
+        if request.method == 'DELETE':
+            return frontier.delete_plan(plan_id)
+        row = frontier.plan_or_404(plan_id)
+        return frontier._no_store(Response(frontier._plan_detail(row)))
+
+    @action(detail=False, methods=['get'], url_path=r'frontier-plans/(?P<plan_id>[^/.]+)/bundle')
+    def frontier_plan_bundle(self, request, plan_id=None):
+        from modelanvil.api.views._training import frontier
+        return frontier.plan_bundle(request, plan_id)
+
+    @action(detail=False, methods=['post'], url_path='frontier-pilot')
+    def frontier_pilot(self, request):
+        """Run the bounded from-scratch CPU pretraining pilot: random init, tokenized text, AdamW, checkpoint and export."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.pilot_payload(request.data)))
+
+    @action(detail=False, methods=['post'], url_path='frontier-media-pilot')
+    def frontier_media_pilot(self, request):
+        """Run the bounded from-scratch CPU rectified-flow image pilot on tiny PPM images."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.media_pilot_payload(request.data)))
+
+    @action(detail=False, methods=['post'], url_path='frontier-audio-pilot')
+    def frontier_audio_pilot(self, request):
+        """Run the bounded from-scratch CPU rectified-flow audio/music waveform pilot on tiny WAV clips."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.audio_pilot_payload(request.data)))
+
+    @action(detail=False, methods=['post'], url_path='frontier-video-pilot')
+    def frontier_video_pilot(self, request):
+        """Run the bounded from-scratch CPU rectified-flow video pilot on tiny PPM frame stacks."""
+        from modelanvil.api.views._training import frontier
+        return frontier._no_store(Response(frontier.video_pilot_payload(request.data)))

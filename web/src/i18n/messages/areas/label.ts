@@ -236,4 +236,8 @@ export const label = {
   'label.ai.addRule': ['Add the rule', 'להוסיף את הכלל', 'Añadir la regla', 'Regel hinzufügen'],
   'label.ai.ruleSaved': ['The rule is added. The model reads the open items again with it.', 'הכלל נוסף. המודל קורא שוב את הפריטים הפתוחים לפיו.', 'La regla está añadida. El modelo vuelve a leer con ella los elementos pendientes.', 'Die Regel ist hinzugefügt. Das Modell liest die offenen Einträge damit noch einmal.'],
   'label.ai.notInTest': ['Answers given after seeing a suggestion can teach your model, but they are left out of its blind test.', 'תשובות שניתנו אחרי שראו הצעה יכולות ללמד את המודל, אבל הן לא נכנסות למבחן העיוור שלו.', 'Las respuestas dadas tras ver una sugerencia pueden enseñar a tu modelo, pero quedan fuera de su prueba ciega.', 'Antworten nach einem Vorschlag können euer Modell trainieren, kommen aber nicht in seinen Blindtest.'],
+  'label.check': ['Check', 'בדיקה', 'Comprobación', 'Prüfung'],
+  'label.checkCorrect': ['Correct!', 'נכון!', '¡Correcto!', 'Richtig!'],
+  'label.checkWrong': ['Not quite. The expected answer is: {answer}', 'לא בדיוק. התשובה הצפויה: {answer}', 'No exactamente. La respuesta esperada es: {answer}', 'Nicht ganz. Die erwartete Antwort ist: {answer}'],
+  'label.checkHint': ['This is a check. Your answer is compared with a known answer.', 'זו בדיקה. התשובה שלכם מושווית לתשובה ידועה.', 'Esto es una comprobación. Tu respuesta se compara con una respuesta conocida.', 'Das ist eine Prüfung. Eure Antwort wird mit einer bekannten Antwort verglichen.'],
 } as const satisfies Rows;

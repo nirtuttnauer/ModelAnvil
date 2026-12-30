@@ -1,0 +1,161 @@
+# ModelAnvil frontier flavors: non-secret configuration for building a model from scratch
+# on a rented or owned GPU cluster.
+#
+# A flavor is a named profile: which runtime, which accelerator, how many nodes and which
+# model tier. Requests may name a flavor and override any field. This file never holds
+# secrets. Flavors list environment variable names in secret_env; their values live in
+# the gitignored .env (see .env.example) or the server's process environment.
+schema = "modelanvil.frontier-flavors.v1"
+as_of = "2026-12-30"
+
+[flavors.nebius-pilot-h100]
+label = "Nebius pilot: 1 node x 8 H100"
+description = "One node and the dense 1.7B pilot tier. Cheapest way to prove the recipe end to end once the trainer exists."
+runtime = "nebius"
+accelerator = "h100-sxm-80"
+nodes = 1
+gpus_per_node = 8
+tier = "pilot"
+secret_env = ["NEBIUS_IAM_TOKEN", "NEBIUS_PROJECT_ID"]
+
+[flavors.nebius-lab-h200]
+label = "Nebius lab: 8 nodes x 8 H200"
+description = "Dense 70B on 64 H200 GPUs with FSDP across nodes."
+runtime = "nebius"
+accelerator = "h200-sxm-141"
+nodes = 8
+gpus_per_node = 8
+tier = "lab"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192 }
+secret_env = ["NEBIUS_IAM_TOKEN", "NEBIUS_PROJECT_ID"]
+
+[flavors.nebius-frontier-h200]
+label = "Nebius frontier: 128 nodes x 8 H200"
+description = "Trillion-parameter sparse model on 1,024 H200 GPUs and 15T tokens."
+runtime = "nebius"
+accelerator = "h200-sxm-141"
+nodes = 128
+gpus_per_node = 8
+tier = "frontier"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192, mfu = 0.35 }
+secret_env = ["NEBIUS_IAM_TOKEN", "NEBIUS_PROJECT_ID"]
+
+[flavors.nebius-frontier-b200]
+label = "Nebius frontier fast: 128 nodes x 8 B200"
+description = "The same trillion-parameter tier on B200 GPUs with fp8 weights."
+runtime = "nebius"
+accelerator = "b200-sxm-180"
+nodes = 128
+gpus_per_node = 8
+tier = "frontier"
+training = { zero_stage = 3, precision = "fp8", sequence_length = 8192, mfu = 0.35 }
+secret_env = ["NEBIUS_IAM_TOKEN", "NEBIUS_PROJECT_ID"]
+
+[flavors.runpod-pilot-h100]
+label = "RunPod pilot: 1 pod x 8 H100"
+description = "Single-node pilot pod. RunPod pods stop at 8 GPUs; use runpod-clusters or another multi-node runtime for larger runs."
+runtime = "runpod"
+accelerator = "h100-sxm-80"
+nodes = 1
+gpus_per_node = 8
+tier = "pilot"
+secret_env = ["RUNPOD_API_KEY"]
+
+[flavors.colab-pilot-a100]
+label = "Colab pilot: 1 A100 40GB"
+description = "Interactive single-GPU pilot notebook. Sessions expire and cannot host a frontier run."
+runtime = "colab"
+accelerator = "a100-sxm-40"
+nodes = 1
+gpus_per_node = 1
+tier = "pilot"
+secret_env = []
+
+[flavors.owned-slurm-lab]
+label = "Owned Slurm cluster: 8 nodes x 8 H100"
+description = "A lab-tier run on a Slurm cluster you operate. Pair with a registered custom runner for your submit command."
+runtime = "slurm"
+accelerator = "h100-sxm-80"
+nodes = 8
+gpus_per_node = 8
+tier = "lab"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192 }
+secret_env = ["SLURM_SSH_HOST", "SLURM_SSH_USER", "SLURM_SSH_KEY_FILE"]
+
+[flavors.skypilot-aws-pilot]
+label = "SkyPilot on AWS pilot: 1 node x 8 H100"
+description = "One-node H100 pilot exported as a SkyPilot task YAML, using AWS credentials from .env. Requires SkyPilot installed and SkyPilot cloud credentials configured."
+runtime = "skypilot"
+accelerator = "h100-sxm-80"
+nodes = 1
+gpus_per_node = 8
+tier = "pilot"
+training = { sequence_length = 4096 }
+secret_env = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"]
+
+[flavors.runpod-clusters-lab]
+label = "RunPod Instant Clusters lab: 2 nodes x 8 H200"
+description = "Dense 70B on 16 H200 GPUs via RunPod API v2 Instant Clusters (self-serve 2-8 nodes)."
+runtime = "runpod-clusters"
+accelerator = "h200-sxm-141"
+nodes = 2
+gpus_per_node = 8
+tier = "lab"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192 }
+secret_env = ["RUNPOD_API_KEY"]
+
+[flavors.together-lab-h200]
+label = "Together AI lab: 8 nodes x 8 H200"
+description = "Dense 70B on 64 H200 GPUs via a Together AI Kubernetes/Slurm GPU cluster."
+runtime = "together-clusters"
+accelerator = "h200-sxm-141"
+nodes = 8
+gpus_per_node = 8
+tier = "lab"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192 }
+secret_env = ["TOGETHER_API_KEY"]
+
+[flavors.coreweave-gb200-frontier-lite]
+label = "CoreWeave GB200 NVL72: 1 rack (18 nodes x 4 GB200)"
+description = "Frontier-lite sparse model on one 72-GPU GB200 NVL72 domain: 18 trays of 4 GPUs form one NVLink domain."
+runtime = "coreweave-cks"
+accelerator = "gb200-nvl72-186"
+nodes = 18
+gpus_per_node = 4
+rack_nodes = 18
+tier = "frontier-lite"
+training = { zero_stage = 3, precision = "bf16" }
+secret_env = ["COREWEAVE_API_TOKEN"]
+
+[flavors.aws-hyperpod-lab]
+label = "AWS SageMaker HyperPod lab: 8 nodes x 8 H200"
+description = "Dense 70B on 64 H200 GPUs via a SageMaker HyperPod cluster (EKS or Slurm orchestrator)."
+runtime = "aws-sagemaker-hyperpod"
+accelerator = "h200-sxm-141"
+nodes = 8
+gpus_per_node = 8
+tier = "lab"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192 }
+secret_env = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_REGION"]
+
+[flavors.gcp-vertex-lab]
+label = "GCP Vertex AI lab: 8 nodes x 8 H200"
+description = "Dense 70B on 64 H200 GPUs via a Vertex AI CustomJob with multi-node worker pools."
+runtime = "gcp-vertex"
+accelerator = "h200-sxm-141"
+nodes = 8
+gpus_per_node = 8
+tier = "lab"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192 }
+secret_env = ["GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT"]
+
+[flavors.azure-ml-lab]
+label = "Azure ML lab: 8 nodes x 8 H200"
+description = "Dense 70B on 64 H200 GPUs via an Azure Machine Learning command job on ND H200 v5."
+runtime = "azure-ml"
+accelerator = "h200-sxm-141"
+nodes = 8
+gpus_per_node = 8
+tier = "lab"
+training = { zero_stage = 3, precision = "bf16", sequence_length = 8192 }
+secret_env = ["AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_SUBSCRIPTION_ID"]

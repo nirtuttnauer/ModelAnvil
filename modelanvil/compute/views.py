@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -5,13 +6,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from modelanvil.api.views.registries import TenantScopedViewSet
-from modelanvil.compute.models import ComputeAllocation
+from modelanvil.compute.models import ComputeAllocation, FrontierRunner
 from modelanvil.compute.plugins import CONNECTOR_KINDS, PluginError, ProviderError, compute_provider, definition, installed_plugins
 from modelanvil.compute.service import allocate, reconcile
+from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import Role, role_at_least
 from modelanvil.jobs.models import WorkerPool
+from modelanvil.runners.training.frontier.custom_runner import validate_runner_input
 
 
 def actor(request):
@@ -135,3 +138,55 @@ class PluginViewSet(viewsets.ViewSet):
             return Response({"detail": exc.code}, status=502)
         except Exception:
             return Response({"detail": "provider_catalog_unavailable"}, status=502)
+
+
+class FrontierRunnerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FrontierRunner
+        fields = ("runner_id", "name", "kind", "command_template", "environment", "secret_env", "notes", "created_by", "created_at")
+        read_only_fields = ("runner_id", "created_by", "created_at")
+
+    def validate(self, data):
+        merged = {**getattr(self.instance, "__dict__", {}), **data}
+        try:
+            clean = validate_runner_input(name=merged.get("name"), kind=merged.get("kind"),
+                                          command_template=merged.get("command_template"),
+                                          environment=merged.get("environment", {}),
+                                          secret_env=merged.get("secret_env", []), notes=merged.get("notes", ""))
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        return {**data, **{key: clean[key] for key in ("name", "environment", "secret_env", "notes")}}
+
+
+def _person(request):
+    return str(getattr(request.user, "name", "") or "")[:120]
+
+
+class FrontierRunnerViewSet(TenantScopedViewSet):
+    """Custom runners for clusters the owner operates. Engineer to change, Viewer to list."""
+
+    queryset = FrontierRunner.objects.all()
+    serializer_class = FrontierRunnerSerializer
+    lookup_field = "runner_id"
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def perform_create(self, serializer):
+        try:
+            with transaction.atomic():
+                instance = serializer.save(tenant_id=get_active_tenant(), project_id=get_active_project(), created_by=_person(self.request))
+        except IntegrityError:
+            raise serializers.ValidationError({"name": "A custom runner with that name already exists in this project."}) from None
+        record_audit("frontier.runner.create", "frontier_runner", str(instance.runner_id), input_snapshot={"kind": instance.kind})
+
+    def perform_update(self, serializer):
+        try:
+            with transaction.atomic():
+                instance = serializer.save()
+        except IntegrityError:
+            raise serializers.ValidationError({"name": "A custom runner with that name already exists in this project."}) from None
+        record_audit("frontier.runner.update", "frontier_runner", str(instance.runner_id), input_snapshot={"kind": instance.kind})
+
+    def perform_destroy(self, instance):
+        identifier = str(instance.runner_id)
+        instance.delete()
+        record_audit("frontier.runner.delete", "frontier_runner", identifier)

@@ -88,7 +88,7 @@ def trainable(room: LabelRoom) -> str:
     if room.tool == LabelRoom.Tool.MARK or room.several:
         return "answers"
     if not rooms.settled(room).filter(kind=LabelItem.Kind.TEXT).exists():
-        return "kinds" if LabelItem.all_objects.filter(room=room).exclude(kind=LabelItem.Kind.TEXT).exists() else "none"
+        return "kinds" if LabelItem.all_objects.filter(room=room, check_answer__isnull=True).exclude(kind=LabelItem.Kind.TEXT).exists() else "none"
     return ""
 
 

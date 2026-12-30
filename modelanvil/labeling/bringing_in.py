@@ -128,7 +128,7 @@ def _add(room: LabelRoom, drafts: list[dict[str, Any]], result: Result) -> list[
     return fresh
 
 
-def add_texts(room: LabelRoom, values: list[str], result: Result, name: str = "") -> None:
+def add_texts(room: LabelRoom, values: list[str], result: Result, name: str = "") -> list[LabelItem]:
     drafts = []
     for value in values:
         value = value.replace("\0", "").strip()
@@ -140,7 +140,7 @@ def add_texts(room: LabelRoom, values: list[str], result: Result, name: str = ""
     if not drafts:
         raise NotBroughtIn("There is no text in this file.")
     with transaction.atomic():
-        _add(room, drafts, result)
+        return _add(room, drafts, result)
 
 
 def _digest(stream: BinaryIO) -> tuple[str, int]:

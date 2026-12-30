@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { batches, boxFrom, clock, emptyAnswer, moveBox, pieces, ready, roomInHash, startingAnswer, splitLabels, trimmed } from '../src/api/labeling.ts';
+import { answerWords, batches, boxFrom, clock, emptyAnswer, moveBox, pieces, ready, roomInHash, startingAnswer, splitLabels, trimmed } from '../src/api/labeling.ts';
 
 test('text splits at the edges of its marks, and an emoji is one character', () => {
   const first = { start: 0, end: 4, label: 'a' }, second = { start: 3, end: 6, label: 'b' };
@@ -56,4 +56,11 @@ test('a suggested label is never chosen for anybody, while suggested marks are t
 test('a moment is read as minutes and seconds', () => {
   assert.equal(clock(1.5), '0:01.5');
   assert.equal(clock(61), '1:01.0');
+});
+
+test('an answer has plain words for a check message', () => {
+  assert.equal(answerWords({ labels: ['bill', 'bug'] }), 'bill, bug');
+  assert.equal(answerWords({ text: 'Two  words' }), 'Two  words');
+  assert.equal(answerWords({ marks: [{ start: 0, end: 1, label: 'name' }] }), 'name');
+  assert.equal(answerWords({ unsure: true }), '');
 });

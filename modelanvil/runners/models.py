@@ -1035,3 +1035,26 @@ class FailureReport(TenantContextModel):
     class Meta:
         ordering = ('-created_at', '-pk')
         indexes = [models.Index(fields=('project', 'status'), name='failure_project_status_idx')]
+
+
+class FrontierPlan(TenantContextModel):
+    """A computed, immutable plan for a from-scratch run at any size. Nothing here starts a job."""
+
+    plan_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, null=True, blank=True, related_name='frontier_plans')
+    name = models.CharField(max_length=140)
+    request = models.JSONField()
+    result = models.JSONField()
+    plan_digest = models.CharField(max_length=64)
+    feasible = models.BooleanField(default=False)
+    model_name = models.CharField(max_length=80)
+    accelerator = models.CharField(max_length=40)
+    runtime = models.CharField(max_length=32)
+    created_by = models.CharField(max_length=120, blank=True, default='')
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=('tenant_id', 'project', 'created_at'), name='frontier_plan_project_idx')]
+
+    def __str__(self) -> str:
+        return f'Frontier plan {self.name}'

@@ -48,6 +48,7 @@ test('current run chooses the newest active run and never substitutes a missing 
 test('training tabs survive shared URLs and reject unknown tab names', () => {
   assert.equal(trainingTab('#training?tab=current-run&run=saved-run'), 'current-run');
   assert.equal(trainingTab('#training?tab=history'), 'history');
+  assert.equal(trainingTab('#training?tab=from-scratch'), 'from-scratch');
   assert.equal(trainingTab('#training?tab=unknown'), 'configure');
   assert.equal(trainingTab('#training'), 'configure');
 });

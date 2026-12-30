@@ -72,10 +72,10 @@ export function trainingStepCount(config: TrainingConfiguration, revision: Guide
   return Number(config.steps);
 }
 
-export type TrainingTab = 'configure' | 'current-run' | 'history' | 'sweeps';
+export type TrainingTab = 'configure' | 'from-scratch' | 'current-run' | 'history' | 'sweeps';
 export function trainingTab(hash: string): TrainingTab {
   const tab = new URLSearchParams(hash.split('?')[1]).get('tab');
-  return tab === 'current-run' || tab === 'history' || tab === 'sweeps' ? tab : 'configure';
+  return tab === 'from-scratch' || tab === 'current-run' || tab === 'history' || tab === 'sweeps' ? tab : 'configure';
 }
 
 export function latestTrainingRun<T extends { run_id: string; status: string; created_at: string }>(runs: T[], id: string): T | undefined {

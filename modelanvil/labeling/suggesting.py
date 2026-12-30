@@ -56,8 +56,8 @@ def able(room: LabelRoom) -> str:
     """Empty when a model can suggest here, else why not."""
     if room.tool == LabelRoom.Tool.WRITE:
         return "tool"
-    if not LabelItem.all_objects.filter(room=room, kind=LabelItem.Kind.TEXT).exists():
-        return "kinds" if LabelItem.all_objects.filter(room=room).exists() else "none"
+    if not LabelItem.all_objects.filter(room=room, kind=LabelItem.Kind.TEXT, check_answer__isnull=True).exists():
+        return "kinds" if LabelItem.all_objects.filter(room=room, check_answer__isnull=True).exists() else "none"
     return ""
 
 
@@ -82,13 +82,13 @@ def basis(room: LabelRoom) -> str:
 
 def corrections(room: LabelRoom) -> int:
     """How many settled items ended with another answer than the suggested one."""
-    rows = LabelItem.all_objects.filter(room=room, state__in=SETTLED, doubt__gt=0).values_list("suggestion", "final")
+    rows = LabelItem.all_objects.filter(room=room, state__in=SETTLED, doubt__gt=0, check_answer__isnull=True).values_list("suggestion", "final")
     return sum(not answers.same(suggestion["value"], final) for suggestion, final in rows)
 
 
 def _examples(room: LabelRoom) -> list[LabelItem]:
     """Settled items to learn from: those the model got wrong first, then an even share of every label."""
-    rows = list(LabelItem.all_objects.filter(room=room, state__in=SETTLED, kind=LabelItem.Kind.TEXT).order_by("-updated_at")[:300])
+    rows = list(LabelItem.all_objects.filter(room=room, state__in=SETTLED, kind=LabelItem.Kind.TEXT, check_answer__isnull=True).order_by("-updated_at")[:300])
     wrong = [item for item in rows if item.doubt and not answers.same(item.suggestion["value"], item.final)]
     chosen, used = wrong[:SHOWN_BEFORE // 2], Counter()
     for item in chosen:
@@ -204,7 +204,7 @@ def suggest(room: LabelRoom, item: LabelItem, examples: list[LabelItem], ask: As
 
 def waiting(room: LabelRoom, now_basis: str, fixes: int) -> list[LabelItem]:
     """Open items nobody answered that have no suggestion, or one from before a rule or enough corrections changed."""
-    rows = (LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, kind=LabelItem.Kind.TEXT, answers=None).order_by("number")
+    rows = (LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, kind=LabelItem.Kind.TEXT, answers=None, check_answer__isnull=True).order_by("number")
             .only("pk", "number", "item_id", "suggestion"))
     fresh, stale = [], []
     for item in rows:
@@ -221,7 +221,7 @@ def state(room: LabelRoom) -> dict[str, Any]:
     helper = room.helper
     if not helper:
         return {"on": False, "able": able(room)}
-    counts = Counter(dict(LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN).values_list("doubt").annotate(n=Count("pk")).order_by()))
+    counts = Counter(dict(LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, check_answer__isnull=True).values_list("doubt").annotate(n=Count("pk")).order_by()))
     until = parse_datetime(helper.get("until") or "")
     return {"on": True, "able": able(room), "model": helper["model"], "name": helper["name"], "provider": helper.get("provider", ""),
             "left": len(waiting(room, basis(room), corrections(room))), "unsure": counts[UNSURE], "sure": counts[SURE],
@@ -235,7 +235,7 @@ def start(room: LabelRoom, choice: dict[str, Any]) -> LabelRoom:
         raise CantSuggest({"tool": "A model can suggest labels and marks. This room asks people to write.",
                            "kinds": "Suggestions read text for now, and this room has none.", "none": "Add items first."}[why])
     if room.helper.get("model") != choice["model"]:  # another model starts over on what nobody answered
-        LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, answers=None).update(suggestion=None, doubt=0)
+        LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, answers=None, check_answer__isnull=True).update(suggestion=None, doubt=0)
     room.helper = {key: choice[key] for key in ("where", "model", "name", "provider", "host", "endpoint", "upstream_model", "credential_id") if key in choice}
     room.save(update_fields=["helper", "updated_at"])
     return room
@@ -245,7 +245,7 @@ def start(room: LabelRoom, choice: dict[str, Any]) -> LabelRoom:
 def stop(room: LabelRoom) -> LabelRoom:
     """No more suggestions. Those on open items go; what people answered stays as it is, with how it came about."""
     room = locked(room)
-    LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, answers=None).update(suggestion=None, doubt=0)
+    LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, answers=None, check_answer__isnull=True).update(suggestion=None, doubt=0)
     room.helper = {}
     room.save(update_fields=["helper", "updated_at"])
     return room
@@ -275,7 +275,7 @@ def work(room: LabelRoom, person: Person, ask: Ask, *, seconds: float = 8, most:
             value, doubt = suggest(room, item, examples, ask)
             suggestion = {"value": value, "by": room.helper["name"], "basis": now_basis, "fixes": fixes}
             # Somebody may have answered while the model was thinking. Then this suggestion came too late to count.
-            made += LabelItem.all_objects.filter(pk=item.pk, state=LabelItem.State.OPEN, answers=None).update(suggestion=suggestion, doubt=doubt)
+            made += LabelItem.all_objects.filter(pk=item.pk, state=LabelItem.State.OPEN, answers=None, check_answer__isnull=True).update(suggestion=suggestion, doubt=doubt)
             if (timezone.now() - began).total_seconds() >= seconds:
                 break
     finally:
@@ -288,7 +288,7 @@ def work(room: LabelRoom, person: Person, ask: Ask, *, seconds: float = 8, most:
 
 def visible(room: LabelRoom, item: LabelItem, answered: bool) -> bool:
     """Whether a person may see the suggestion now. During a round together it waits until the answers open."""
-    if not item.doubt or not set(_labels(item.suggestion["value"])) <= set(room.labels):
+    if item.check_answer is not None or not item.doubt or not set(_labels(item.suggestion["value"])) <= set(room.labels):
         return False
     if live := round_on(room, item):
         return live["phase"] == "talk"
@@ -322,7 +322,7 @@ def _likeness(shapes: list[dict[str, float]]) -> list[float]:
 
 def _open_to(room: LabelRoom, person: Person) -> QuerySet[LabelItem]:
     busy = [room.together["item"]] if here(room.together) else []
-    return LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, doubt=SURE).exclude(answers__person=person.id).exclude(item_id__in=busy)
+    return LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN, doubt=SURE, check_answer__isnull=True).exclude(answers__person=person.id).exclude(item_id__in=busy)
 
 
 def groups(room: LabelRoom, person: Person) -> list[dict[str, Any]]:
@@ -366,7 +366,7 @@ def report(room: LabelRoom) -> dict[str, Any]:
     first: dict[int, LabelAnswer] = {}
     for one in LabelAnswer.all_objects.filter(item__room=room, item__doubt__gt=0).order_by("-pk"):
         first[one.item_id] = one  # ends with the earliest answer of each item
-    for item in LabelItem.all_objects.filter(room=room, state__in=SETTLED, doubt__gt=0).only("pk", "suggestion", "final"):
+    for item in LabelItem.all_objects.filter(room=room, state__in=SETTLED, doubt__gt=0, check_answer__isnull=True).only("pk", "suggestion", "final"):
         fits = answers.same(item.suggestion["value"], item.final)
         if one := first.get(item.pk):
             # The first thing somebody said, not what they changed it to after they saw the model's answer.
@@ -384,14 +384,14 @@ def led_items(room: LabelRoom) -> set[int]:
     given: dict[int, list[LabelAnswer]] = {}
     for one in LabelAnswer.all_objects.filter(item__room=room):
         given.setdefault(one.item_id, []).append(one)
-    return {item.pk for item in LabelItem.all_objects.filter(room=room, state__in=SETTLED).only("pk", "doubt", "final")
+    return {item.pk for item in LabelItem.all_objects.filter(room=room, state__in=SETTLED, check_answer__isnull=True).only("pk", "doubt", "final")
             if (item.doubt or any(one.led for one in given.get(item.pk, ())))
             and not any(not one.led and answers.same(one.first, item.final) for one in given.get(item.pk, ()))}
 
 
 def propose_rule(room: LabelRoom, suggested: str, meant: str, ask: Ask) -> str:
     """One rule that would have led to the team's answers. A person reads and changes it before it counts."""
-    rows = [item for item in LabelItem.all_objects.filter(room=room, state__in=SETTLED, doubt__gt=0, kind=LabelItem.Kind.TEXT).order_by("-updated_at")[:500]
+    rows = [item for item in LabelItem.all_objects.filter(room=room, state__in=SETTLED, doubt__gt=0, kind=LabelItem.Kind.TEXT, check_answer__isnull=True).order_by("-updated_at")[:500]
             if suggested in _labels(item.suggestion["value"]) and suggested not in _labels(item.final) and meant in _labels(item.final)][:6]
     if not rows:
         raise CantSuggest("There are no such items any more.")

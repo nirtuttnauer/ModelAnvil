@@ -52,23 +52,30 @@ def _count(model: type, **where: Any) -> Any:
 def next_item(room: LabelRoom, person: Person, after: int = 0, skipped: Iterable[int] = ()) -> LabelItem | None:
     """The next item that still needs this person's answer, reserved for them so a teammate gets another one.
 
-    With a model's suggestions, the ones it was not sure of come first, except those this person ``skipped``."""
-    room, now = locked(room), timezone.now()
+    Unanswered checks come first, and each person sees a check once. With a model's suggestions, the ones it was not sure
+    of come first, except those this person ``skipped``."""
+    room, now, skipped = locked(room), timezone.now(), list(skipped)
     LabelTurn.all_objects.filter(item__room=room).filter(Q(until__lte=now) | Q(person=person.id)).delete()
-    waiting = (LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN)
-               .exclude(answers__person=person.id)
-               .exclude(item_id__in=[room.together["item"]] if here(room.together) else [])
+    open_items = (LabelItem.all_objects.filter(room=room, state=LabelItem.State.OPEN)
+                  .exclude(answers__person=person.id)
+                  .exclude(item_id__in=[room.together["item"]] if here(room.together) else []))
+    checks = (open_items.filter(check_answer__isnull=False).exclude(number__in=skipped)
+              .filter(number__gt=after).order_by("number"))
+    waiting = (open_items.filter(check_answer__isnull=True)
                .annotate(given=_count(LabelAnswer), taken=_count(LabelTurn))
                .filter(given__lt=room.answers_needed - F("taken")).order_by("number"))
     doubtful = waiting.filter(doubt=2).exclude(number__in=skipped).first() if room.helper else None
-    item = doubtful or waiting.filter(number__gt=after).first() or waiting.first()
+    item = checks.first() or doubtful or waiting.filter(number__gt=after).first() or waiting.first()
     if item is not None:
         LabelTurn.all_objects.create(tenant_id=room.tenant_id, item=item, person=person.id, until=now + TURN)
     return item
 
 
 def weigh(item: LabelItem, given: list[LabelAnswer], needed: int) -> None:
-    """Settle the item, or say that its answers differ, from the answers it has."""
+    """Settle the item, or say that its answers differ, from the answers it has. A check stays open."""
+    if item.check_answer is not None:
+        item.state, item.final, item.settled_by = LabelItem.State.OPEN, None, ""
+        return
     values = [answer.value for answer in given]
     if len(values) < needed or not values:
         item.state, item.final, item.settled_by = LabelItem.State.OPEN, None, ""
@@ -99,7 +106,7 @@ def answer(item: LabelItem, person: Person, value: Any, size: Any = None) -> Lab
     LabelTurn.all_objects.filter(item=item, person=person.id).delete()
     if item.width is None and isinstance(size, list) and len(size) == 2 and all(type(side) is int and 0 < side <= 100_000 for side in size):
         item.width, item.height = size
-    if item.state != LabelItem.State.DECIDED and not live:
+    if item.check_answer is None and item.state != LabelItem.State.DECIDED and not live:
         weigh(item, list(item.answers(manager="all_objects").order_by("pk")), room.answers_needed)
     item.save(update_fields=["state", "final", "settled_by", "width", "height", "updated_at"])
     return item
@@ -110,6 +117,8 @@ def decide(item: LabelItem, person: Person, value: Any) -> LabelItem:
     """The team talked, and this is the answer."""
     room = locked(item.room)
     item = LabelItem.all_objects.select_for_update().get(pk=item.pk)
+    if item.check_answer is not None:
+        raise answers.BadAnswer("A check keeps its own answer.")
     said = answers.clean(room, item, value)
     if said.get("unsure"):
         raise answers.BadAnswer("Choose the answer the team agreed on.")
@@ -147,8 +156,9 @@ def may_see(room: LabelRoom, item: LabelItem, person: Person, given: list[LabelA
 
 
 def progress(room: LabelRoom) -> dict[str, int]:
-    counts = Counter(dict(LabelItem.all_objects.filter(room=room).values_list("state").annotate(n=Count("pk")).order_by()))
-    return {"items": sum(counts.values()), "settled": sum(counts[state] for state in SETTLED), "talk": counts[LabelItem.State.TALK]}
+    counts = Counter(dict(LabelItem.all_objects.filter(room=room, check_answer__isnull=True).values_list("state").annotate(n=Count("pk")).order_by()))
+    return {"items": sum(counts.values()), "settled": sum(counts[state] for state in SETTLED), "talk": counts[LabelItem.State.TALK],
+            "checks": LabelItem.all_objects.filter(room=room, check_answer__isnull=False).count()}
 
 
 def _chosen(value: dict) -> set[str]:
@@ -156,17 +166,22 @@ def _chosen(value: dict) -> set[str]:
 
 
 def report(room: LabelRoom) -> dict[str, Any]:
-    """Who did how much, how often first answers matched, and which labels the team mixes up."""
+    """Who did how much, how often first answers matched, which labels the team mixes up, and how checks went."""
     given: dict[int, list[LabelAnswer]] = {}
-    for one in LabelAnswer.all_objects.filter(item__room=room).order_by("item_id", "pk"):
-        given.setdefault(one.item_id, []).append(one)
     people: dict[str, dict[str, Any]] = {}
+    for one in LabelAnswer.all_objects.filter(item__room=room).select_related("item").order_by("item_id", "pk"):
+        entry = people.setdefault(one.person, {"name": one.person_name, "answers": 0, "compared": 0, "matched": 0,
+                                               "checks_answered": 0, "checks_correct": 0})
+        entry["name"] = one.person_name
+        if one.item.check_answer is not None:
+            entry["checks_answered"] += 1
+            entry["checks_correct"] += int(answers.same(one.value, one.item.check_answer))
+            continue
+        entry["answers"] += 1
+        given.setdefault(one.item_id, []).append(one)
     pairs = matched = 0
     mixed: Counter[tuple[str, str]] = Counter()
     for rows in given.values():
-        for one in rows:
-            entry = people.setdefault(one.person, {"name": one.person_name, "answers": 0, "compared": 0, "matched": 0})
-            entry["name"], entry["answers"] = one.person_name, entry["answers"] + 1
         for a, b in combinations(rows, 2):
             fits = answers.same(a.first, b.first)
             pairs, matched = pairs + 1, matched + fits
@@ -177,12 +192,16 @@ def report(room: LabelRoom) -> dict[str, Any]:
                 left, right = _chosen(a.first), _chosen(b.first)
                 mixed.update({tuple(sorted((x, y))) for x in left - right for y in right - left})
     labels: Counter[str] = Counter()
-    for final in LabelItem.all_objects.filter(room=room, state__in=SETTLED).values_list("final", flat=True):
+    for final in LabelItem.all_objects.filter(room=room, state__in=SETTLED, check_answer__isnull=True).values_list("final", flat=True):
         labels.update(_chosen(final))
+    checks_total = LabelItem.all_objects.filter(room=room, check_answer__isnull=False).count()
+    checks_answered = sum(entry["checks_answered"] for entry in people.values())
+    checks_correct = sum(entry["checks_correct"] for entry in people.values())
     return {"people": sorted(people.values(), key=lambda entry: -entry["answers"]), "compared": pairs, "matched": matched,
             "mixed_up": [{"labels": list(names), "times": times} for names, times in mixed.most_common(5)],
-            "labels": [{"label": label, "items": labels[label]} for label in room.labels]}
+            "labels": [{"label": label, "items": labels[label]} for label in room.labels],
+            "checks": {"total": checks_total, "answered": checks_answered, "correct": checks_correct}}
 
 
 def settled(room: LabelRoom) -> QuerySet[LabelItem]:
-    return LabelItem.all_objects.filter(room=room, state__in=SETTLED).select_related("artifact").order_by("number")
+    return LabelItem.all_objects.filter(room=room, state__in=SETTLED, check_answer__isnull=True).select_related("artifact").order_by("number")

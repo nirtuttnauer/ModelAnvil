@@ -68,6 +68,8 @@ class LabelItem(TenantContextModel):
     # What a model suggested: {value, by, basis, fixes}. ``doubt`` is 1 when it was sure, 2 when it was not, 0 without a usable suggestion.
     suggestion = models.JSONField(null=True, blank=True)
     doubt = models.PositiveSmallIntegerField(default=0)
+    # A check item's known expected answer (cleaned with answers.clean), or None for an ordinary item.
+    check_answer = models.JSONField(null=True, blank=True)
 
     class Meta:
         constraints = [

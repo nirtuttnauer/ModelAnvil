@@ -1176,6 +1176,38 @@
     "idempotentHint": true,
     "openWorldHint": false,
     "readOnlyHint": true,
+    "title": "List from-scratch plans"
+   },
+   "description": "List saved from-scratch frontier model plans in the project, newest first, with plan id, name, feasibility, model, accelerator, runtime and created time.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_from_scratch_plans",
+   "scope": "training:write",
+   "title": "List from-scratch plans"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
     "title": "List model builds"
    },
    "description": "List recent model builds in the project with their status, verdict and deployment name.",
@@ -1452,6 +1484,66 @@
     "idempotentHint": true,
     "openWorldHint": false,
     "readOnlyHint": true,
+    "title": "Plan a model from scratch"
+   },
+   "description": "Preview a distributed training plan and launch bundle template for a from-scratch model: dense/MoE language models (any size from an SLM to a frontier envelope, including MLA, linear-attention hybrids, interleaved MoE and sliding-window layers) or generative-media models (image, video, music presets). Give a flavor from frontier.toml, or model (a tier id, media preset id, sized model or spec object) and cluster; training overrides are optional. Changes nothing and starts no job. Returns a summary of the plan (feasible, execution, model, parallel, memory, compute, checkpoints, warnings, advice) and the bundle's file names and execution status. Pass include_files true for the full file contents. Use save_from_scratch_plan to keep the plan.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "description": "Cluster fields: accelerator (required), nodes, gpus_per_node, runtime, hourly_rate_per_gpu, optional rack_nodes.",
+      "type": "object"
+     },
+     "flavor": {
+      "description": "Named profile from frontier.toml, for example nebius-pilot-h100.",
+      "minLength": 1,
+      "type": "string"
+     },
+     "include_files": {
+      "default": false,
+      "description": "Include the full launch bundle file contents instead of only the file names.",
+      "type": "boolean"
+     },
+     "job_name": {
+      "description": "Lowercase job slug for bundle files. Default frontier-run.",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "type": "string"
+     },
+     "model": {
+      "description": "Language-model tier id (pilot, lab, frontier-lite, frontier, mla-moe, hybrid-linear, interleaved-moe), a sized model's spec, an object with tier, preset or target_parameters, or a generative-media preset id (image-frontier, video-frontier, music-frontier) or media spec with family image/video/music.",
+      "type": [
+       "object",
+       "string"
+      ]
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "runner_id": {
+      "description": "Optional saved custom runner id; its kind selects the runtime.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "training": {
+      "description": "Language-model overrides: tokens, unique_tokens, sequence_length, precision, zero_stage, mfu, parallel and related planner fields. Media plans take samples instead of tokens and optional precision, zero_stage, micro_batch_size, gradient_accumulation_steps, mfu, parallel tensor/context and checkpoint fields.",
+      "type": "object"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "plan_from_scratch_model",
+   "scope": "training:write",
+   "title": "Plan a model from scratch"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
     "title": "Preview a before/after comparison"
    },
    "description": "Show what a before/after comparison of a training run would ask, and whether it can run.",
@@ -1583,6 +1675,74 @@
   {
    "annotations": {
     "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Save a from-scratch plan"
+   },
+   "description": "Compute and save a from-scratch frontier model plan under a name, without starting training. Give a flavor from frontier.toml, or model and cluster, with optional training overrides. Returns the saved plan with its plan_id, digest and summary.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "description": "Cluster fields: accelerator (required), nodes, gpus_per_node, runtime, hourly_rate_per_gpu, optional rack_nodes.",
+      "type": "object"
+     },
+     "flavor": {
+      "description": "Named profile from frontier.toml, for example nebius-pilot-h100.",
+      "minLength": 1,
+      "type": "string"
+     },
+     "include_files": {
+      "default": false,
+      "description": "Accepted for parity with plan_from_scratch_model; saving returns the plan only.",
+      "type": "boolean"
+     },
+     "job_name": {
+      "description": "Accepted for parity with plan_from_scratch_model; saved plans generate bundles later with any job name.",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "type": "string"
+     },
+     "model": {
+      "description": "Language-model tier id (pilot, lab, frontier-lite, frontier, mla-moe, hybrid-linear, interleaved-moe), a sized model's spec, an object with tier, preset or target_parameters, or a generative-media preset id (image-frontier, video-frontier, music-frontier) or media spec with family image/video/music.",
+      "type": [
+       "object",
+       "string"
+      ]
+     },
+     "name": {
+      "description": "Name for the saved plan.",
+      "maxLength": 140,
+      "minLength": 1,
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "runner_id": {
+      "description": "Optional saved custom runner id; its kind selects the runtime.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "training": {
+      "description": "Language-model overrides: tokens, unique_tokens, sequence_length, precision, zero_stage, mfu, parallel and related planner fields. Media plans take samples instead of tokens and optional precision, zero_stage, micro_batch_size, gradient_accumulation_steps, mfu, parallel tensor/context and checkpoint fields.",
+      "type": "object"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "save_from_scratch_plan",
+   "scope": "training:write",
+   "title": "Save a from-scratch plan"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
     "idempotentHint": true,
     "openWorldHint": true,
     "readOnlyHint": true,
@@ -1612,6 +1772,95 @@
    "name": "search_model_hub",
    "scope": "modelanvil:read",
    "title": "Search the model hub"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Size a language model"
+   },
+   "description": "Size a dense or mixture-of-experts decoder-only language model to a parameter target, from a small SLM (~135M) to a frontier MoE (~1T). Returns the closest valid architecture (layers, hidden size, heads, expert counts, widths), actual parameter counts, relative error and recommended tokens. Changes nothing: this is a planning architecture, not a trained model.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "active_experts": {
+      "description": "Experts used per token for kind moe. Give active_experts or active_fraction.",
+      "maximum": 4096,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "active_fraction": {
+      "description": "Fraction of experts active per token for kind moe.",
+      "maximum": 1,
+      "minimum": 0.005,
+      "type": "number"
+     },
+     "context": {
+      "description": "Maximum context length in tokens.",
+      "maximum": 10000000,
+      "minimum": 512,
+      "type": "integer"
+     },
+     "experts": {
+      "description": "Routed experts for kind moe.",
+      "maximum": 4096,
+      "minimum": 2,
+      "type": "integer"
+     },
+     "gated": {
+      "description": "Use a gated MLP (default true).",
+      "type": "boolean"
+     },
+     "head_dim": {
+      "description": "Attention head dimension.",
+      "enum": [
+       64,
+       128,
+       256
+      ],
+      "type": "integer"
+     },
+     "kind": {
+      "default": "dense",
+      "description": "Use moe for a mixture-of-experts model.",
+      "enum": [
+       "dense",
+       "moe"
+      ],
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "target_parameters": {
+      "description": "Total parameter target, for example 135000000 or 7000000000.",
+      "maximum": 5000000000000,
+      "minimum": 10000000,
+      "type": "integer"
+     },
+     "tied": {
+      "description": "Tie input embeddings and the LM head.",
+      "type": "boolean"
+     },
+     "vocab": {
+      "description": "Vocabulary size. Defaults by model size.",
+      "maximum": 2000000,
+      "minimum": 256,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "target_parameters"
+    ],
+    "type": "object"
+   },
+   "name": "size_language_model",
+   "scope": "training:write",
+   "title": "Size a language model"
   },
   {
    "annotations": {
@@ -1768,6 +2017,52 @@
    "name": "start_training_run",
    "scope": "training:write",
    "title": "Start a custom training run"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Suggest the largest trainable models"
+   },
+   "description": "Suggest the largest dense and MoE models each cluster or flavor can train, with each plan's parallel layout, memory, compute, cost and checkpoint summary, what limits it (limited_by: memory, wall_time, cost or ceiling), an overall recommendation and the execution blockers. Give clusters, flavors or both. Changes nothing; numbers are planning estimates.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "clusters": {
+      "items": {
+       "description": "Cluster fields: accelerator (required), nodes, gpus_per_node, runtime, hourly_rate_per_gpu, optional label.",
+       "type": "object"
+      },
+      "maxItems": 12,
+      "type": "array"
+     },
+     "constraints": {
+      "description": "Optional limits: max_wall_days, max_cost_usd, precision, tokens_per_active_param, sequence_length, zero_stage, mfu, activation_checkpointing, context, vocab, active_fraction.",
+      "type": "object"
+     },
+     "flavors": {
+      "description": "Flavor ids from frontier.toml.",
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 12,
+      "type": "array"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "suggest_largest_models",
+   "scope": "training:write",
+   "title": "Suggest the largest trainable models"
   },
   {
    "annotations": {
