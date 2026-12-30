@@ -2,11 +2,13 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, X } from 'lucide-react';
 import {
-  LiveConnection, SUPPORTING_RESOURCES, applyLive, colorSlot, emptyLive, fieldKey, findField, fromShared, initials, people, resourceLabel, toShared,
-  type LiveChange, type LivePeer, type LiveState, type LiveStatus,
+  LiveConnection, SUPPORTING_RESOURCES, applyLive, emptyLive, fieldKey, findField, fromShared, people, resourceLabel, toShared,
+  colorSlot, type LiveChange, type LiveState, type LiveStatus,
 } from '../../api/live';
+import { LABELING_EVENT } from '../../api/labeling';
 import { t, type MessageKey } from '../../i18n';
 import { Button } from '../ui';
+import { LiveAvatar } from './live-context';
 import './live-team.css';
 
 const CONTENT_ID = 'workspace-content';
@@ -101,6 +103,9 @@ export function useLiveTeam({ token, projectId, title, enabled, onRemoteChange }
           const key = ++counter.current;
           setClicks(list => [...list.slice(-8), { key, id: message.id, x: message.x, y: message.y }]);
           setTimeout(() => setClicks(list => list.filter(click => click.key !== key)), 900);
+        } else if (message.t === 'change' && message.resource.startsWith('labeling-')) {
+          // Answers land every few seconds while a team labels: the open room takes them in, and no other page needs a note.
+          window.dispatchEvent(new Event(LABELING_EVENT));
         } else if (message.t === 'change') {
           if (!SUPPORTING_RESOURCES.has(message.resource)) {
             const key = ++counter.current;
@@ -187,11 +192,6 @@ function thingLabel(resource: string): string {
 
 function roleLabel(role: string): string {
   return ['owner', 'admin', 'manager', 'engineer', 'reviewer', 'viewer'].includes(role) ? t(`live.role.${role}` as MessageKey) : role;
-}
-
-export function LiveAvatar({ peer, size = 'md' }: { peer: Pick<LivePeer, 'user' | 'name'>; size?: 'sm' | 'md' }) {
-  // Initials are drawn by CSS from data-initials, so they never compete with the control's spoken name.
-  return <span className="live-avatar" data-size={size} data-slot={colorSlot(peer.user)} data-initials={initials(peer.name)} aria-hidden="true" />;
 }
 
 /** Header control: the avatars of everyone in this project right now, and where each one is. */

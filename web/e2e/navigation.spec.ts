@@ -4,16 +4,16 @@ import { expect, join, MODELS_KEY, openPage, openSettingsMenu, signUp, test, uni
 
 /** Every page address the app had before the short menu, with its title. Old links keep opening all of them. */
 const PAGES: Record<string, string | RegExp> = {
-  overview: 'Home', 'get-started': /./, 'dataset-bank': 'Dataset Bank', datasets: 'Data', annotation: 'Annotation', models: 'Models', chat: 'Playground',
+  overview: 'Home', 'get-started': /./, 'dataset-bank': 'Dataset Bank', datasets: 'Data', annotation: 'Annotation', label: 'Label', models: 'Models', chat: 'Playground',
   specialists: 'Specialists', audio: 'Audio', recipes: 'Recipes', training: 'Fine-tune', alignment: 'Alignment', evaluation: 'Evaluate', inbox: 'Inbox',
   workflows: 'Workflows', rag: 'Retrieval workbench', 'context-lab': 'Context Lab', releases: 'Release gate', infrastructure: 'Infrastructure', budgets: 'Budgets',
   plugins: 'Plugins', audit: 'Audit log', observability: 'Logs & metrics',
 };
-const BUILDER = { main: ['Home', 'Models', 'Data', 'Playground', 'Inbox'],
+const BUILDER = { main: ['Home', 'Models', 'Data', 'Label', 'Playground', 'Inbox'],
   advanced: ['Fine-tune', 'Evaluate', 'Release gate', 'Alignment', 'Audio', 'Specialists', 'Annotation', 'Dataset Bank', 'Recipes', 'RAG', 'Context Lab', 'Workflows', 'Logs & metrics', 'Infrastructure', 'Budgets', 'Audit log', 'Plugins'] };
 const MENUS: Record<string, { main: string[]; advanced: string[] }> = {
-  viewer: { main: ['Home', 'Models'], advanced: ['Evaluate', 'Release gate', 'Annotation'] },
-  reviewer: { main: ['Home', 'Models', 'Annotation'], advanced: ['Evaluate', 'Release gate'] },
+  viewer: { main: ['Home', 'Models', 'Label'], advanced: ['Evaluate', 'Release gate', 'Annotation'] },
+  reviewer: { main: ['Home', 'Models', 'Label', 'Annotation'], advanced: ['Evaluate', 'Release gate'] },
   engineer: BUILDER, manager: BUILDER, admin: BUILDER, owner: BUILDER,
 };
 

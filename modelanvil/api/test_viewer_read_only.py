@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Membership, Project, Team, Tenant, User, generate_api_key
+from modelanvil.labeling.models import LabelItem, LabelRoom
 from modelanvil.runners import model_spec
 
 PLACEHOLDER = '00000000-0000-7000-8000-000000000000'
@@ -33,6 +34,9 @@ BUILD = f'/api/v1/model-builds/{PLACEHOLDER}/'
 # Reviewing: a decision on an evaluation, and the blind test of a build that waits for approval.
 REVIEWER_WRITES = {f'/api/v1/evaluation-runs/{PLACEHOLDER}/record-decision/',
                    f'{BUILD}approve/', f'{BUILD}test-cases/', f'{BUILD}test-cases/{PLACEHOLDER}/'}
+# Labeling: answers, talking about them and the shared round. Opening a room or adding files is an engineer's.
+REVIEWER_WRITES |= {f'/api/v1/labeling-items/{PLACEHOLDER}/{step}/' for step in ('answer', 'comments', 'decide', 'undecide')}
+REVIEWER_WRITES |= {f'/api/v1/labeling-rooms/{PLACEHOLDER}/{step}/' for step in ('next', 'together')}
 
 
 def api_paths():
@@ -66,6 +70,9 @@ class ReadOnlyRoleTests(TestCase):
         spec = model_spec.draft('Sort support tickets into billing, bugs and other')['spec']
         ModelBuild.all_objects.create(tenant_id=self.tenant.pk, project=self.project, build_id=PLACEHOLDER, name='waiting', spec=spec,
                                       status='waiting', step='approve', test_cases=[case])
+        room = LabelRoom.all_objects.create(tenant_id=self.tenant.pk, project=self.project, room_id=PLACEHOLDER, name='room', question='Which?',
+                                            labels=['a', 'b'])
+        LabelItem.all_objects.create(tenant_id=self.tenant.pk, room=room, item_id=PLACEHOLDER, number=1, kind='text', text='Hello', digest='0' * 64)
 
     def client_for(self, role):
         user = User.objects.create(email=f'{role}@example.invalid', name=role)

@@ -5,7 +5,7 @@ from django.test import SimpleTestCase, override_settings
 
 from modelanvil.agent_access import tools
 from modelanvil.artifacts.models import DatasetRevision
-from modelanvil.builds import pipeline, teachers
+from modelanvil.builds import asking, teachers
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.test_teacher_choice import ChoiceFixture
 from modelanvil.data import row_sources
@@ -111,7 +111,7 @@ class PublishedRowTests(ChoiceFixture):
 
     def test_mixing_keeps_the_marks_and_says_which_data_never_had_them(self):
         build, revision = self.publish(self.target)
-        ctx = pipeline.context_for(build)
+        ctx = asking.context_for(build)
         file = jsonl(*(record(f'Uploaded {i}') for i in range(12)))
         uploaded = tools.upload_dataset(ctx, {'name': 'Mine', 'content': file, 'validation_percent': 10, 'test_percent': 0})['revision']['id']
         old = tools.upload_dataset(ctx, {'name': 'Old', 'content': jsonl(*(record(f'Older {i}') for i in range(12))),

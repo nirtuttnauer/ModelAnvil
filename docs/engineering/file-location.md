@@ -38,7 +38,7 @@ A model loads as fast as the drive reads. Backups on the same drive as the files
 
 1. The files are copied to the new folder and flushed. Each one is read back and compared by SHA-256. Nothing else changes, and stopping throws the copy away.
 2. The next start copies what is new, drops from the copy what was deleted meanwhile, and only then records the new folder in `file-location.json`.
-3. When ModelAnvil runs, the old files are deleted.
+3. When ModelAnvil runs, the old files are deleted. On a Mac with Time Machine, local snapshots can hold deleted files for about a day, so the space is not free at once. The same goes for temporary copies of a model, which is why they are written to the chosen folder too (except on a drive without hard links, see above).
 
 Each step is written down in `file-move.json`, so a start that was killed is finished by the next. If the drive is missing at that start, ModelAnvil keeps using the old place and the copy waits.
 

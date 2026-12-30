@@ -197,7 +197,7 @@ class PlanTests(SimpleTestCase):
             self.assertEqual(len(texts - {''}), len(data['cases']), language)
 
     def test_the_recorded_answers_give_the_published_scores(self):
-        from modelanvil.builds.pipeline import scorer_config
+        from modelanvil.builds.verdicts import scorer_config
         from modelanvil.core.decision_report import judge
         from modelanvil.runners.task_metrics import score
         docs = Path(__file__).resolve().parents[2] / 'docs/engineering'

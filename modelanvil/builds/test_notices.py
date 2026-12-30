@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from modelanvil.builds import notices, pipeline
+from modelanvil.builds import notices, pipeline, progress, verdicts
 from modelanvil.builds.models import STEPS, ModelBuild
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
@@ -50,7 +50,7 @@ class NoticeTests(TestCase):
     def test_each_state_that_needs_someone_is_announced_once(self):
         cases = [
             (self.build('waiting', 'approve'), 'Waiting for you: check the blind test so it can train.'),
-            (self.build('failed', 'train', error=f'The label {SECRET} has no examples.'), f'Stopped at "{pipeline.TITLES["train"]}". Open it to see why and carry on.'),
+            (self.build('failed', 'train', error=f'The label {SECRET} has no examples.'), f'Stopped at "{pipeline.KINDS["train"].title}". Open it to see why and carry on.'),
             (self.build('completed', 'deploy'), 'Finished. Compare the answers of both models.'),
         ]
         for build, words in cases:
@@ -64,13 +64,13 @@ class NoticeTests(TestCase):
 
     def test_a_finished_build_says_how_it_went(self):
         for outcome, words in notices.FINISHED.items():
-            with self.subTest(outcome=outcome), patch.object(pipeline, 'evaluation_of', return_value={'outcome': outcome}):
+            with self.subTest(outcome=outcome), patch.object(verdicts, 'evaluation_of', return_value={'outcome': outcome}):
                 notices.announce(self.build('completed', 'deploy'))
                 expected = f'{words} {notices.CHOOSE}' if outcome == 'better' else words
                 self.assertEqual([n['body'] for n in self.waiting()], [expected])
 
     def test_a_better_model_that_is_live_asks_for_nothing(self):
-        with patch.object(pipeline, 'evaluation_of', return_value={'outcome': 'better'}):
+        with patch.object(verdicts, 'evaluation_of', return_value={'outcome': 'better'}):
             notices.announce(self.build('completed', 'deploy', result={'deployment': 'support-tickets'}))
         self.assertEqual([n['body'] for n in self.waiting()], [notices.FINISHED['better']])
 
@@ -90,7 +90,7 @@ class NoticeTests(TestCase):
 
     def test_the_runner_announces_a_stop_and_a_second_stop_after_carrying_on(self):
         build = self.build('running')
-        with patch.dict(pipeline.RUN, {'write': self.fail_step}):
+        with patch.object(pipeline.KINDS['write'], 'run', self.fail_step):
             pipeline.run_due()
             self.assertEqual(len(self.waiting()), 1)
             pipeline.run_due()
@@ -101,7 +101,7 @@ class NoticeTests(TestCase):
 
     @staticmethod
     def fail_step(build, ctx):
-        raise pipeline.StepError('No teacher answered.')
+        raise progress.StepError('No teacher answered.')
 
     def test_a_stop_between_saving_and_announcing_is_made_up_for_once(self):
         self.build('completed', 'deploy')  # saved, then the process ended before the notice

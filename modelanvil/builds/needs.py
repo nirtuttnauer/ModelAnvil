@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 
+from modelanvil.builds.progress import Paused
 from modelanvil.file_location import FilesAway, connected
 from modelanvil.runners import disk_space
 from modelanvil.runners.disk_space import KEEP_FREE
@@ -177,3 +178,26 @@ def teacher_files(model, tenant, project):
         files = inference.snapshot(version, tenant, project)['files']
         inference._check_records(files, tenant, project)
     return sum(ref['byte_size'] for ref in files.values())
+
+
+def need_from(build, step, teacher_bytes=0):
+    base, copied = base_model(build.tenant_id, build.project_id)
+    return estimate(base, teacher_bytes, copied=copied, step=step)
+
+
+def wait_for_disk(build, step):
+    """Pause before a step that would fill the disk. The next pass looks again, so freeing space is all it takes."""
+    level, needed, free = shortage(need_from(build, step))
+    if level == 'short':
+        raise Paused(f'Waiting for disk space: this step {disk_message(needed, free)}. {FREE_UP} The build then carries on by itself.')
+
+
+def wait_for_drive(build, step):
+    """Pause while the drive with the model files is unplugged. Training that failed for want of them starts again later."""
+    if step == 'approve' or not files_away():
+        return
+    if step == 'train' and build.training_run:
+        from modelanvil.runners.models import TrainingRun
+        if TrainingRun.all_objects.filter(tenant_id=build.tenant_id, run_id=build.training_run, status='failed').exists():
+            build.training_run = ''
+    raise Paused('Waiting for the drive with your model files. The build then carries on by itself.')

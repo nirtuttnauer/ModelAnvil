@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modelanvil.api.views.model_builds import actor, check_can_train, check_start, detail, find as find_build, project_or_400
-from modelanvil.builds import fixes, history, next_version, pipeline, teachers
+from modelanvil.builds import fixes, history, keys, next_version, teachers, verdicts
 from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -153,7 +153,7 @@ class NextVersion(Improving):
                 if started:
                     history.record('start', build, model=str(model.model_id), version=build.version, fixes=len(build.result['fixes']), replaced=len(build.result['replaced']))
         except BaseException:
-            pipeline.revoke_key(build)
+            keys.revoke_key(build)
             raise
         return Response(detail(build), status=201 if started else 200)
 
@@ -192,7 +192,7 @@ class ModelBuildUse(Deciding):
 
     def post(self, request, build_id):
         build, who = find_build(build_id), self.person(request)
-        outcome = (pipeline.evaluation_of(build) or {}).get('outcome') or 'not_scored'
+        outcome = (verdicts.evaluation_of(build) or {}).get('outcome') or 'not_scored'
         if body(request, ('outcome',), 'Send outcome.').get('outcome') != outcome:
             raise serializers.ValidationError({'outcome': f'Confirm the result of the comparison by sending {{"outcome": "{outcome}"}}.'})
         found = next_version.decision(build)
@@ -220,7 +220,7 @@ class ModelBuildCompare(Improving):
         with transaction.atomic():
             row = ModelBuild.objects.select_for_update().get(pk=build.pk)
             NextVersion.refusing(lambda: next_version.compare_again(row))
-            row.agent_key = pipeline.issue_key(row, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
+            row.agent_key = keys.issue_key(row, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
             row.save()
             history.record('compare_again', row, version=row.version)
         return Response(detail(row))

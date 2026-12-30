@@ -63,7 +63,7 @@ def _suite_for(build):
 
 def freeze(build):
     """Save the approved test as a version and point the build at it. Approving a test nobody changed gives the same version."""
-    from modelanvil.builds.pipeline import scorer_config
+    from modelanvil.builds.verdicts import scorer_config
     from modelanvil.runners.models import EvaluationSuiteVersion
     cases = blind_test.numbered(build.test_cases)
     suite, approved = _suite_for(build), digest(cases)
