@@ -258,7 +258,7 @@ def run_steps(directory: Path, steps: int) -> int:
     from modelanvil.jobs.executor import execute_claim
     from modelanvil.jobs.models import JobAttempt, Worker, claim_job
     from modelanvil.runners.models import TrainingInsight, TrainingRun
-    from modelanvil.runners.training import inside
+    from modelanvil.runners.training import example_map, inside
     from modelanvil.runners.training.executor import training_worker_executor
 
     if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
@@ -304,8 +304,8 @@ def run_steps(directory: Path, steps: int) -> int:
     descriptor = claim_job(worker)
     if not descriptor:
         raise RuntimeError("CPU worker did not claim the training job")
-    # A run of a few steps earns no time for a landscape, and here one is wanted: give the first look all it needs.
-    with patch.multiple(inside, FIRST=900.0, FIRST_SHARE=1e9):
+    # A run of a few steps on a few examples earns no landscape and no map, and here both are wanted.
+    with patch.multiple(inside, FIRST=900.0, FIRST_SHARE=1e9), patch.object(example_map, "FEWEST", 5):
         outcome = execute_claim(worker, descriptor, training_worker_executor)
     run.refresh_from_db()
     if not (outcome.get("committed") and outcome.get("status") == "succeeded" and run.status == "completed" and run.current_step == steps):
@@ -323,6 +323,11 @@ def run_steps(directory: Path, steps: int) -> int:
     print(f"measured inside the model: landscape {measured.payload['landscape']}, rows {kinds}", flush=True)
     for look in rows.filter(kind="look"):
         print(f"gradient at step {look.step}: promised {look.payload['steep']}, a small step gave {look.payload['checked']}", flush=True)
+    if steps >= 3:
+        drawn = rows.filter(kind="map").order_by("step").last()
+        if drawn is None:
+            raise RuntimeError(f"The run made no map of its examples: {measured.payload.get('map')}")
+        print(f"map at step {drawn.step}: {len(drawn.payload['x'])} examples, wrong {drawn.payload['wrong']}, links {drawn.payload['links']}", flush=True)
     from modelanvil.runners.training.hf_runtime import FILE_HASHES, LIMITS
 
     verify_snapshot(directory, FILE_HASHES, LIMITS)

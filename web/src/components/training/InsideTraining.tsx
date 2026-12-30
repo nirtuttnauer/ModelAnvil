@@ -4,6 +4,7 @@ import { ChartPanel, LineChart } from '../shared/Charts';
 import { distances, downhill, outcome, type Inside, type Look, type StartRow, type Verdict } from '../../api/inside';
 import { t } from '../../i18n';
 import { digits, Landscape } from './Landscape';
+import { ExampleMap } from './ExampleMap';
 import { LayerMap } from './LayerMap';
 import { useInside } from './useInside';
 import './inside-training.css';
@@ -82,6 +83,7 @@ export function InsideTraining({ token, runId, live }: { token: string; runId: s
   return <Section title={t('inside.title')} level={2} description={t('inside.about')} className="inside-training">
     {inside.trend && <Progress verdict={inside.trend.verdict} live={live} />}
     <Descent key={runId} inside={inside} live={live} />
+    <ExampleMap key={`map ${runId}`} token={token} runId={runId} inside={inside} live={live} />
     {inside.layers.length > 0 && <ChartPanel title={t('inside.layers')} description={t('inside.layersHint')}><LayerMap start={inside.start} rows={inside.layers} /></ChartPanel>}
   </Section>;
 }

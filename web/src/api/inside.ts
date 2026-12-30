@@ -4,6 +4,8 @@ export interface Verdict { code: VerdictCode; step?: number; since?: number; bef
 export interface StartRow {
   kind: 'start'; step: number; layers: string[]; sizes: number[]; watched: { train: number; held: number };
   landscape: 'waiting' | 'measured' | 'no_room' | 'failed'; gradient_examples: number; height_examples: number; heights: 'held_out' | 'trained';
+  /** The examples on every map of the run, the last `held` of them kept aside from training. */
+  map?: { state: 'waiting' | 'measured' | 'few' | 'short' | 'failed'; examples: string[]; held: number; steps: number[] };
 }
 export type LayerMeasure = 'gradient' | 'weight' | 'update';
 export type LayerRow = { kind: 'layers'; step: number } & Record<LayerMeasure, (number | null)[]>;
@@ -13,9 +15,15 @@ export interface Look {
   steep: number; promised: number; agree: number | null; checked: { step: number; trained: number; heights: number | null };
   went: number; went_down: number; went_since: number; took: number; heights: 'held_out' | 'trained'; examples: number; done: boolean;
 }
-export type InsideRow = StartRow | LayerRow | TrendRow | Look;
+/** The examples as the model sees them (modelanvil/runners/training/example_map.py). `wrong` is the share of word pieces it would guess wrong. */
+export interface MapRow {
+  kind: 'map'; step: number; x: number[]; y: number[]; links: [number, number][]; wrong: number[]; error: number[]; kept: number;
+  hard: { members: number[]; wrong: number; rest: number } | null;
+}
+export interface ExampleText { text: string; answer: string }
+export type InsideRow = StartRow | LayerRow | TrendRow | Look | MapRow;
 export interface InsideAnswer { status: string; current_step: number; total_steps: number; cursor: string | null; rows: InsideRow[] }
-export interface Inside { start: StartRow | null; layers: LayerRow[]; trend: TrendRow | null; looks: Look[] }
+export interface Inside { start: StartRow | null; layers: LayerRow[]; trend: TrendRow | null; looks: Look[]; maps: MapRow[] }
 
 /** A row can arrive twice, the second time with more in it: the last one counts. */
 export function mergeRows(known: InsideRow[], fresh: InsideRow[]): InsideRow[] {
@@ -25,7 +33,7 @@ export function mergeRows(known: InsideRow[], fresh: InsideRow[]): InsideRow[] {
 
 export function arrange(rows: InsideRow[]): Inside {
   const of = <K extends InsideRow['kind']>(kind: K) => rows.filter((row): row is Extract<InsideRow, { kind: K }> => row.kind === kind);
-  return { start: of('start').at(-1) ?? null, layers: of('layers'), trend: of('trend').at(-1) ?? null, looks: of('look') };
+  return { start: of('start').at(-1) ?? null, layers: of('layers'), trend: of('trend').at(-1) ?? null, looks: of('look'), maps: of('map') };
 }
 
 /** How far each point on the way down the gradient is from the model. */
@@ -100,3 +108,20 @@ export function thin<T>(rows: T[], count: number): T[] {
   if (rows.length <= count) return rows;
   return Array.from({ length: count }, (_, k) => rows[Math.round(k * (rows.length - 1) / (count - 1))]);
 }
+
+export const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+
+/** Where every example goes in a picture of `wide` by `tall`, as large as fits, with `room` left at the edges. */
+export function placed(map: Pick<MapRow, 'x' | 'y'>, wide: number, tall: number, room: number) {
+  const side = (values: number[]) => { const low = Math.min(...values), high = Math.max(...values); return { middle: (low + high) / 2, size: high - low || 1 }; };
+  const x = side(map.x), y = side(map.y), scale = Math.min((wide - 2 * room) / x.size, (tall - 2 * room) / y.size);
+  return map.x.map((value, k) => ({ x: wide / 2 + (value - x.middle) * scale, y: tall / 2 + (map.y[k] - y.middle) * scale }));
+}
+
+/** The examples it gets the most wrong, the worst first. */
+export const hardest = (map: MapRow, count: number) =>
+  map.wrong.map((wrong, index) => ({ index, wrong, error: map.error[index] })).filter(one => one.wrong > 0)
+    .sort((a, b) => b.wrong - a.wrong || b.error - a.error).slice(0, count).map(one => one.index);
+
+/** The examples linked to this one. */
+export const linkedTo = (map: MapRow, index: number) => map.links.flatMap(([a, b]) => a === index ? [b] : b === index ? [a] : []);

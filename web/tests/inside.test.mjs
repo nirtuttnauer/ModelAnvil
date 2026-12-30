@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrange, distances, downhill, logScale, mergeRows, outcome, project, resample, smooth, thin } from '../src/api/inside.ts';
+import { arrange, average, distances, downhill, hardest, linkedTo, logScale, mergeRows, outcome, placed, project, resample, smooth, thin } from '../src/api/inside.ts';
 
 const look = (extra = {}) => ({ kind: 'look', step: 4, n: 3, far: 2, z: [9, 9, 9, 3, 2, 1.5, 9, 9, 9], err: Array(9).fill(.1), here: 2, own_here: 2.2,
   own: [3, 2.2, 1.2], heights: 'held_out', done: true, ...extra });
@@ -56,4 +56,14 @@ test('from above the picture is flat, and equal steps of color are equal factors
 test('thinned rows keep the first and the newest', () => {
   const rows = Array.from({ length: 500 }, (_, k) => k), few = thin(rows, 60);
   assert.deepEqual([few.length, few[0], few.at(-1), new Set(few).size], [60, 0, 499, 60]);
+});
+
+test('a map fits its picture without being stretched, and names what is hardest', () => {
+  const map = { x: [0, 4, 4], y: [0, 0, 1], links: [[0, 1], [1, 2]], wrong: [0, .5, .5], error: [1, 1, 2] };
+  const spots = placed(map, 220, 120, 10);
+  assert.deepEqual(spots, [{ x: 10, y: 35 }, { x: 210, y: 35 }, { x: 210, y: 85 }]);
+  assert.ok(placed({ x: [3, 3], y: [1, 1] }, 100, 100, 10).every(p => p.x === 50 && p.y === 50));
+  assert.deepEqual(hardest(map, 5), [2, 1]);
+  assert.deepEqual(linkedTo(map, 1), [0, 2]);
+  assert.equal(average([]), 0);
 });
