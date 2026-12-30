@@ -39,7 +39,7 @@ class DecisionTests(BlindTestCase):
         for event in found:
             self.assertEqual((event.resource_id, event.actor_name), (build.build_id, 'engineer'))
             self.assertEqual((event.input_snapshot['teacher'], event.input_snapshot['destination']), ({'where': 'this_computer', 'model': ''}, HERE))
-        self.assertEqual((found[0].input_snapshot['review'], found[0].input_snapshot['deploy']), ('me', 'if_better'))
+        self.assertEqual((found[0].input_snapshot['review'], found[0].input_snapshot['deploy']), ('me', 'never'))
         self.assertEqual((found[1].input_snapshot['cases'], found[2].input_snapshot['step']), (3, 'write'))
 
     def test_the_events_hold_no_name_description_or_example(self):
@@ -86,6 +86,7 @@ class PutIntoUseTests(BlindTestCase):
 
     def test_the_background_step_writes_one_event_even_when_it_runs_again(self):
         build, version = self.held_back('better')
+        ModelBuild.all_objects.filter(pk=build.pk).update(deploy_policy='if_better')
         for _ in range(2):  # the runner stopped before it could save that it had deployed
             reset_context()
             pipeline.step_deploy(ModelBuild.all_objects.get(pk=build.pk), pipeline.context_for(build))

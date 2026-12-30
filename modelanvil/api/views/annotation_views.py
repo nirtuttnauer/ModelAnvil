@@ -506,7 +506,8 @@ class BatchViewSet(ReadWorkflowViewSet):
         except ValueError as exc: raise ValidationError({'publication': str(exc)}) from exc
         if campaign.configuration.get('cycle'):
             from modelanvil.annotation.cycles import dispatch_training
-            dispatch_training(campaign, snapshot, request)
+            from modelanvil.identity.callers import Caller
+            dispatch_training(campaign, snapshot, Caller.of(request))
         campaign.refresh_from_db()
         if (preferences.formal(campaign) or campaign.current_cycle >= campaign.max_cycles) and not campaign.configuration.get('cycle'):
             campaign.status = "completed"

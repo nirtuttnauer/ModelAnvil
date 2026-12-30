@@ -145,7 +145,7 @@ export function BlindTestReview({ token, build, onChange, onUnsaved }: {
               {errors[item.id] && <p role="alert" className="blind-case-error">{t('blind.notSaved', { reason: errors[item.id] })}</p>}
             </div>
             <div className="blind-case-actions">
-              <Button type="button" size="sm" variant={item.checked ? 'quiet' : 'secondary'} tabIndex={stop} disabled={saving[item.id]} aria-pressed={!!item.checked} aria-label={t('blind.keepNamed', { number })} onClick={() => void (item.checked ? uncheck(item) : keep(item))}><Check size={14} aria-hidden="true" />{item.checked ? t('blind.kept') : t('blind.keep')}</Button>
+              <Button type="button" size="sm" variant={item.checked ? 'quiet' : 'secondary'} tabIndex={stop} disabled={saving[item.id]} aria-pressed={!!item.checked} aria-label={t(item.checked ? 'blind.keptNamed' : 'blind.keepNamed', { number })} onClick={() => void (item.checked ? uncheck(item) : keep(item))}><Check size={14} aria-hidden="true" />{item.checked ? t('blind.kept') : t('blind.keep')}</Button>
               <Button type="button" size="sm" variant="quiet" tabIndex={stop} disabled={saving[item.id]} aria-label={t('blind.editNamed', { number })} onClick={() => edit(item)}><PenLine size={14} aria-hidden="true" />{t('blind.edit')}</Button>
               <Button type="button" size="sm" variant="quiet" tabIndex={stop} disabled={saving[item.id]} aria-label={t('blind.removeNamed', { number })} onClick={() => void take(item)}><Trash2 size={14} aria-hidden="true" />{t('common.remove')}</Button>
             </div>

@@ -122,8 +122,8 @@ def runner_manifest():
 
 def build_digest():
     root = Path(__file__).parent
-    paths = [root / name for name in ['hf_runtime.py', 'inside.py', 'runtime.py', 'executor.py', 'registry.py', 'admission.py']]
-    paths.extend(root.parents[1] / name for name in ('accelerators.py', 'device_admission.py', 'data/training_import.py', 'data/continued_corpus.py', 'jobs/models.py', 'api/training_admission.py', 'runners/training/preflight_report.py'))
+    paths = [root / name for name in ['hf_runtime.py', 'inside.py', 'runtime.py', 'executor.py', 'registry.py', 'admission.py', 'launch.py']]
+    paths.extend(root.parents[1] / name for name in ('accelerators.py', 'device_admission.py', 'data/training_import.py', 'data/continued_corpus.py', 'jobs/models.py', 'runners/training/preflight_report.py'))
     return hashlib.sha256(b''.join(p.read_bytes() for p in paths)).hexdigest()
 
 
