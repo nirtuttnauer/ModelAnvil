@@ -1,0 +1,27 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .inside-training .chart-panel + .chart-panel { margin-top: var(--space-24); }
+  .inside-verdict { margin-bottom: var(--space-20); padding-inline-start: var(--space-12); border-inline-start: 3px solid var(--chart-neutral); }
+  .inside-verdict[data-code="learning"] { border-color: var(--success); }
+  .inside-verdict[data-code="memorizing"], .inside-verdict[data-code="worse"] { border-color: var(--caution); }
+  .inside-verdict strong { font-size: var(--type-16); }
+  .inside-verdict p { margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-14); }
+  .inside-when { font-size: var(--type-13); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .inside-through { display: flex; align-items: center; gap: var(--space-12); margin-bottom: var(--space-8); }
+  .inside-through input { flex: 1; min-width: 0; accent-color: var(--primary); }
+  .inside-canvas { min-width: 0; }
+  .inside-canvas canvas { display: block; width: 100%; cursor: grab; touch-action: pan-y; }
+  .inside-canvas canvas:active { cursor: grabbing; }
+  .inside-under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); min-height: var(--control-height-sm); }
+  .inside-read, .inside-note { margin: 0; font-size: var(--type-13); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .inside-outcome { margin: var(--space-12) 0 var(--space-8); font-size: var(--type-14); }
+  .inside-facts { display: grid; gap: var(--space-6); margin: 0; padding-inline-start: var(--space-18); font-size: var(--type-13); color: var(--text-secondary); }
+  .inside-layers { display: grid; gap: var(--space-8); justify-items: start; }
+  .inside-layers > * { max-width: 100%; }
+  .inside-map { width: 100%; direction: ltr; }
+  .inside-layers .inside-under { width: 100%; }
+  .inside-layer-name { fill: var(--text-secondary); font-size: var(--type-12); }
+  .inside-layers rect[data-on] { stroke: var(--text); stroke-width: 1.5; }
+  .inside-key { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-12); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .inside-key i { width: 96px; height: 8px; border-radius: var(--radius-pill); background: linear-gradient(90deg, color-mix(in oklab, var(--chart-3) 8%, var(--surface)), var(--chart-3)); }
+}

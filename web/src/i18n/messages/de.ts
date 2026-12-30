@@ -38,6 +38,7 @@ import { picks } from './areas/picks.ts';
 import { register } from './areas/register.ts';
 import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
+import { inside } from './areas/inside.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
 export const de: Messages = {
@@ -391,6 +392,7 @@ export const de: Messages = {
   'fun.empty.logs': 'Alles ruhig in den Protokollen',
   'fun.empty.trainingRun': 'Noch nichts auf dem Amboss',
   ...column(training, 3),
+  ...column(inside, 3),
   ...column(workbench, 3),
   ...column(observe, 3),
   ...column(plugins, 3),

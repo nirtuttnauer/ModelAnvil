@@ -5,9 +5,12 @@ import { HeroWaiting } from './HeroWaiting';
 import { useGuide } from './useGuide';
 import { t } from '../../i18n';
 
+/** The computer and the model are set up on Get started, so Home only looks now and then whether that is done. */
+const SETUP_MS = 15_000;
+
 /** Home's one main action while nothing was built yet: the step the guide on Get Started is at. */
-export function GuideCard({ token, refreshKey, onDismiss }: { token: string; refreshKey: number; onDismiss(): void }) {
-  const { step, state, loading, errors } = useGuide(token, refreshKey);
+export function GuideCard({ token, onDismiss }: { token: string; onDismiss(): void }) {
+  const { step, state, loading, errors } = useGuide(token, { setupMs: SETUP_MS });
   const at = state === 'no_runtime' || state === 'no_model' ? state : 'no_build';
   if (loading && !errors.builds) return <HeroWaiting />;
   return <Card tone="accent" padded className="guide-card" aria-labelledby="guide-card-title">

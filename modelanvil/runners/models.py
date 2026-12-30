@@ -644,6 +644,29 @@ class TrainingCheckpoint(TenantContextModel):
         return f"Checkpoint {self.training_run_id} step {self.step}"
 
 
+class TrainingInsight(TenantContextModel):
+    """What a training run measured about its model on the way; see ``runners/training/inside.py``.
+
+    Only numbers and the names of layers. A run is complete without them, and they go when it goes.
+    """
+
+    class Kind(models.TextChoices):
+        START = "start", "Start"
+        LAYERS = "layers", "Layers"
+        TREND = "trend", "Trend"
+        LOOK = "look", "Look"
+
+    training_run = models.ForeignKey(TrainingRun, on_delete=models.CASCADE, related_name="insights")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    step = models.PositiveIntegerField()
+    payload = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("training_run", "kind", "step"), name="training_insight_run_kind_step_uniq")
+        ]
+
+
 # ---------------------------------------------------------------------------
 # Alignment Run & Checkpoint Registry (WP-11 / TECH-018, TECH-019)
 # ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Download, FileText, Film, Image, Music, Shapes, Sparkles, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, Dialog, LinkButton, MultilineControl, Notice, Section, SegmentedControl, Stat, StatRow, TextControl } from '../ui';
 import { EmptyState } from '../shared/Feedback';
-import { changeRoom, deleteRoom, loadItems, loadReport, makeExamples, saveLabels, slotOf, type ItemRow, type Report, type Room } from '../../api/labeling';
+import { changeRoom, deleteRoom, loadItems, loadReport, makeExamples, proposeRule, saveLabels, slotOf, type ItemRow, type Report, type Room } from '../../api/labeling';
 import { errorMessage } from '../../api/client';
 import { t, tp } from '../../i18n';
 import { LabelsField, NeededSelect } from './NewRoom';
@@ -35,7 +35,7 @@ export function ItemsView({ token, room, show, onShow, tick, onOpen }: { token: 
 const share = (part: number, whole: number) => `${Math.round(part / whole * 100)}%`;
 
 /** How the team is doing, and the finished labels to take away. */
-export function ReportView({ token, room, tick, mayChange }: { token: string; room: Room; tick: number; mayChange: boolean }) {
+export function ReportView({ token, room, tick, mayChange, onChanged }: { token: string; room: Room; tick: number; mayChange: boolean; onChanged: (room: Room) => void }) {
   const [report, setReport] = useState<Report | null>(null), [error, setError] = useState(''), [saved, setSaved] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => {
     const stop = new AbortController();
@@ -56,6 +56,7 @@ export function ReportView({ token, room, tick, mayChange }: { token: string; ro
       <p>{t('label.mixedUpHint')}</p></Card>}
     {!!report?.people.length && <Card padded className="label-sheet"><h3>{t('label.team')}</h3><ul className="label-lines">{report.people.map(one => <li key={one.name}><strong>{one.name}</strong>
       <span>{tp('label.answers', one.answers)}{one.compared > 0 && ` · ${t('label.matched', { share: share(one.matched, one.compared) })}`}</span></li>)}</ul></Card>}
+    {report?.model && <ModelReport token={token} room={room} model={report.model} mayChange={mayChange} onChanged={onChanged} />}
     {settled > 0 && room.tool !== 'write' && report && <Card padded className="label-sheet"><h3>{t('label.labels')}</h3><ul className="label-lines">{report.labels.map(one => <li key={one.label}>
       <span className="label-chip" data-slot={slotOf(room.labels, one.label)}>{one.label}</span><span>{one.items}</span></li>)}</ul></Card>}
     <Card padded className="label-sheet"><h3>{t('label.takeOut')}</h3><p>{settled ? tp('label.takeOutCount', settled) : t('label.takeOutNone')}</p>
@@ -64,9 +65,30 @@ export function ReportView({ token, room, tick, mayChange }: { token: string; ro
         {(['jsonl', 'csv', ...(room.tool === 'mark' ? ['coco' as const] : [])] as const).map(kind => <Button key={kind} type="button" disabled={busy || !settled} onClick={() => run(() => saveLabels(token, room, kind))}><Download size={16} aria-hidden="true" />{t(`label.file.${kind}`)}</Button>)}
       </div>
       {saved && <Notice tone="success" role="status">{saved} <LinkButton size="sm" href="#datasets">{t('label.seeExamples')}</LinkButton></Notice>}
+      {!room.trainable && !!report?.model?.seen.of && <p className="label-hint">{t('label.ai.notInTest')}</p>}
       {(room.trainable === 'answers' || room.trainable === 'kinds') && <p className="label-hint">{t(`label.noTraining.${room.trainable}`)}</p>}
     </Card>
   </div>;
+}
+
+/** How good the model's suggestions are, where it goes wrong, and a rule that would teach it. */
+function ModelReport({ token, room, model, mayChange, onChanged }: { token: string; room: Room; model: NonNullable<Report['model']>; mayChange: boolean; onChanged: (room: Room) => void }) {
+  const [rule, setRule] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false);
+  if (!model.unseen.of && !model.seen.of) return null;
+  const run = async (work: () => Promise<void>) => { setBusy(true); setError(''); setSaved(false); try { await work(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); } };
+  const chip = (label: string) => <span className="label-chip" data-slot={slotOf(room.labels, label)}>{label}</span>;
+  return <Card padded className="label-sheet"><h3><Sparkles size={16} aria-hidden="true" />{t('label.ai.title')}</h3>
+    {model.unseen.of > 0 && <p>{t('label.ai.unseen', model.unseen)}</p>}
+    {model.seen.of > 0 && <p>{t('label.ai.seen', model.seen)}</p>}
+    {model.differ.length > 0 && <ul className="label-lines">{model.differ.map(pair => <li key={`${pair.suggested}/${pair.answer}`}>
+      <span>{t('label.ai.differModel')} {chip(pair.suggested)} · {t('label.ai.differTeam')} {chip(pair.answer)} · {tp('label.times', pair.times)}</span>
+      {mayChange && room.helper && <Button type="button" size="sm" disabled={busy} onClick={() => run(async () => setRule(await proposeRule(token, room.room_id, pair.suggested, pair.answer)))}>{t('label.ai.propose')}</Button>}</li>)}</ul>}
+    {rule && <><MultilineControl label={t('label.ai.rule')} hint={t('label.ai.ruleHint')} rows={3} dir="auto" value={rule} maxLength={2000} onChange={event => setRule(event.target.value)} />
+      <div className="label-actions"><Button type="button" variant="primary" size="sm" disabled={busy || !rule.trim()} onClick={() => run(async () => { onChanged(await changeRoom(token, room.room_id, { guide: [room.guide.trim(), rule.trim()].filter(Boolean).join('\n') })); setRule(''); setSaved(true); })}>{t('label.ai.addRule')}</Button>
+        <Button type="button" variant="quiet" size="sm" onClick={() => setRule('')}>{t('common.cancel')}</Button></div></>}
+    {saved && <p role="status">{t('label.ai.ruleSaved')}</p>}
+    {error && <Notice tone="error" role="alert">{error}</Notice>}
+  </Card>;
 }
 
 export function RoomSettings({ token, room, onChanged }: { token: string; room: Room; onChanged: (room: Room) => void }) {

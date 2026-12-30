@@ -88,7 +88,7 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await page.goto(`/#model/${model.id}?version=2`);
   await decide.getByRole('button', { name: 'Keep version 1' }).click();
   await expect(waits).toHaveCount(0);
-  await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // the reader comes back to the other tab
+  await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))); // the reader comes back to the other tab
   await expect(row).toContainText('another version was kept');
   await other.close();
   await home(2, /another version was kept/);

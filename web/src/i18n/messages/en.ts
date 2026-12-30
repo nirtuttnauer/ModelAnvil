@@ -37,6 +37,7 @@ import { picks } from './areas/picks.ts';
 import { register } from './areas/register.ts';
 import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
+import { inside } from './areas/inside.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
   // Languages
@@ -400,6 +401,7 @@ export const en = {
   'fun.empty.logs': 'All quiet in the logs',
   'fun.empty.trainingRun': 'Nothing on the anvil yet',
   ...column(training, 0),
+  ...column(inside, 0),
   ...column(workbench, 0),
   ...column(observe, 0),
   ...column(plugins, 0),

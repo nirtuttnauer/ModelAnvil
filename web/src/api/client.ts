@@ -13,6 +13,10 @@ export function getActiveProjectId(): string | null {
   return activeProjectId;
 }
 
+let saved: (path: string) => void = () => {};
+/** Called with the address after each request that may have changed something on the server. */
+export function onSaved(listener: (path: string) => void): void { saved = listener; }
+
 export function apiPath(path: string): string {
   const base = new URL(typeof window === 'undefined' ? 'http://localhost' : window.location.origin);
   const url = new URL(path, base);
@@ -51,6 +55,7 @@ export async function apiRequest<T>(path: string, token: string, init: RequestIn
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new Error(token === 'session' ? 'Could not reach ModelAnvil. Try again when the app is available.' : 'Could not reach the API. Check the Docker stack and try Refresh.');
   }
+  if (response.ok && !['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())) saved(safePath);
   if (response.ok && response.status === 204) return undefined as T;
   const body = await response.json().catch(() => null);
   if (!response.ok) {

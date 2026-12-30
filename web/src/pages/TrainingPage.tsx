@@ -44,7 +44,7 @@ import { RotateCcw } from 'lucide-react';
 
 export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const funTitle = useFunTitle();
-  const hardware = useHardwareInventory(token, refreshKey);
+  const hardware = useHardwareInventory(token);
   const [runs, setRuns] = useState<TrainingRun[]>([]);
   const [runsRefreshedAt, setRunsRefreshedAt] = useState(0);
   const [progressError, setProgressError] = useState<string | null>(null);

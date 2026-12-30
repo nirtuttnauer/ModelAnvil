@@ -1,6 +1,7 @@
 """Labeling rooms API: a team labels text, images, SVG drawings, video and audio together."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from django.db import transaction
@@ -19,13 +20,14 @@ from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import artifact_storage_backend
 from modelanvil.core.exceptions import WorkflowConflict
 from modelanvil.core.models import record_audit
-from modelanvil.core.tenancy import get_active_project, get_active_tenant
+from modelanvil.core.tenancy import get_active_project, get_active_tenant, set_active_project, set_active_tenant
 from modelanvil.identity.models import ApiKey, Role, get_accessible_queryset
-from modelanvil.labeling import answers, bringing_in, media, rooms, taking_out, together
+from modelanvil.labeling import answers, bringing_in, media, rooms, suggesting, taking_out, together
 from modelanvil.labeling.models import LabelAnswer, LabelItem, LabelRoom
 from modelanvil.live.identity import person_for
 
 PAGE = 60
+UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 SHOWN = {"all": {}, "open": {"state": "open"}, "talk": {"state": "talk"}, "settled": {"state__in": rooms.SETTLED}}
 
 
@@ -43,6 +45,7 @@ class RoomSerializer(serializers.ModelSerializer):
     answers_needed = serializers.IntegerField(min_value=1, max_value=9, required=False)
     progress = serializers.SerializerMethodField()
     together = serializers.SerializerMethodField()
+    helper = serializers.SerializerMethodField(help_text="The name of the model that suggests answers, or empty.")
     trainable = serializers.SerializerMethodField(help_text="Empty when the settled labels can train a model here, else why not: answers, kinds or none.")
 
     def get_progress(self, room: LabelRoom) -> dict[str, int]:
@@ -50,6 +53,9 @@ class RoomSerializer(serializers.ModelSerializer):
 
     def get_together(self, room: LabelRoom) -> dict[str, Any] | None:
         return together.view(room)
+
+    def get_helper(self, room: LabelRoom) -> str:
+        return room.helper.get("name", "")
 
     def get_trainable(self, room: LabelRoom) -> str:
         return taking_out.trainable(room)
@@ -71,7 +77,7 @@ class RoomSerializer(serializers.ModelSerializer):
     class Meta:
         model = LabelRoom
         fields = ["room_id", "name", "question", "tool", "labels", "several", "guide", "decisions", "answers_needed", "together", "progress",
-                  "trainable", "created_by", "created_at"]
+                  "trainable", "helper", "created_by", "created_at"]
         read_only_fields = ["room_id", "decisions", "created_by", "created_at"]
 
 
@@ -85,19 +91,78 @@ def _address(item: LabelItem) -> str | None:
     return f"/api/v1/labeling-media/{media.ticket(item)}/" if item.artifact_id or item.kind == LabelItem.Kind.SVG else None
 
 
-def shown(item: LabelItem, me: rooms.Person) -> dict[str, Any]:
+def shown(item: LabelItem, me: rooms.Person, role: str = "") -> dict[str, Any]:
     given = list(item.answers(manager="all_objects").order_by("pk"))
     open_answers = rooms.may_see(item.room, item, me, given)
     mine = next((one for one in given if one.person == me.id), None)
+    suggested = suggesting.visible(item.room, item, mine is not None)
+    if suggested and mine is None and role != Role.VIEWER:
+        suggesting.glimpsed([item], me)
     return {
         "item_id": item.item_id, "room_id": item.room.room_id, "number": item.number, "kind": item.kind, "name": item.name, "text": item.text,
         "media": _address(item), "state": item.state, "final": item.final if open_answers else None, "settled_by": item.settled_by,
         "mine": mine.value if mine else None,
+        "suggestion": {"value": item.suggestion["value"], "sure": item.doubt == suggesting.SURE, "by": item.suggestion["by"]} if suggested else None,
         # Always who answered; what they answered only once you gave your own.
         "answers": [{"person": one.person, "name": one.person_name, "value": one.value if open_answers else None} for one in given],
         "comments": [{"comment_id": one.comment_id, "person": one.person, "name": one.person_name, "text": one.text, "created_at": one.created_at}
                      for one in item.comments(manager="all_objects").order_by("pk")] if open_answers else [],
     }
+
+
+def asking(request: Request, room: LabelRoom) -> suggesting.Ask:
+    """Ask the room's model through the app's own chat, as this person: their role, the project's limits and its privacy rules apply."""
+    from modelanvil.agent_access.dispatch import Dispatcher
+    from modelanvil.agent_access.tools import Context, ToolError, _chat
+    from modelanvil.builds import asking as asks, teachers
+    from modelanvil.runners.external_inference import only_target
+
+    helper, tenant, project = room.helper, get_active_tenant(), get_active_project()
+    if not helper:
+        raise WorkflowConflict("Choose a model for suggestions first.")
+    far = helper["where"] == teachers.OUTSIDE
+    if far:
+        now = next((one for one in teachers.outside(tenant, project) if one["id"] == helper["model"]), None)
+        if now is None or any(now[key] != helper[key] for key in teachers.CONNECTION):
+            raise WorkflowConflict(f"{helper['name']} is not allowed in this project any more, or goes to another address. Nothing was sent. Choose a model again.")
+    target = tuple(helper[key] for key in teachers.CONNECTION) if far else None
+    signed_in = {name: value for name in ("Cookie", "X-Workspace") if (value := request.headers.get(name))}
+
+    class AsPerson(Dispatcher):
+        def call(self, method: str, path: str, **kwargs: Any) -> Any:
+            try:
+                return super().call(method, path, headers=signed_in, **kwargs)
+            finally:  # the inner request leaves its own workspace behind
+                set_active_tenant(tenant)
+                set_active_project(project)
+
+    ctx = Context(AsPerson(request, authorization=request.headers.get("Authorization"), project_id=project), str(project) if project else None)
+    place: dict[str, Any] = {}
+
+    def ask(messages: list[dict[str, str]], max_tokens: int) -> str:
+        try:
+            with only_target(target):
+                if "device" not in place:
+                    place["device"] = None if far else asks.gpu_for(ctx, helper["model"])
+                try:
+                    reply = _chat(ctx, helper["model"], messages, max_tokens, 0, device=place["device"])
+                except ToolError as exc:
+                    if not place["device"] or asks.is_busy(exc) or not asks.GPU_REFUSED.search(f"{exc.message} {exc.details or ''}"):
+                        raise
+                    place["device"] = None  # the graphics card can't run it, the processor can
+                    reply = _chat(ctx, helper["model"], messages, max_tokens, 0)
+                return reply["reply"] or ""
+        except ToolError as exc:
+            if asks.is_busy(exc):
+                raise Busy from None
+            if re.search(r"context|too long|too many tokens", f"{exc.message} {exc.details or ''}", re.IGNORECASE):
+                raise suggesting.TooLong from None
+            raise WorkflowConflict(exc.message) from None
+    return ask
+
+
+class Busy(Exception):
+    """The computer runs another model right now. Asking again later works."""
 
 
 class RoomViewSet(TenantScopedViewSet):
@@ -108,7 +173,7 @@ class RoomViewSet(TenantScopedViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     parser_classes = (JSONParser, MultiPartParser, FormParser)
     # Labeling is the reviewer's work. Opening, changing and deleting rooms, and adding files, needs an engineer.
-    action_write_roles = {"next": Role.REVIEWER, "together": Role.REVIEWER}
+    action_write_roles = {"next": Role.REVIEWER, "together": Role.REVIEWER, "groups": Role.REVIEWER}
 
     def perform_create(self, serializer: RoomSerializer) -> None:
         serializer.save(tenant_id=get_active_tenant(), project_id=get_active_project(), created_by=person(self.request).name)
@@ -165,10 +230,13 @@ class RoomViewSet(TenantScopedViewSet):
         after = request.data.get("after", 0)
         if type(after) is not int or after < 0:
             raise ValidationError({"after": "Send the number of the item you just did."})
+        skipped = request.data.get("skipped", [])
+        if not isinstance(skipped, list) or len(skipped) > 5_000 or not all(type(one) is int for one in skipped):
+            raise ValidationError({"skipped": "Send the numbers of the items you left for later."})
         me = person(request)
         request._request.live_quiet = True
-        item = rooms.next_item(self.get_object(), me, after)
-        return Response({"item": shown(item, me) if item else None})
+        item = rooms.next_item(self.get_object(), me, after, skipped)
+        return Response({"item": shown(item, me, getattr(request, "modelanvil_role", "")) if item else None})
 
     @action(detail=True, methods=["post"])
     def together(self, request: Request, room_id: str | None = None) -> Response:
@@ -187,10 +255,81 @@ class RoomViewSet(TenantScopedViewSet):
         request._request.live_quiet = before == after
         return Response({"together": after, "progress": rooms.progress(room)})
 
+    @action(detail=True, methods=["get", "post"])
+    def suggest(self, request: Request, room_id: str | None = None) -> Response:
+        """A model's suggestions. GET says how far they are. ``step``: start (with ``model``), work (a few seconds of it) or stop."""
+        from modelanvil.builds import teachers
+        room = self.get_object()
+        if request.method == "GET":
+            state = suggesting.state(room)
+            if not state["on"]:  # who else could be asked, with what is known about each
+                state["outside"] = teachers.outside(get_active_tenant(), get_active_project())
+            return Response(state)
+        step = request.data.get("step")
+        if step == "start":
+            try:
+                wanted = str(request.data.get("model") or "")
+                choice = teachers.choose(get_active_tenant(), get_active_project(), wanted) if wanted not in ("", teachers.THIS_COMPUTER) else None
+                if choice is None:
+                    raise ValidationError({"model": "Choose the model that suggests labels."})
+                room = suggesting.start(room, choice)
+            except suggesting.CantSuggest as exc:
+                raise WorkflowConflict(str(exc)) from None
+            except ValueError:
+                raise ValidationError({"model": "This model can't be used in this project. Choose another one, or allow it under Privacy and data in Settings."}) from None
+            record_audit("labeling.suggest", "label_room", room.room_id, input_snapshot={
+                "model": choice["name"], "where": choice["where"], "provider": choice.get("provider", "")})
+        elif step == "stop":
+            room = suggesting.stop(room)
+            record_audit("labeling.stop_suggesting", "label_room", room.room_id)
+        elif step == "work":
+            busy = False
+            made = 0
+            try:
+                made = suggesting.work(room, person(request), asking(request, room))
+            except Busy:
+                busy = True
+            request._request.live_quiet = not made
+            room.refresh_from_db()
+            return Response({**suggesting.state(room), "made": made, "busy": busy})
+        else:
+            raise ValidationError({"step": "Use start, work or stop."})
+        return Response(suggesting.state(room))
+
+    @action(detail=True, methods=["get", "post"])
+    def groups(self, request: Request, room_id: str | None = None) -> Response:
+        """Items the model is sure of, by label. POST ``items`` to answer those with the suggestion, as yourself."""
+        room, me = self.get_object(), person(request)
+        if request.method == "POST":
+            wanted = request.data.get("items")
+            if not isinstance(wanted, list) or not 0 < len(wanted) <= suggesting.GROUP or not all(isinstance(one, str) and UUID.fullmatch(one) for one in wanted):
+                raise ValidationError({"items": f"Send up to {suggesting.GROUP} items."})
+            return Response({"accepted": suggesting.accept(room, me, wanted), "progress": rooms.progress(room)})
+        found = suggesting.groups(room, me)
+        if getattr(request, "modelanvil_role", "") != Role.VIEWER:
+            suggesting.glimpsed(LabelItem.all_objects.filter(item_id__in=[one["item_id"] for group in found for one in group["items"]]), me)
+        return Response({"groups": found})
+
+    @action(detail=True, methods=["post"])
+    def rule(self, request: Request, room_id: str | None = None) -> Response:
+        """Ask the model for a rule that tells ``suggested`` from ``answer``, from items where it was wrong. Nothing is saved."""
+        room = self.get_object()
+        suggested, meant = request.data.get("suggested"), request.data.get("answer")
+        if suggested not in room.labels or meant not in room.labels:
+            raise ValidationError({"suggested": "Name two labels of this room."})
+        request._request.live_quiet = True
+        try:
+            return Response({"text": suggesting.propose_rule(room, suggested, meant, asking(request, room))})
+        except suggesting.CantSuggest as exc:
+            raise WorkflowConflict(str(exc)) from None
+        except Busy:
+            raise WorkflowConflict("The computer is busy with another model. Try again when it is done.") from None
+
     @action(detail=True, methods=["get"])
     def report(self, request: Request, room_id: str | None = None) -> Response:
         """Who labeled how much, how often first answers matched, and which labels get mixed up."""
-        return Response(rooms.report(self.get_object()))
+        room = self.get_object()
+        return Response({**rooms.report(room), "model": suggesting.report(room)})
 
     @action(detail=True, methods=["get"])
     def export(self, request: Request, room_id: str | None = None) -> HttpResponse:
@@ -238,7 +377,7 @@ class ItemViewSet(TenantScopedViewSet):
 
     def _shown(self, item: LabelItem) -> Response:
         fresh = LabelItem.all_objects.select_related("room", "artifact").get(pk=item.pk)
-        return Response(shown(fresh, person(self.request)))
+        return Response(shown(fresh, person(self.request), getattr(self.request, "modelanvil_role", "")))
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return self._shown(self.get_object())
