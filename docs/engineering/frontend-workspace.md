@@ -128,6 +128,35 @@ otherwise hidden. While hidden, the tools are absent from the menu, search and
 Home. Search names the hidden pages it matched and offers to show them. A direct
 link opens the page with a notice and does not change the choice.
 
+## Data that several parts of the app show
+
+Something that more than one part of the app shows has one copy in the browser,
+so it is asked for once. `web/src/api/shared-reads.ts` lists what is shared, and
+`web/src/api/shared-data.ts` holds the rules. The store is TanStack Query.
+
+```tsx
+const { data: builds = [], error, isPending } = useShared(buildsRead(token));
+```
+
+- **Add a read** to `shared-reads.ts` when a second part needs the same thing. Do
+  not write another effect with a timer.
+- **Pace:** pass `refetchInterval`. The fastest part on screen sets the pace for
+  all of them, and it stops while the browser tab is hidden. Return `false` when
+  there is nothing to wait for.
+- **Projects and sign-ins** never share a copy. The project is part of the key,
+  and signing out forgets everything.
+- **After a save** through `apiRequest`, what opens next reads again. What is on
+  screen stays until its next reading, so a part that must change at once calls
+  `refetch()` or `sharedData.setQueryData()`.
+- **Refresh, another project and a teammate's change** read everything on screen
+  again. A part that uses shared reads needs no `refreshKey`.
+- **Tests:** stories start with an empty store (`.storybook/preview.tsx`).
+  `web/e2e/shared-data.spec.ts` fails when Home asks for the same thing twice.
+
+Home looks at the setup of the computer every 15 seconds and Get started every 3.
+The header's figures of the computer refresh every 15 seconds, and every 5 while
+their panel is open.
+
 ## Available interactions
 
 - Home (`#overview`) shows one next step, four everyday actions, and active work

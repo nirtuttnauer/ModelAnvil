@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useState } from 'react';
 import { Button, Disclosure } from '../components/ui';
 import { Database, Inbox, MessageSquare, Sparkles } from 'lucide-react';
 import { TeamAccess } from '../components/access/TeamAccess';
 import { useCanReview, useReviewOnly } from '../components/access/Access';
-import { apiPage, apiRequest, errorMessage, getActiveProjectId } from '../api/client';
+import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { dismissGuide, guideDismissed } from '../api/first-run';
 import { OnboardingChecklist } from '../components/overview/OnboardingChecklist';
 import { NextStepCard } from '../components/overview/NextStepCard';
@@ -13,13 +13,15 @@ import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
 import { ComingRemovals } from '../components/overview/ComingRemovals';
 import { BuildScorecard } from '../components/overview/BuildScorecard';
-import { overnightBuilds, type BuildSummary } from '../api/model-builds';
+import { overnightBuilds } from '../api/model-builds';
+import { shared } from '../api/shared-data';
+import { buildsRead, jobsRead, recentEvaluationsRead, recentTrainingRead } from '../api/shared-reads';
+import { useShared } from '../components/shared/useShared';
 import { BUILD_MODEL_HASH } from '../api/model-spec';
 import { useShowsAdvanced } from '../components/shell/AdvancedTools';
-import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
 import type { Project } from '../api/resources';
-import { nextExperimentAction, type ImprovementTraining, type OverviewEvaluation } from '../api/improvement';
+import { nextExperimentAction } from '../api/improvement';
 import { ForgeRecord } from '../components/delight/ForgeRecord';
 import type { MilestoneRun } from '../api/delight';
 import { PluginPanels } from '../components/plugins/PluginPanels';
@@ -30,34 +32,17 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   token: string; refreshKey: number; activeProject: Project | null; onNavigate: (page: string) => void;
   onOpenConnection?: () => void; onProjectCreated?: (project: Project) => void; onPrerequisiteAdded?: () => void; onCreateProject?: () => void;
 }) {
-  const [training, setTraining] = useState<ImprovementTraining[]>([]);
-  const [evaluations, setEvaluations] = useState<OverviewEvaluation[]>([]);
-  const [jobs, setJobs] = useState<ActiveJob[]>([]);
-  const [usage, setUsage] = useState<UsageSummaryResponse | null>(null);
-  const [loading, setLoading] = useState({ training: true, evaluations: true, jobs: true, usage: true });
-  const [errors, setErrors] = useState<{ training: string | null; evaluations: string | null; jobs: string | null; usage: string | null }>({ training: null, evaluations: null, jobs: null, usage: null });
+  const trainingRead = useShared(recentTrainingRead(token));
+  const evaluationsRead = useShared(recentEvaluationsRead(token));
+  const jobsState = useShared(jobsRead(token));
+  const buildsState = useShared(buildsRead(token));
+  const usageRead = useShared(shared(token, 'usage-summary', signal => apiRequest<UsageSummaryResponse>('/api/v1/usage-events/summary/', token, { signal })));
+  const training = trainingRead.data ?? [], evaluations = evaluationsRead.data ?? [], jobs = jobsState.data ?? [], usage = usageRead.data;
   // Undefined until the list answers: a trained version of a build must not be offered as a separate training meanwhile.
-  const [builds, setBuilds] = useState<BuildSummary[] | null | undefined>(undefined);
-  const [retry, setRetry] = useState(0);
-  const answered = useRef(new Set<string>());
-
-  const run = useCallback(<T,>(key: keyof typeof loading, request: (signal: AbortSignal) => Promise<T>, apply: (value: T) => void, signal: AbortSignal) => {
-    // A refresh keeps what is on the page until the new answer comes.
-    if (!answered.current.has(key)) setLoading(current => ({ ...current, [key]: true }));
-    setErrors(current => ({ ...current, [key]: null }));
-    request(signal).then(value => { if (!signal.aborted) { answered.current.add(key); apply(value); } })
-      .catch(e => { if (!signal.aborted) setErrors(current => ({ ...current, [key]: errorMessage(e) })); })
-      .finally(() => { if (!signal.aborted) setLoading(current => ({ ...current, [key]: false })); });
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController(); const signal = controller.signal;
-    run('training', s => apiPage<ImprovementTraining>('/api/v1/training-runs/', token, s), page => setTraining(page.results), signal);
-    run('evaluations', s => apiPage<OverviewEvaluation>('/api/v1/evaluation-runs/', token, s), page => setEvaluations(page.results), signal);
-    run('jobs', s => loadActiveJobs(token, s), setJobs, signal);
-    run('usage', s => apiRequest<UsageSummaryResponse>('/api/v1/usage-events/summary/', token, { signal: s }), setUsage, signal);
-    return () => controller.abort();
-  }, [token, refreshKey, retry, run]);
+  const builds = buildsState.data ?? (buildsState.error ? null : undefined);
+  const loading = { training: trainingRead.isPending, evaluations: evaluationsRead.isPending, jobs: jobsState.isPending, usage: usageRead.isPending };
+  const said = (error: Error | null) => error ? errorMessage(error) : null;
+  const errors = { training: said(trainingRead.error), evaluations: said(evaluationsRead.error), jobs: said(jobsState.error), usage: said(usageRead.error) };
 
   const nextAction = nextExperimentAction(training, evaluations, builds || []);
   const advanced = useShowsAdvanced();
@@ -83,16 +68,15 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
     </nav>}
     <ComingRemovals token={token} refreshKey={refreshKey} />
     {/* The morning scorecard leads: what ran overnight and what needs you. Hidden when no build ran in the last day. */}
-    <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} onBuilds={setBuilds} />
+    <BuildScorecard token={token} onNavigate={onNavigate} />
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>
     {/* A new workspace shows where its guide is; otherwise the scorecard or the next step leads. */}
     {hero === 'waiting' && <HeroWaiting />}
-    {hero === 'guide' && <GuideCard token={token} refreshKey={refreshKey} onDismiss={() => { dismissGuide(getActiveProjectId(), true); setDismissed(true); }} />}
+    {hero === 'guide' && <GuideCard token={token} onDismiss={() => { dismissGuide(getActiveProjectId(), true); setDismissed(true); }} />}
     {hero === 'next' && <NextStepCard action={nextAction} error={!!(errors.training || errors.evaluations) || builds === null} hasRuns={training.length > 0} onNavigate={onNavigate} />}
     {advanced && <OnboardingChecklist
       compact
       token={token}
-      refreshKey={refreshKey}
       activeProject={activeProject}
       onNavigate={onNavigate}
       onOpenConnection={onOpenConnection || (() => {})}
@@ -103,7 +87,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
     </>}
     {/* Without the Advanced tools these two show only what is there, with no empty boxes to explain. */}
     {(advanced || showsWork || showsResults) && <div className="overview-columns">
-      {(advanced || showsWork) && <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => setRetry(value => value + 1)} onNavigate={advanced ? onNavigate : undefined} />}
+      {(advanced || showsWork) && <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => void jobsState.refetch()} onNavigate={advanced ? onNavigate : undefined} />}
       {(advanced || showsResults) && <LatestResults evaluations={evaluations} loading={loading.evaluations} error={errors.evaluations} onNavigate={advanced ? onNavigate : undefined} />}
     </div>}
     {!reviewOnly && (advanced || training.length > 0) && <ForgeRecord runs={training as MilestoneRun[]} evaluations={evaluations} project={activeProject?.id} loading={loading.training || loading.evaluations || !!errors.training} />}

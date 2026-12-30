@@ -61,14 +61,14 @@ function BuildStep({ token, build, canChat }: { token: string; build: BuildSumma
 }
 
 /** The one guide to a first model: check the computer, get a model that can write, say what yours should do, then follow the build. */
-export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: string; refreshKey?: number; onNavigate: (page: string) => void }) {
+export function GetStartedPage({ token, onNavigate }: { token: string; onNavigate: (page: string) => void }) {
   const project = getActiveProjectId();
   const reviewOnly = useReviewOnly();
   const [again, setAgain] = useState(asksForNew);
   const [dismissed, setDismissed] = useState(() => guideDismissed(project));
   const [setupBusy, setSetupBusy] = useState(false);
   const [setupError, setSetupError] = useState('');
-  const { step, build, options, models, errors, loading, loadModels, started } = useGuide(token, refreshKey, again);
+  const { step, build, options, models, errors, loading, loadModels, started } = useGuide(token, { again });
 
   useEffect(() => {
     const changed = () => setAgain(asksForNew());

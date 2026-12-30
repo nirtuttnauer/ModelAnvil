@@ -1,5 +1,6 @@
 import { apiPage, apiRequest, authHeaders, getActiveProjectId, apiPath, ApiRequestError } from './client.ts';
 import type { MessageKey } from '../i18n/index.ts';
+import type { TeacherOption } from './model-spec.ts';
 
 export type Tool = 'choose' | 'mark' | 'write';
 export type Kind = 'text' | 'image' | 'svg' | 'video' | 'audio';
@@ -13,12 +14,14 @@ export type Round = { item: string; phase: 'answer' | 'talk'; leader: string; do
 export type Progress = { items: number; settled: number; talk: number };
 export type Room = {
   room_id: string; name: string; question: string; tool: Tool; labels: string[]; several: boolean; guide: string; answers_needed: number;
-  decisions: { text: string; item: number; by: string }[]; together: Round | null; progress: Progress; trainable: '' | 'answers' | 'kinds' | 'none'; created_by: string;
+  decisions: { text: string; item: number; by: string }[]; helper?: string; together: Round | null; progress: Progress; trainable: '' | 'answers' | 'kinds' | 'none'; created_by: string;
 };
 export type ItemRow = { item_id: string; number: number; kind: Kind; name: string; text: string; state: ItemState; media: string | null; people: number };
 export type Item = {
   item_id: string; room_id: string; number: number; kind: Kind; name: string; text: string; media: string | null; state: ItemState;
   final: Answer | null; settled_by: string; mine: Answer | null;
+  /** What a model would answer. Absent while this person should answer first. */
+  suggestion?: { value: Answer; sure: boolean; by: string } | null;
   answers: { person: string; name: string; value: Answer | null }[];
   comments: { comment_id: string; person: string; name: string; text: string; created_at: string }[];
 };
@@ -26,7 +29,14 @@ export type Added = { added: number; repeated: number; refused: { name: string; 
 export type Report = {
   people: { name: string; answers: number; compared: number; matched: number }[]; compared: number; matched: number;
   mixed_up: { labels: string[]; times: number }[]; labels: { label: string; items: number }[];
+  /** How a model's suggestions did: where nobody had seen them before answering, and where people had. */
+  model?: { unseen: { right: number; of: number }; seen: { kept: number; of: number }; differ: { suggested: string; answer: string; times: number }[] };
 };
+export type Suggesting = {
+  on: boolean; able: '' | 'tool' | 'kinds' | 'none'; name?: string; provider?: string; left: number; unsure?: number; sure?: number; working?: string;
+  made?: number; busy?: boolean; outside?: TeacherOption[];
+};
+export type Group = { label: string; count: number; items: { item_id: string; number: number; text: string; odd: boolean }[] };
 export type RoomDraft = Pick<Room, 'name' | 'question' | 'tool' | 'labels' | 'several' | 'answers_needed' | 'guide'>;
 
 /** Tells an open room that a teammate changed something. */
@@ -46,7 +56,12 @@ export const makeExamples = (token: string, id: string) => apiRequest<{ name: st
 export const loadItems = (token: string, id: string, query: { show?: string; page?: number; number?: number }, signal?: AbortSignal) =>
   apiRequest<{ count: number; page_size: number; results: ItemRow[] }>(
     room(id, `items/?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`), token, { signal });
-export const nextItem = async (token: string, id: string, after = 0) => (await apiRequest<{ item: Item | null }>(room(id, 'next/'), token, post({ after }))).item;
+export const nextItem = async (token: string, id: string, after = 0, skipped: number[] = []) => (await apiRequest<{ item: Item | null }>(room(id, 'next/'), token, post({ after, skipped }))).item;
+export const loadSuggesting = (token: string, id: string, signal?: AbortSignal) => apiRequest<Suggesting>(room(id, 'suggest/'), token, { signal });
+export const stepSuggesting = (token: string, id: string, step: 'start' | 'work' | 'stop', model = '') => apiRequest<Suggesting>(room(id, 'suggest/'), token, post({ step, model }));
+export const loadGroups = async (token: string, id: string, signal?: AbortSignal) => (await apiRequest<{ groups: Group[] }>(room(id, 'groups/'), token, { signal })).groups;
+export const acceptGroup = async (token: string, id: string, items: string[]) => (await apiRequest<{ accepted: number }>(room(id, 'groups/'), token, post({ items }))).accepted;
+export const proposeRule = async (token: string, id: string, suggested: string, answer: string) => (await apiRequest<{ text: string }>(room(id, 'rule/'), token, post({ suggested, answer }))).text;
 export const stepTogether = (token: string, id: string, step: 'start' | 'here' | 'leave' | 'show' | 'next' | 'stop', at = '', keepalive = false) =>
   apiRequest<{ together: Round | null; progress: Progress }>(room(id, 'together/'), token, { ...post({ step, item: at }), keepalive });
 export const loadItem = (token: string, id: string, signal?: AbortSignal) => apiRequest<Item>(item(id), token, { signal });
@@ -109,6 +124,10 @@ export function splitLabels(text: string): string[] {
 }
 
 export function emptyAnswer(tool: Tool): Answer { return tool === 'choose' ? { labels: [] } : tool === 'mark' ? { marks: [] } : { text: '' }; }
+/** What an answer starts from: what this person said, or marks and several labels a model suggested, to correct. One label is never chosen for anybody. */
+export function startingAnswer(value: Pick<Room, 'tool' | 'several'>, item: Item | null): Answer {
+  return item?.mine ?? (item?.suggestion && (value.tool === 'mark' || value.several) ? item.suggestion.value : emptyAnswer(value.tool));
+}
 /** Nothing to mark is an answer. Nothing chosen or written is not. */
 export function ready(answer: Answer): boolean { return !!answer.unsure || !!answer.marks || !!answer.labels?.length || !!answer.text?.trim(); }
 
