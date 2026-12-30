@@ -8,8 +8,10 @@ import hashlib
 import csv
 import io
 import json
+import threading
 import uuid
 import zipfile
+from contextlib import nullcontext
 from xml.etree.ElementTree import ParseError
 
 from django.db import transaction
@@ -21,6 +23,10 @@ from modelanvil.data import row_sources
 
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 MAX_ROWS = 10000
+# A 14 MB file takes about 100 MB of memory and one whole processor while it is checked, so checking several at once in one
+# process finishes no sooner and can use up a small server's memory. Larger files take turns; small ones never wait.
+LARGE_INPUT_BYTES = 1024 * 1024
+_large_input = threading.Lock()
 
 
 class DatasetPreparationError(ValueError):
@@ -85,10 +91,15 @@ def _keep_rows_for_training(prepared):
         prepared["recipe"]["too_small_to_divide"] = "all_train"
 
 
-def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=10,
+def prepare_source(raw, **options):
+    """The exact bounded preparation path shared by preview and publication."""
+    with _large_input if len(raw) > LARGE_INPUT_BYTES else nullcontext():
+        return _prepare_source(raw, **options)
+
+
+def _prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=10,
                    detect=None, dedup=None, protected=None, near_threshold=3, min_text_chars=None,
                    source_format="jsonl", text_field="text", group_field=None, chunk_characters=None, source_mapping=None):
-    """The exact bounded preparation path shared by preview and publication."""
     from modelanvil.data.source_import import VERSION, PDF_VERSION, SourceImportError, extract_source
     if not 0 < len(raw) <= MAX_INPUT_BYTES:
         raise DatasetPreparationError('Choose a nonempty source of at most 16 MiB.')
