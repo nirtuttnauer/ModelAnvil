@@ -132,7 +132,7 @@ class DeploymentViewSet(TenantScopedViewSet):
         from modelanvil.runners import deployments
         from modelanvil.runners.capabilities import model_capabilities
         from modelanvil.builds import history, homes
-        from modelanvil.builds.pipeline import maker, unproven_outcome
+        from modelanvil.builds.verdicts import maker, unproven_outcome
         self._require_engineer()
         data = request.data if isinstance(request.data, dict) else {}
         unknown = set(data) - {'name', 'model_version', 'system_prompt', 'temperature', 'max_tokens'}

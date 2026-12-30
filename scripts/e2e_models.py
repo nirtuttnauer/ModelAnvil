@@ -68,7 +68,7 @@ def answering():
 def main(secret=None, *, person=None):
     from django.utils import timezone
     from modelanvil.artifacts.models import Dataset, DatasetRevision
-    from modelanvil.builds import fixed_tests, pipeline
+    from modelanvil.builds import asking, fixed_tests, pipeline, verdicts
     from modelanvil.builds.models import ModelBuild
     from modelanvil.core.tenancy import set_active_tenant
     from modelanvil.identity.models import ApiKey, Membership, Project, Role, Team, Tenant, User, hash_api_key
@@ -125,7 +125,7 @@ def main(secret=None, *, person=None):
             run = TrainingRun.all_objects.create(**ids, recipe_type='full_sft', status='completed', tokenizer_version=tokenizer, base_model_version=base,
                                                  dataset_revision=revision, output_model_version=trained, total_steps=30)
             values |= {'output_version': trained, 'training_run': str(run.run_id), 'dataset_revision': revision.pk,
-                       'result': {'evaluation': pipeline.verdict(cases), 'cases': cases}}
+                       'result': {'evaluation': verdicts.verdict(cases), 'cases': cases}}
         made = ModelBuild.all_objects.create(**ids, name=name, spec={'name': name, 'task': 'classification', 'metric': 'label', 'labels': list(LABELS), 'language': 'English',
                                              'description': description, 'parameters': 135_000_000, 'device': 'laptop', 'latency_ms': None, 'examples': 96, 'test_cases': 30},
                                              steps=steps, step=stopped or 'deploy', status=status, **{'model': model, **values, **extra} if model else {**values, **extra})
@@ -137,7 +137,7 @@ def main(secret=None, *, person=None):
         return made
 
     def serve(made):
-        deployments.deploy(tenant=tenant.pk, project=project, name=made.model.app_name, version=made.output_version, actor='Dana', **pipeline.request_settings(made.test_cases))
+        deployments.deploy(tenant=tenant.pk, project=project, name=made.model.app_name, version=made.output_version, actor='Dana', **asking.request_settings(made.test_cases))
         made.result['deployment'] = made.model.app_name
         made.save()
         went_live(made.finished_at)

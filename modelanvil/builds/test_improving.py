@@ -6,7 +6,8 @@ from unittest.mock import patch
 from modelanvil.agent_access import tools
 from modelanvil.api import test_model_deployments
 from modelanvil.artifacts.models import DatasetRevision, LineageEdge
-from modelanvil.builds import fixes, homes, next_version, pipeline, test_own_data
+from modelanvil.builds import asking, fixes, homes, next_version, pipeline, progress, teacher, test_own_data, verdicts
+from modelanvil.builds.steps import evaluate as evaluate_step, train as train_step
 from modelanvil.builds.models import BuiltModel, ModelBuild, ModelFix
 from modelanvil.builds.test_own_data import LABELS, message
 from modelanvil.builds.tests import scored
@@ -57,9 +58,9 @@ class Improving(test_own_data.OwnBuildTests):
         def train(ctx, args):
             self.trained_on = DatasetRevision.all_objects.get(pk=args['dataset_revision'])
             return {'run': {'run_id': str(uuid.uuid4())}, 'steps': 30}
-        with patch.object(tools, 'rows', return_value=[]), patch.object(pipeline, 'gpu_for', return_value=None), \
-             patch.object(pipeline, 'chat_with', side_effect=chat_with), \
-             patch.object(pipeline, 'trained_models', return_value=(str(made.model_version_id), str(self.base.model_version_id))), \
+        with patch.object(tools, 'rows', return_value=[]), patch.object(asking, 'gpu_for', return_value=None), \
+             patch.object(asking, 'chat_with', side_effect=chat_with), \
+             patch.object(train_step, 'trained_models', return_value=(str(made.model_version_id), str(self.base.model_version_id))), \
              patch.object(tools, 'start_fine_tune', side_effect=train), \
              patch.object(tools, 'get_training_run', return_value={'status': status, 'total_steps': 30}), \
              patch.object(tools, 'deploy_model', side_effect=AssertionError('a next version must never deploy itself')):
@@ -223,7 +224,7 @@ class NextVersionTests(Improving):
                     raise reply
                 return reply
             return chat
-        with CAN_CHAT, patch.object(pipeline, 'chat_with', side_effect=chat_with):
+        with CAN_CHAT, patch.object(asking, 'chat_with', side_effect=chat_with):
             return self.post(f'model-builds/{build.build_id}/use', body, code)
 
     def second(self, **more):
@@ -233,7 +234,7 @@ class NextVersionTests(Improving):
     def test_switching_keeps_the_name_settings_and_keys_and_a_failed_load_changes_nothing(self):
         ModelDeployment.all_objects.update(system_prompt='Be brief.', temperature=0.3, max_tokens=40)
         build, keys = self.second(), ApiKey.objects.filter(is_active=True).count()
-        for reply, words in ((tools.ToolError('weights are damaged'), 'did not load, so nothing was changed'), ('  ', 'empty answer'), (pipeline.Paused(), 'busy')):
+        for reply, words in ((tools.ToolError('weights are damaged'), 'did not load, so nothing was changed'), ('  ', 'empty answer'), (progress.Paused(), 'busy')):
             self.assertIn(words, json.dumps(self.use(build, {'outcome': 'no_clear_difference'}, 400, reply)))
             self.assertEqual(self.live(), 1)
         before = ModelDeployment.all_objects.get()
@@ -252,7 +253,7 @@ class NextVersionTests(Improving):
     def test_a_worse_version_is_used_only_when_a_person_says_so(self):
         wrong = {case['input']: 'nonsense' for case in self.first.test_cases[:10]}
         build = self.second(wrong=wrong)
-        self.assertEqual(pipeline.evaluation_of(build)['outcome'], 'worse')
+        self.assertEqual(verdicts.evaluation_of(build)['outcome'], 'worse')
         self.assertIn('worse', json.dumps(self.use(build, {}, 400)))
         done = self.use(build, {'outcome': 'worse'})
         self.assertEqual((done['result']['used']['outcome'], done['result']['used']['by']['name'], done['result']['used']['instead_of']), ('worse', 'key', 1))
@@ -272,7 +273,7 @@ class NextVersionTests(Improving):
         third = ModelBuild.all_objects.get(build_id=self.post('model-builds', body, 201)['build_id'])
         self.assertEqual((third.deploy_policy, third.result['compared']['version'], third.previous), ('never', 1, self.first))
         ModelBuild.all_objects.filter(pk=third.pk).update(deploy_policy='if_better')  # even a build saved with the old rule
-        self.assertEqual(pipeline._step(self.finish(third.build_id), 'deploy')['state'], 'skipped')
+        self.assertEqual(progress.step_of(self.finish(third.build_id), 'deploy')['state'], 'skipped')
         self.assertEqual(self.live(), 1)
 
     def test_another_live_version_needs_a_new_comparison(self):
@@ -285,7 +286,7 @@ class NextVersionTests(Improving):
         # A comparison that breaks leaves the version and its earlier result as they were.
         self.post(f'model-builds/{build.build_id}/compare', {})
         self.assertEqual(self.states(), {'used': 1})
-        with patch.object(pipeline, 'opponent', side_effect=pipeline.StepError('The disk was unplugged.')):
+        with patch.object(evaluate_step, 'opponent', side_effect=progress.StepError('The disk was unplugged.')):
             pipeline.advance(build.pk)
         broken = self.get(f'model-builds/{build.build_id}')
         self.assertEqual((broken['status'], broken['evaluation']['against_version'], broken['decision']['compare_again']), ('completed', 1, True))
@@ -296,9 +297,9 @@ class NextVersionTests(Improving):
         self.post(f'model-builds/{build.build_id}/compare', {})
         self.answers[str(other.model_version_id)] = {case['input']: 'nonsense' for case in build.test_cases[:10]}
         done = self.finish(build.build_id)
-        self.assertEqual((done.status, pipeline.evaluation_of(done)['outcome'], next_version.decision(done)['compare_again']), ('completed', 'better', False))
+        self.assertEqual((done.status, verdicts.evaluation_of(done)['outcome'], next_version.decision(done)['compare_again']), ('completed', 'better', False))
         self.assertIn(str(other.model_version_id), {model for model, _ in self.asked})
-        self.assertIsNone(pipeline.evaluation_of(done)['against_version'])  # it is no version of this model
+        self.assertIsNone(verdicts.evaluation_of(done)['against_version'])  # it is no version of this model
         self.use(done, {'outcome': 'better'})
 
     def test_the_first_version_can_be_deleted_after_later_ones(self):
@@ -375,7 +376,7 @@ class NextVersionTests(Improving):
             self.assertEqual(brief['wanted'], {label: 4 for label in LABELS})
             self.assertEqual(len(set(taken())), 200)  # it may repeat neither a row nor a test case
             return {'examples': [{'input': message(3000 + n), 'answer': LABELS[n % 3], 'target': LABELS[n % 3], 'status': 'verified'} for n in range(12)]}
-        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(pipeline.teacher, 'write_examples', side_effect=write):
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(teacher, 'write_examples', side_effect=write):
             build = self.finish(started['build_id'])
         self.assertEqual((build.status, build.error, self.trained_on.row_count), ('completed', '', 182))
         self.assertEqual(self.trained_on.metadata['row_sources']['rows']['teacher'], 12)
@@ -393,8 +394,8 @@ class NextVersionTests(Improving):
         self.correct(message(1000), 'billing')
         ModelDeployment.all_objects.all().delete()
         build = self.finish(self.begin()['build_id'])
-        self.assertEqual(pipeline.evaluation_of(build)['against'], 'previous')
-        self.assertIn('version before it', pipeline.outcome_words({'outcome': 'better', 'against': 'previous'}))
+        self.assertEqual(verdicts.evaluation_of(build)['against'], 'previous')
+        self.assertIn('version before it', verdicts.outcome_words({'outcome': 'better', 'against': 'previous'}))
         self.assertEqual(next_version.decision(build)['something_live'], False)
         self.use(build, {'outcome': 'no_clear_difference'})
         self.assertEqual(self.live(), 2)
@@ -414,7 +415,7 @@ class AppKeyTests(test_model_deployments.DeploymentApiTests):
             cases = [{**case, 'trained_answer': ''} for case in scored(both=20, wins=10)]  # untrained weights say nothing
             row = ModelBuild(tenant_id=self.project.tenant_id, project=self.project, model=getattr(self, 'home', None), name='support-bot', status='completed', step='deploy',
                              spec={'task': 'classification', 'labels': ['a', 'b'], 'metric': 'label'}, steps=pipeline.initial_steps('classification'), output_version=version,
-                             test_cases=cases, result={'trained_model': output, 'evaluation': pipeline.verdict(cases), 'cases': cases, **result})
+                             test_cases=cases, result={'trained_model': output, 'evaluation': verdicts.verdict(cases), 'cases': cases, **result})
             row.save()
             return row
         self.deploy(self.first, max_tokens=4)

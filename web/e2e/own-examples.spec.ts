@@ -51,7 +51,7 @@ test('a build from my own file: labels, checks, fixes, split and scorecard', asy
   await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out2');
   await expect(rows.locator('[data-count="teacher"]')).toHaveText('Added by a teacher model0');
   const score = build.getByRole('region', { name: 'Scorecard' });
-  await expect(score.getByText('Better than the base model')).toBeVisible({ timeout: 100_000 });
+  await expect(score.getByText('Better than the base model', { exact: true })).toBeVisible({ timeout: 100_000 });
   await expect(score.getByText('The score measures agreement with their answers.', { exact: false })).toBeVisible();
 });
 

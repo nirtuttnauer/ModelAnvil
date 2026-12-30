@@ -15,7 +15,7 @@ from django.utils import timezone
 from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision, LineageEdge
 from modelanvil.artifacts.storage import LocalArtifactStorage, artifact_storage_backend
 from modelanvil.artifacts.transfers import upload_staged_artifact
-from modelanvil.builds import fixed_tests, homes, pipeline, removal
+from modelanvil.builds import fixed_tests, homes, keys, removal
 from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.builds.test_homes import SPEC, HomesCase
 from modelanvil.core.models import AuditEvent, Deletion, IdempotencyKey
@@ -78,7 +78,7 @@ class RemovalCase(HomesCase):
         suite = EvaluationSuite.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name=f'Blind test {build.pk}')
         test = EvaluationSuiteVersion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, suite=suite, digest='sha256:1', schema_id='blind_test_v1',
                                                          cases=[{'case_id': 'c1', 'input_prompt': MARKER, 'expected_output': 'other'}], origin={'model': name, 'approved_by': {}, 'approved_at': None, **{key: SPEC[key] for key in ('task', 'metric', 'labels')}})
-        key = pipeline.issue_key(build)
+        key = keys.issue_key(build)
         build.examples, build.error, build.dataset_revision, build.training_run = [{'input': MARKER}], MARKER, revision.pk, str(run.run_id)
         build.output_version, build.test_version, build.agent_key = version, test, key
         build.save()
@@ -246,8 +246,8 @@ class BelongsTests(RemovalCase):
         build = self.build(status='failed')
         revision = self.dataset(f'sorter (teacher examples, build {build.build_id.hex[-8:]}-abc)')
         first, last = self.training(revision, 'failed'), self.training(revision, 'cancelled')
-        ModelBuild.all_objects.filter(pk=build.pk).update(training_run=str(last.run_id), dataset_revision=revision.pk, agent_key=pipeline.issue_key(build))
-        old, older = pipeline.issue_key(build), pipeline.issue_key(build)  # from before it was carried on
+        ModelBuild.all_objects.filter(pk=build.pk).update(training_run=str(last.run_id), dataset_revision=revision.pk, agent_key=keys.issue_key(build))
+        old, older = keys.issue_key(build), keys.issue_key(build)  # from before it was carried on
         ApiKey.objects.filter(pk=old.pk).update(is_active=False)
         ApiKey.objects.filter(pk=older.pk).update(is_active=False, name=f'Model build {build.name}')
         self.assertEqual(self.kinds(self.preview(build)['removed']), ['build', 'examples', 'training', 'training'])
