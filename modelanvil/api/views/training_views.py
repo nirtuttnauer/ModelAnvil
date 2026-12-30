@@ -31,6 +31,7 @@ from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.builds import names
 from modelanvil.core.models import IdempotencyKey, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
+from modelanvil.identity.callers import Caller
 from modelanvil.identity.models import Role, get_accessible_queryset
 from modelanvil.runners.models import (
     ModelVersion,
@@ -88,7 +89,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
         return TrainingPreflightSerializer if self.action == 'preflight' else TrainingRunSerializer
 
     def _preflight_report(self, attrs, *, lock_budget=False):
-        from modelanvil.api.training_admission import training_preflight
+        from modelanvil.runners.training.launch import training_preflight
         return training_preflight(attrs, lock_budget=lock_budget)
 
     def get_queryset(self):
@@ -195,8 +196,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
                 'total_steps': sum(known) if len(known) == len(trials) else None, 'execution_mode': 'worker' if worker else 'simulation'}
 
     def _launch_sweep(self, request, base, grid, worker):
-        from modelanvil.api.training_admission import admit_training
-        from modelanvil.runners.training import sweep_plan
+        from modelanvil.runners.training import launch, sweep_plan
         sweep_id = sweep_plan.new_sweep_id()
         runs, problems = [], []
         for index, values, label, serializer in self._sweep_trials(base, grid):
@@ -204,7 +204,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
                 problems.append({'trial': label, 'errors': serializer.errors})
                 continue
             try:
-                run = admit_training(serializer, request)
+                run = launch.launch(Caller.of(request), **serializer.validated_data)
             except serializers.ValidationError as exc:
                 problems.append({'trial': label, 'errors': exc.detail})
                 continue
@@ -218,10 +218,10 @@ class TrainingRunViewSet(TenantScopedViewSet):
         return Response({'sweep_id': sweep_id, 'runs': self.get_serializer(runs, many=True).data}, status=201)
 
     def _perform_launch(self, request):
-        from modelanvil.api.training_admission import admit_training
+        from modelanvil.runners.training import launch
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        run = admit_training(serializer, request)
+        run = launch.launch(Caller.of(request), **serializer.validated_data)
         out = self.get_serializer(run).data
         return Response(out, status=201, headers=self.get_success_headers(out))
 

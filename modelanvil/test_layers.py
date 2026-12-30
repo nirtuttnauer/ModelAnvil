@@ -9,7 +9,6 @@ API = 'modelanvil.api'
 #: Files that still import the web API. Move what they need into a package below it and take them off this list.
 #: Never add a file here.
 REMAINING = {
-    'annotation/cycles.py',  # starts a training run
     'builds/pipeline.py',  # reads a dataset
 }
 

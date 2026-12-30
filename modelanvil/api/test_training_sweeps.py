@@ -63,15 +63,15 @@ class TrainingSweepApiTests(TestCase):
 
     def test_a_failing_trial_starts_nothing(self):
         from rest_framework import serializers
-        from modelanvil.api import training_admission
-        real = training_admission.admit_training
+        from modelanvil.runners.training import launch
+        real = launch.launch
         calls = []
-        def flaky(serializer, request):
+        def flaky(caller, **choices):
             calls.append(1)
             if len(calls) == 2:
                 raise serializers.ValidationError({'budget_policy_id': 'Budget exhausted.'})
-            return real(serializer, request)
-        with patch('modelanvil.api.training_admission.admit_training', flaky):
+            return real(caller, **choices)
+        with patch('modelanvil.runners.training.launch.launch', flaky):
             response = self.client.post(self.url, {'base': self.base(), 'vary': {'initialization_seed': [1, 2]}, 'confirm': True},
                 format='json', HTTP_IDEMPOTENCY_KEY='sweep-1')
         self.assertEqual(response.status_code, 400)
