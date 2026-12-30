@@ -1,5 +1,6 @@
-import { t, tp, type MessageKey } from '../i18n/index.ts';
+import { getLocale, t, tp, type MessageKey } from '../i18n/index.ts';
 import { en } from '../i18n/messages/en.ts';
+import { rows } from '../i18n/messages/areas/rows.ts';
 
 export interface TrainingColumnMapping {
   mode: 'auto' | 'prompt_response' | 'messages' | 'text';
@@ -74,11 +75,28 @@ export function issueText(issue: Issue, health?: DatasetHealth): string {
   const key = `rows.issue.${issue.code}`;
   return key in en ? t(key as MessageKey) : issue.message;
 }
+const BAD_ROWS = Object.entries(rows).filter(([key]) => key.startsWith('rows.bad.')).map(([key, row]) => {
+  const place = row[0].match(/\{(\w+)\}/)?.[1];
+  const text = row[0].split(/\{\w+\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(place === 'turn' ? '(\\d+)' : '([\\s\\S]+?)');
+  return { key: key as MessageKey, place, pattern: new RegExp(`^${text}(?: Fill in this field before uploading again\\.)?$`) };
+});
+/** Why the server could not read a row, in the reader's language, or null for a reason this list does not know. */
+function badRow(message: string): string | null {
+  if (getLocale() === 'en') return null;
+  const reason = message.replace(/^Example \d+(?:, (?=turn )|: )/, '');
+  for (const { key, place, pattern } of BAD_ROWS) {
+    const found = reason.match(pattern);
+    if (found) return t(key, place ? { [place]: place === 'turn' ? found[1] : `\u2068${found[1]}\u2069` } : {});
+  }
+  return null;
+}
 export function exampleText(issue: Issue, example: NonNullable<Issue['examples']>[number]): string {
   if (example.duplicate_of !== undefined) return t('rows.example.duplicate', { row: example.duplicate_of });
   if (example.conflicts_with !== undefined) return t('rows.example.conflict', { row: example.conflicts_with });
   if (example.similar_to !== undefined) return t('rows.example.near', { row: example.similar_to });
   if (issue.code === 'echo_replies') return t('rows.example.echo');
+  const known = example.message && badRow(example.message);
+  if (known) return known;
   // The server's English keeps its own direction inside a Hebrew sentence (first-strong isolate).
   return example.message ? `\u2068${example.message}\u2069` : '';
 }

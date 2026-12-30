@@ -7,12 +7,13 @@ import { CURRICULUM_LABELS, mixNotes, mixRequest, plannedShares, type Curriculum
 import type { DatasetRevision } from '../../api/datasets';
 import { t } from '../../i18n';
 import './dataset-mixer.css';
+import { madeName } from '../../api/made-names';
 
 const trainRows = (revision: DatasetRevision) => {
   const counts = (revision.metadata as { split_counts?: Record<string, number> } | undefined)?.split_counts;
   return typeof counts?.train === 'number' ? counts.train : null;
 };
-const labelOf = (revision: DatasetRevision) => `${revision.dataset_name || t('data.datasetNumber', { id: revision.dataset })} v${revision.revision_no}`;
+const labelOf = (revision: DatasetRevision) => `${madeName(revision.dataset_name ?? '') || t('data.datasetNumber', { id: revision.dataset })} v${revision.revision_no}`;
 
 /** Combine published datasets with weights: e.g. 75% task data and 25% general chat so a small model keeps its manners. */
 export function DatasetMixer({ token, revisions, onPublished }: { token: string; revisions: DatasetRevision[]; onPublished(revision: DatasetRevision): void }) {
@@ -99,7 +100,7 @@ export function DatasetMixer({ token, revisions, onPublished }: { token: string;
         {stale && <Notice tone="caution" role="status">{t('mix.stale')}</Notice>}
         <div className="table-scroll" tabIndex={0}><RecordTable><caption>{t('mix.caption')}</caption>
           <thead><tr><th>{t('data.set')}</th><th>{t('mix.share')}</th><th>{t('mix.wanted')}</th><th>{t('mix.used')}</th><th>{t('mix.repeated')}</th></tr></thead>
-          <tbody>{preview.report.sources.map(source => <tr key={source.label}><td>{source.name}</td><td>{Math.round((preview.report.shares[source.label] ?? 0) * 100)}%</td>
+          <tbody>{preview.report.sources.map(source => <tr key={source.label}><td>{madeName(source.name)}</td><td>{Math.round((preview.report.shares[source.label] ?? 0) * 100)}%</td>
             <td>{source.requested.toLocaleString()}</td><td>{source.used.toLocaleString()}{source.shortfall > 0 && <> <Badge tone="caution">{t('mix.short', { count: source.shortfall })}</Badge></>}</td><td>{source.repeated || '—'}</td></tr>)}</tbody>
         </RecordTable></div>
         <p className="muted">{t('mix.summary', { train: preview.report.train_rows, validation: preview.report.validation_rows, test: preview.report.test_rows })}</p>

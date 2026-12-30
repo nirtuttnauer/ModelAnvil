@@ -52,7 +52,7 @@ class GuidedOptions(APIView):
             compute['starter_model']['can_allow'] = may_allow_starter_model(request)
         source = recommended_source(); large = source == hf_runtime.LARGE_GUIDED_SOURCE
         return Response({'compute': compute, 'model': {'id': source['repo_id'].split('/')[-1].lower(), 'name': source['repo_id'].split('/')[-1].replace('-Instruct', ' Instruct'),
-            'description': 'An instruction model selected for this computer. Lightweight adapters adapt its answers while keeping the base weights frozen.' if large else 'A small model that already follows instructions. Fine-tuning adapts its answers to your examples.',
+            'description': 'An instruction model selected for this computer. Training adds a light layer that adapts its answers, and the model itself stays as it is.' if large else 'A small model that already follows instructions. Training adapts its answers to your examples.',
             'parameters': 1700000000 if large else 135000000,
             'license': source['license'], 'source': source,
             'max_examples': hf_runtime.LIMITS['rows'], 'max_tokens': hf_runtime.LIMITS['sequence_tokens'],

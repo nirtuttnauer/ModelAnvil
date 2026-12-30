@@ -37,6 +37,13 @@ test('models you built and other models stand apart, and one search looks throug
   await expect(built.getByRole('listitem')).toHaveCount(0);
 });
 
+test('a small model built here is not taken for one that can write examples', async ({ page }) => {
+  await page.goto('/#get-started');
+  const step = page.locator('#first-run-model');
+  await expect(step).toContainText('None yet.');
+  await expect(step).toHaveAttribute('data-state', 'waiting');
+});
+
 test('a newer version that stopped does not hide the live one', async ({ page }) => {
   await page.goto('/#models');
   await page.getByRole('link', { name: 'support-sorter' }).click();

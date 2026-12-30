@@ -5,6 +5,7 @@ import { runHash } from '../../api/runs';
 import { statusLabel } from '../../api/status';
 import { Button, Notice } from '../ui';
 import { t, tp } from '../../i18n';
+import { madeName } from '../../api/made-names';
 
 export interface GuidedEvaluationRun {
   run_id: string; status: string; candidate_model_version: number; baseline_model_version: number | null;
@@ -67,14 +68,14 @@ export function GuidedEvaluation({ token, trainingRun, currentRun, suites = [], 
       <label>{t('geval.examples')}<select value={suiteVersion} disabled={busy || suitesLoading} onChange={event => chooseSuite(event.target.value)}>
         <option value="">{t('geval.testSplit')}</option>
         {missingSuite && <option value={suiteVersion} disabled>{t('geval.savedUnavailable')}</option>}
-        {protectedSuites.map(suite => <option key={suite.suite_version_id} value={suite.suite_version_id}>{suite.suite_name} · r{suite.revision_no} · {tp('eval.caseCount', suite.cases_count)}</option>)}
+        {protectedSuites.map(suite => <option key={suite.suite_version_id} value={suite.suite_version_id}>{madeName(suite.suite_name)} · r{suite.revision_no} · {tp('eval.caseCount', suite.cases_count)}</option>)}
       </select></label>
       <p className="muted">{t('geval.suiteHint')}</p>
       {missingSuite && !suitesLoading && <Notice as="p" tone="error" role="alert">{t('geval.incompatible')}</Notice>}
       <Button variant="primary" type="button" disabled={busy || suitesLoading || missingSuite} onClick={() => void prepare()}>{busy ? t('geval.preparing') : error ? t('geval.retry') : t('geval.prepare')}</Button></> : <>
       <dl className="guided-review"><div><dt>{t('eval.col.candidate')}</dt><dd>{shownModel({ name: prepared.evaluation.candidate_name, built_version: prepared.evaluation.candidate_built_version }) || t('geval.checkpoint')}</dd></div>
         <div><dt>{t('eval.col.baseline')}</dt><dd>{shownModel({ name: prepared.evaluation.baseline_name, built_version: prepared.evaluation.baseline_built_version }) || t('geval.startingModel')}</dd></div>
-        <div><dt>{t('geval.protectedCases')}</dt><dd>{prepared.suite.cases_count} · {prepared.suite.suite_name} · r{prepared.suite.revision_no}</dd></div>
+        <div><dt>{t('geval.protectedCases')}</dt><dd>{prepared.suite.cases_count} · {madeName(prepared.suite.suite_name)} · r{prepared.suite.revision_no}</dd></div>
         <div><dt>{t('geval.scoring')}</dt><dd>{t('geval.scoringValue', { tokens: String(prepared.launch.max_tokens) })}</dd></div></dl>
       {prepared.warnings.map(warning => <Notice as="p" key={warning}>{warning}</Notice>)}
       <details><summary>{t('geval.inspect')}</summary><p>{t('geval.allowed', { labels: prepared.labels.join(', ') || t('common.notReported') })}</p>

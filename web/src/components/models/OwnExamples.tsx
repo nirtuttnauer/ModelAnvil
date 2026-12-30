@@ -7,6 +7,7 @@ import { buildWords, checkWords } from '../../api/build-words';
 import { TrainingFileInput, TrainingFileReview, type TrainingFile } from '../training/TrainingFileStep';
 import { t, type MessageKey } from '../../i18n';
 import './own-examples.css';
+import { madeName } from '../../api/made-names';
 
 /** Beside the description: a file or a saved dataset to build from. */
 export function ChooseExamples({ token, source, saved, onSaved, disabled }: {
@@ -76,7 +77,7 @@ export function ExamplesPanel({ report, sorting, disabled, canUndo, labelsKept, 
   const { source, difference, checks } = report;
   return <section className="own-panel" aria-labelledby="own-panel-title">
     <header>
-      <div><h3 id="own-panel-title">{t('own.report')}</h3><p className="muted" dir="auto">{t('own.version', { name: source.dataset_name, version: source.revision_no })}</p></div>
+      <div><h3 id="own-panel-title">{t('own.report')}</h3><p className="muted" dir="auto">{t('own.version', { name: madeName(source.dataset_name), version: source.revision_no })}</p></div>
       <Button type="button" size="sm" variant="quiet" disabled={disabled} onClick={onRemove}>{t('own.remove')}</Button>
     </header>
     <RowCounts split={report.split} />
