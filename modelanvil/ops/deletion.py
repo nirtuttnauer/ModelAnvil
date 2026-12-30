@@ -42,7 +42,7 @@ NEEDLES = 40  # ids searched for in one query
 # Records that exist only for the record they point at, so they go with it.
 PARTS = {'artifacts.DatasetRevision': ('dataset',), 'artifacts.TransferSession': ('artifact',), 'artifacts.WorkerArtifactGrant': ('attempt', 'artifact'),
          'artifacts.LineageEdge': ('parent_artifact', 'child_artifact'), 'jobs.JobAttempt': ('job',),
-         'runners.TrainingCheckpoint': ('training_run',), 'runners.EvaluationRun': ('candidate_model_version',),
+         'runners.TrainingCheckpoint': ('training_run',), 'runners.TrainingInsight': ('training_run',), 'runners.EvaluationRun': ('candidate_model_version',),
          'runners.EvaluationCaseResult': ('run',), 'runners.EvaluationMetric': ('run',), 'core.ImprovementDecision': ('evaluation', 'training'),
          'runners.InferenceRequest': ('model_version',), 'runners.ChatComparison': ('first_request', 'second_request'),
          'runners.ExchangeListing': ('model_version',), 'runners.ScoreCheck': ('listing',), 'runners.EvaluationSuiteVersion': (),

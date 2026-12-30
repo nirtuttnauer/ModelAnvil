@@ -7,14 +7,14 @@ import { useSetupReadiness } from './useSetupReadiness';
 import { t } from '../../i18n';
 
 /** Setup: every prerequisite on one row, with a single next action. Compact shows only the meter line until "Show all". */
-export function OnboardingChecklist({ token, refreshKey, activeProject, onNavigate, onOpenConnection, onCreateProject, compact }: {
-  token: string; refreshKey: number; activeProject: Project | null;
+export function OnboardingChecklist({ token, activeProject, onNavigate, onOpenConnection, onCreateProject, compact }: {
+  token: string; activeProject: Project | null;
   onNavigate: (page: string) => void; onOpenConnection: () => void; onCreateProject: () => void;
   onProjectCreated?: (project: Project) => void; onPrerequisiteAdded?: () => void;
   /** Another card leads the page: start collapsed and hold back the next-action notice while collapsed. */
   compact?: boolean;
 }) {
-  const { state, loading, error, reload } = useSetupReadiness(token, refreshKey, activeProject);
+  const { state, loading, error, reload } = useSetupReadiness(token);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     const saved = localStorage.getItem('modelanvil_onboarding_collapsed');
     return saved === 'true' || (!!compact && saved === null);

@@ -14,7 +14,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from modelanvil.builds import asking, corrections, fixed_tests, fixes, homes, keys, own_data, pipeline, progress, sent, source_rows, teachers, verdicts
-from modelanvil.core.decision_report import BETTER
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.data.copies import Copies, same_words
 
@@ -406,9 +405,9 @@ def answers_one_case(build):
         raise NextVersionError(f'Version {build.version} gave an empty answer to a case it answered in the blind test, so nothing was changed.')
 
 
-def use(build, *, actor, by):
+def use(build, *, caller, by):
     """Point the model's name for apps at this version. Keys, name and settings stay. The caller holds the build's row."""
-    from modelanvil.runners import deployments
+    from modelanvil.runners.go_live import go_live
     from modelanvil.runners.models import ModelDeployment
     found, outcome = decision(build), (verdicts.evaluation_of(build) or {}).get('outcome')
     if not found:
@@ -420,8 +419,11 @@ def use(build, *, actor, by):
     name = homes.serving_name(build.model)
     now = ModelDeployment.all_objects.filter(project=build.project_id, name=name).first()
     settings = {key: getattr(now, key) for key in ('system_prompt', 'temperature', 'max_tokens')} if now else asking.request_settings(build.test_cases)
-    item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=name, version=build.output_version, actor=actor,
-                                 unproven=outcome if outcome != BETTER and outcome else '', **settings)
+    try:
+        item, _ = go_live(caller, project=build.project, name=name, version=build.output_version, build=build, **settings,
+                          record={'version': build.version, 'outcome': outcome or 'not_scored', 'instead_of': found['live_version']})
+    except ValueError as exc:
+        raise NextVersionError(str(exc)) from None
     build.result = {**{key: value for key, value in build.result.items() if key != 'kept'}, 'deployment': name,
                     'used': {'by': by, 'at': timezone.now().isoformat(), 'outcome': outcome, 'instead_of': found['live_version']}}
     build.model = BuiltModel.all_objects.get(pk=build.model_id)  # it may only now have a deployment

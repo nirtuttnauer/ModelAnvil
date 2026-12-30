@@ -16,6 +16,7 @@ from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.core.models import Deletion, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
+from modelanvil.identity.callers import Caller
 from modelanvil.identity.models import ApiKey, Project, Role, role_at_least
 from modelanvil.ops import deletion
 from modelanvil.runners import model_spec
@@ -446,11 +447,9 @@ class ModelBuildDeploy(APIView):
         if data != {'outcome': evaluation['outcome']}:
             raise serializers.ValidationError(f'Confirm the blind test outcome by sending {{"outcome": "{evaluation["outcome"]}"}}.')
         try:
-            item = deploy.use_anyway(build, actor=request.user.pk)
+            deploy.use_anyway(build, caller=Caller.of(request))
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
-        record_audit('deployment.deploy', 'model_deployment', item.deployment_id,
-                     input_snapshot={**history.facts(build), 'model_version': build.result['trained_model'], 'unproven': evaluation['outcome']})
         return Response(detail(build))
 
 

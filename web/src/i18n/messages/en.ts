@@ -18,6 +18,7 @@ import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
+import { files } from './areas/files.ts';
 import { key } from './areas/key.ts';
 import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
@@ -36,6 +37,7 @@ import { picks } from './areas/picks.ts';
 import { register } from './areas/register.ts';
 import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
+import { inside } from './areas/inside.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
   // Languages
@@ -399,6 +401,7 @@ export const en = {
   'fun.empty.logs': 'All quiet in the logs',
   'fun.empty.trainingRun': 'Nothing on the anvil yet',
   ...column(training, 0),
+  ...column(inside, 0),
   ...column(workbench, 0),
   ...column(observe, 0),
   ...column(plugins, 0),
@@ -418,6 +421,7 @@ export const en = {
   ...column(report, 0),
   ...column(describe, 0), ...column(own, 0), ...column(improve, 0),
   ...column(backup, 0),
+  ...column(files, 0),
   ...column(key, 0),
   ...column(build, 0), ...column(built, 0), ...column(timeline, 0), ...column(use, 0),
   ...column(passport, 0),

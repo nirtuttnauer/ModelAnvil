@@ -19,6 +19,7 @@ import sys
 import tempfile
 
 from modelanvil.builds.progress import Paused
+from modelanvil.file_location import FilesAway, connected
 from modelanvil.runners import disk_space
 from modelanvil.runners.disk_space import KEEP_FREE
 
@@ -101,6 +102,12 @@ def _free(path):
     return os.stat(path).st_dev, shutil.disk_usage(path).free
 
 
+def files_away():
+    """Whether the drive that holds the model files is unplugged."""
+    from django.conf import settings
+    return bool(settings.MODELANVIL_FILES_FOLDER) and not connected(settings.MODELANVIL_FILES_FOLDER)
+
+
 def shortage(need):
     """``(level, needed, free)`` for the disk that fits worst: level is 'enough', 'tight' or 'short'."""
     from modelanvil.artifacts.storage import artifact_storage_backend
@@ -109,8 +116,10 @@ def shortage(need):
     if sys.platform == 'darwin':
         available = memory_sample()['available_bytes']
         stays += max(0, need.memory - available) if available is not None else 0
+    if files_away():
+        raise FilesAway  # the free space seen there now is that of another disk
     root = getattr(artifact_storage_backend(), 'root', None)
-    here, there = _free(root or tempfile.gettempdir()), _free(tempfile.gettempdir())
+    here, there = _free(root or disk_space.temporary_folder()), _free(disk_space.temporary_folder())
     if here[0] == there[0]:
         wanted = [(max(stays + need.temporary, need.required), here[1])]
     else:
@@ -181,3 +190,14 @@ def wait_for_disk(build, step):
     level, needed, free = shortage(need_from(build, step))
     if level == 'short':
         raise Paused(f'Waiting for disk space: this step {disk_message(needed, free)}. {FREE_UP} The build then carries on by itself.')
+
+
+def wait_for_drive(build, step):
+    """Pause while the drive with the model files is unplugged. Training that failed for want of them starts again later."""
+    if step == 'approve' or not files_away():
+        return
+    if step == 'train' and build.training_run:
+        from modelanvil.runners.models import TrainingRun
+        if TrainingRun.all_objects.filter(tenant_id=build.tenant_id, run_id=build.training_run, status='failed').exists():
+            build.training_run = ''
+    raise Paused('Waiting for the drive with your model files. The build then carries on by itself.')

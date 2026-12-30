@@ -255,7 +255,7 @@ class UpdateStepTests(TestCase):
             optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2, weight_decay=0.0, foreach=False)
             for step, sample in enumerate(samples, 1):
                 metrics = gpu._run_update_step(model, optimizer, list(model.parameters()), sample, torch.device('cpu'), 'cpu', None, None,
-                                               SimpleNamespace(recipe_type='full_sft'), {}, step, recorded=look_again or step == len(samples))
+                                               SimpleNamespace(recipe_type='full_sft'), {}, step, SimpleNamespace(gradients=lambda *_: None, moved=lambda *_: None), recorded=look_again or step == len(samples))
             self.assertIsNotNone(metrics['post_update_loss'])
             trained.append(model.state_dict())
             passes.append(len(counted))

@@ -88,8 +88,24 @@ def teacher_reply(messages):
 teacher_reply.count, teacher_reply.labels = 0, {}
 
 
+def label_reply(messages):
+    """Suggests a label for a room (modelanvil/labeling/suggesting.py): billing words, then login words. With neither it says
+    "1", which is another label when the labels come in the other order, so ModelAnvil sees that it is not sure."""
+    system, asked = (next((m['content'] for m in messages if m['role'] == role), '') for role in ('system', 'user'))
+    if system.startswith('You help a team write clear labeling rules'):
+        return 'Anything about an invoice is Billing, even when the person cannot sign in.'
+    if not system.startswith('You label items the way this team does'):
+        return None
+    names = [line.split('. ', 1)[1] for line in asked.split('Labels:\n')[1].split('\n\n')[0].splitlines()]
+    item = asked.rsplit('Item: ', 1)[1].lower()
+    found = next((name for name, words in (('Billing', ('charge', 'refund')), ('Login', ('password', 'sign in'))) if any(word in item for word in words)), None)
+    return str(names.index(found) + 1 if found in names else 1)
+
+
 def reply_for(model, messages):
     """Deterministic answer so tests and snapshots never depend on a real model."""
+    if messages and (written := label_reply(messages)) is not None:
+        return written
     if messages and (written := teacher_reply(messages)) is not None:
         return written
     last = next((m.get('content') for m in reversed(messages) if m.get('role') == 'user'), '')

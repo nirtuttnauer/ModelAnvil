@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import secrets
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,39 @@ def free_port():
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         return listener.getsockname()[1]
+
+
+def check_slow_requests(port, ca, credentials, *, count=6):
+    """Requests that take long must not hold up the others: more of them than there are worker processes stay open meanwhile."""
+    context = ssl.create_default_context(cafile=str(ca))
+    headers = {'Host': f'localhost:{port}', 'Authorization': 'Bearer ' + credentials['key'], 'X-Project-ID': credentials['project_id']}
+    slow = []
+    try:
+        for _ in range(count):
+            connection = http.client.HTTPSConnection('localhost', port, timeout=30, context=context)
+            slow.append(connection)
+            connection.putrequest('POST', '/api/v1/inference/chat/completions', skip_host=True)
+            for name, value in {**headers, 'Content-Type': 'application/json', 'Content-Length': '100'}.items():
+                connection.putheader(name, value)
+            connection.endheaders()
+            connection.send(b'{')  # The server now waits for the other 99 bytes, as it would for a model that writes slowly.
+        time.sleep(1)
+        for path in ('/api/v1/ready/', '/api/v1/inference/models') * 5:
+            connection = http.client.HTTPSConnection('localhost', port, timeout=10, context=context)
+            try:
+                connection.request('GET', path, headers=headers)
+                assert connection.getresponse().status == 200, path
+            except TimeoutError:
+                raise AssertionError(f'{path} waited for slow requests to finish') from None
+            finally:
+                connection.close()
+        for connection in slow:
+            connection.send(b' ' * 99)
+            assert connection.getresponse().status == 400, 'A slow request must still get its own answer'
+    finally:
+        for connection in slow:
+            connection.close()
+    print(f'{count} slow requests stayed open while others were answered')
 
 
 def main():
@@ -124,6 +158,7 @@ print(json.dumps({'key': secret, 'project_id': str(project.pk), 'model': str(ver
             protocol = [sys.executable, str(ROOT / 'scripts/inference_protocol_client.py'),
                 '--origin', origin, '--ca', str(ca), '--credentials', str(protocol_file), '--key-prefix', 'host']
             subprocess.run(protocol, cwd=ROOT, check=True)
+            check_slow_requests(https_port, ca, protocol_credentials)
             # A separate network namespace uses the same verified hostname/CA at the web service's private address.
             remote_protocol = ['docker', 'run', '--rm', '-i', '--read-only', '--memory', '256m', '--cpus', '1',
                 '--network', project + '_edge', '--mount', f'type=bind,source={ca},target=/tmp/protocol-ca.crt,readonly',
@@ -149,6 +184,7 @@ print('Four actual measured inferences; host/network retries and restart replay 
             print(json.dumps({'status': 'passed', 'project': project,
                               'checks': ['migration', 'deployment settings', 'HTTPS redirect',
                                          'authenticated browser session', 'actual compatible HTTPS inference',
+                                         'slow requests beside others',
                                          'independent network namespace client', 'stream/JSON retry identity',
                                          'measured inference ledger without duplicate retries', 'restart persistence']}))
         finally:

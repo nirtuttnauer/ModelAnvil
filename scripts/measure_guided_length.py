@@ -25,6 +25,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 STEPS = 4
@@ -70,6 +71,29 @@ class Peak:
         self.value = max(self.value, self.read())
 
 
+def examples(tokens, count, seed):
+    """Made-up examples of exactly this length."""
+    import torch
+    generator = torch.Generator().manual_seed(seed)
+    return [{'sample_id': f'length-probe-{seed}-{i}', 'token_ids': torch.randint(100, 40000, (tokens,), generator=generator).tolist()} for i in range(count)]
+
+
+@contextlib.contextmanager
+def watching(model, tokens, device):
+    """The view inside a training, which scores several examples at once and copies the trained weights. Its rows go nowhere:
+    this script has no database. Gives the watcher and the kinds of rows it wanted to keep."""
+    from modelanvil.runners.training.inside import WATCHED, Inside
+    kept = []
+    rows = MagicMock()
+    rows.all_objects.filter.return_value.first.return_value = None
+    rows.all_objects.update_or_create.side_effect = lambda **row: kept.append((row['kind'], row['defaults']['payload'])) or (None, True)
+    run = SimpleNamespace(current_step=0, total_steps=STEPS, tenant_id=None)
+    with patch('modelanvil.runners.models.TrainingInsight', rows):
+        # Not alive: a look stops after its first rows, when it has already held all the memory it will hold.
+        yield Inside(run, model, examples(tokens, WATCHED['train'], tokens + 1), examples(tokens, WATCHED['held'], tokens + 2), device,
+                     alive=lambda: False, share=0.05), kept
+
+
 def one_run(folder, large, tokens, device_name):
     """Train a few steps at one length, save, reload and compare. Returns the measurements."""
     with tempfile.TemporaryDirectory(prefix='modelanvil-length-') as scratch:
@@ -98,16 +122,19 @@ def one_run(folder, large, tokens, device_name):
             trainable = [p for p in model.parameters() if p.requires_grad]
             optimizer = torch.optim.AdamW(trainable, lr=options['learning_rate'], betas=(options['beta1'], options['beta2']),
                                           eps=options['epsilon'], weight_decay=options['weight_decay'], foreach=False)
-            generator = torch.Generator().manual_seed(tokens)
-            ids = torch.randint(100, 40000, (tokens,), generator=generator).tolist()
-            sample = {'sample_id': 'length-probe', 'token_ids': ids}
+            [sample] = examples(tokens, 1, tokens)
             hf._validation_loss(model, [sample], device)
             seconds, losses = [], []
-            for step in range(1, STEPS + 1):
-                metrics = hf._run_update_step(model, optimizer, trainable, sample, device, backend, None, None,
-                                              SimpleNamespace(recipe_type=recipe), {}, step, step == STEPS)
-                seconds.append(metrics['engine_wall_seconds'])
-                losses.append(metrics['loss'])
+            with watching(model, tokens, device) as (inside, kept):
+                for step in range(1, STEPS + 1):
+                    metrics = hf._run_update_step(model, optimizer, trainable, sample, device, backend, None, None,
+                                                  SimpleNamespace(recipe_type=recipe), {}, step, inside, step == STEPS)
+                    seconds.append(metrics['engine_wall_seconds'])
+                    losses.append(metrics['loss'])
+                inside._try_look(STEPS, 5)
+                if not inside.on or inside.misses:
+                    raise SystemExit('The view inside the training failed, so its memory was not measured.')
+                looked = 'measured' if any(kind == 'look' for kind, _ in kept) else inside.start['landscape']
             hf._validation_loss(model, [sample], device)
             saved = scratch / 'saved'
             model.save_pretrained(str(saved), safe_serialization=True, **({'save_embedding_layers': False} if large else {}))
@@ -121,7 +148,7 @@ def one_run(folder, large, tokens, device_name):
         same = bool(reloaded) and all(torch.equal(value, trained[key].detach().cpu()) for key, value in reloaded.items())
         if not same or not losses[-1] < losses[0]:
             raise SystemExit('The saved model differs from the trained one, or training did not lower the loss.')
-        return {'peak_bytes': peak.value, 'seconds_per_step': round(sorted(seconds)[len(seconds) // 2], 3), 'loss': [round(x, 4) for x in losses]}
+        return {'peak_bytes': peak.value, 'inside_view': looked, 'seconds_per_step': round(sorted(seconds)[len(seconds) // 2], 3), 'loss': [round(x, 4) for x in losses]}
 
 
 def host_memory():
@@ -152,7 +179,7 @@ def measure(models, lengths, runs, device):
                 results.append(json.loads(done.stdout.strip().splitlines()[-1]))
                 print(f'{name} {tokens} tokens, run {number}: {results[-1]["peak_bytes"] / 1024**3:.2f} GiB, {results[-1]["seconds_per_step"]} s a step', file=sys.stderr, flush=True)
             rows.append({'tokens': tokens, 'runs': len(results), 'failures': int(failure is not None), 'failure': failure,
-                         'recovery': 'saved_file_reload' if results else None, 'peak_bytes': max((r['peak_bytes'] for r in results), default=0),
+                         'recovery': 'saved_file_reload' if results else None, 'inside_view': sorted({r['inside_view'] for r in results}), 'peak_bytes': max((r['peak_bytes'] for r in results), default=0),
                          'seconds_per_step': sorted(r['seconds_per_step'] for r in results)[len(results) // 2] if results else None})
             if failure:
                 print(f'{name} {tokens} tokens failed: {failure}', file=sys.stderr, flush=True)

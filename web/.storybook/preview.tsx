@@ -3,12 +3,15 @@ import { mswLoader } from 'msw-storybook-addon/csf3';
 import { demoHandlers } from '../src/stories/demo-network';
 import { setupWorker } from 'msw/browser';
 import { configure } from 'storybook/test';
+import { forgetShared } from '../src/api/shared-data';
 
 // Screens load on demand, and a busy machine can need more than the default second.
 configure({ asyncUtilTimeout: 5000 });
 
 const preview: Preview = {
   beforeEach() {
+    // Each story answers with its own data.
+    forgetShared();
     if (!('__vitest_browser__' in globalThis)) return;
     // Storybook's _parent base target unloads the Vitest controller on native links.
     // Route links should navigate the preview document, as they do in the actual app.

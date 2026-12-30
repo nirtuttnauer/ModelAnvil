@@ -177,11 +177,11 @@ WORKSPACE_EVENTS = ("api_key", "membership", "team_membership", "project_members
                     "installation_key", "passport_identity", "audit_history", "workspace_backup", "deleted_project")
 
 
-def _write_audit(actor, action, resource_type, resource_id, *, input_snapshot, result, tenant_id, system_reason=""):
+def _write_audit(actor, action, resource_type, resource_id, *, input_snapshot, result, tenant_id, project_id=None, system_reason=""):
     from modelanvil.core.tenancy import get_active_project
     event = AuditEvent(
         tenant_id=tenant_id or get_active_tenant() or uuid7(),
-        project_id=None if resource_type in WORKSPACE_EVENTS else get_active_project(),
+        project_id=None if resource_type in WORKSPACE_EVENTS else project_id or get_active_project(),
         actor_id=actor.id,
         actor_kind=actor.kind,
         actor_type=actor.type,
@@ -230,6 +230,7 @@ def record_system_audit(
     input_snapshot: dict | None = None,
     result: str = "ok",
     tenant_id: Any = None,
+    project_id: Any = None,
 ) -> AuditEvent:
     """Write an audit event for work nobody asked for at that moment, such as a schedule or a command.
 
@@ -239,7 +240,7 @@ def record_system_audit(
     if not reason.strip():
         raise ValueError("Say why the system did this.")
     return _write_audit(Actor("system", None, SYSTEM), action, resource_type, resource_id, input_snapshot=input_snapshot,
-                        result=result, tenant_id=tenant_id, system_reason=reason.strip()[:200])
+                        result=result, tenant_id=tenant_id, project_id=project_id, system_reason=reason.strip()[:200])
 
 
 class ProjectPrivacyPolicy(TenantContextModel):

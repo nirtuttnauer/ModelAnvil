@@ -1,14 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import { errorMessage } from '../../api/client';
-import { busiestGpu, formatBytes, formatPercent, loadSystemSample, pressure, type SystemSample } from '../../api/system-monitor';
+import { busiestGpu, formatBytes, formatPercent, pressure } from '../../api/system-monitor';
+import { systemSampleRead } from '../../api/shared-reads';
+import { useShared } from '../shared/useShared';
 import { InspectorPanel } from '../shared/InspectorPanel';
 import { useFocusReturn } from '../primitives';
 import { Button, Notice } from '../ui';
 import './system-monitor.css';
 import { t } from '../../i18n';
 
-const POLL_MS = 5000;
+/** The open panel is live. The figures in the header only need to be about right. */
+const OPEN_MS = 5000, CLOSED_MS = 15_000;
 
 function Reading({ label, percent, detail }: { label: string; percent: number | null; detail: string }) {
   return <div className="system-monitor-reading" data-pressure={pressure(percent)}>
@@ -22,35 +25,20 @@ function Reading({ label, percent, detail }: { label: string; percent: number | 
 export function SystemMonitor({ token }: { token: string }) {
   const [open, setOpen] = useState(false), id = useId();
   const drawer = useRef<HTMLDialogElement>(null);
-  const [sample, setSample] = useState<SystemSample | null>(null);
-  const [available, setAvailable] = useState(true), [error, setError] = useState('');
-  useEffect(() => {
-    const controller = new AbortController(); let pending = false;
-    async function refresh() {
-      if (pending) return; pending = true;
-      try {
-        const value = await loadSystemSample(token, controller.signal);
-        if (controller.signal.aborted) return;
-        if (value === null) { setAvailable(false); return; }
-        setSample(value); setError('');
-      } catch (e) { if (!controller.signal.aborted) setError(errorMessage(e)); }
-      finally { pending = false; }
-    }
-    void refresh();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, POLL_MS);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [token]);
+  // Null means that this account or installation has no monitor, so there is nothing more to ask.
+  const { data, error: failure, refetch } = useShared({ ...systemSampleRead(token), refetchInterval: ({ state }) => state.data === null ? false : open ? OPEN_MS : CLOSED_MS });
+  const sample = data ?? null, error = failure ? errorMessage(failure) : '';
   useEffect(() => {
     if (!open || !drawer.current) return;
     const element = drawer.current; element.show();
     return () => element.close();
   }, [open]);
   useFocusReturn(open, drawer);
-  if (!available) return null;
+  if (data === null) return null;
   const gpu = sample ? busiestGpu(sample.gpus) : null;
   const chips: [string, number | null][] = sample ? [['CPU', sample.cpu.percent], ['RAM', sample.memory.percent], ...(gpu ? [['GPU', gpu.memory_percent] as [string, number | null]] : [])] : [];
   return <>
-    <Button type="button" variant="quiet" className="system-monitor-trigger" title={t('monitor.label')} aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+    <Button type="button" variant="quiet" className="system-monitor-trigger" title={t('monitor.label')} aria-expanded={open} aria-controls={id} onClick={() => { if (!open) void refetch(); setOpen(!open); }}>
       <Gauge size={18} aria-hidden="true" /><span className="visually-hidden">{t('monitor.label')}</span>
       {chips.map(([label, percent]) => <span key={label} className="system-monitor-chip" data-pressure={pressure(percent)}>{label} {formatPercent(percent)}</span>)}
     </Button>

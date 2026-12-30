@@ -6,7 +6,7 @@ import { useCanReview, useReviewOnly } from '../access/Access';
 import { LiveAvatar, LiveContext } from '../shell/live-context';
 import { people } from '../../api/live';
 import {
-  LABELING_EVENT, comment, decide, emptyAnswer, loadItem, loadItems, loadRoom, nextItem, ready, roomInHash, sendAnswer, stepTogether, undecide,
+  LABELING_EVENT, comment, decide, loadItem, loadItems, loadRoom, nextItem, ready, roomInHash, sendAnswer, startingAnswer, stepTogether, undecide,
   type Added, type Answer, type Item, type Room, type Round,
 } from '../../api/labeling';
 import { ApiRequestError, errorMessage } from '../../api/client';
@@ -16,6 +16,7 @@ import { AddedNotice } from './AddedNotice';
 import { DropArea, bringIn, broughtCount, type Brought } from './NewRoom';
 import { ItemsView, ReportView, RoomSettings, Rules, type Show } from './RoomViews';
 import { Stage } from './Stage';
+import { GroupsView, SuggestBar, SuggestedAnswer, useSuggesting } from './Suggestions';
 
 type View = 'work' | 'items' | 'report' | 'settings';
 const HERE_EVERY_MS = 5000;
@@ -28,11 +29,12 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
   const [label, setLabel] = useState(''), [selected, setSelected] = useState(-1), [looking, setLooking] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [said, setSaid] = useState(''), [gone, setGone] = useState(false);
   const [finished, setFinished] = useState(false), [joined, setJoined] = useState(false), [added, setAdded] = useState(justAdded), [adding, setAdding] = useState('');
-  const [remark, setRemark] = useState(''), [asRule, setAsRule] = useState(false);
+  const [remark, setRemark] = useState(''), [asRule, setAsRule] = useState(false), [grouping, setGrouping] = useState(false);
   const pick = useRef<((label: string) => boolean) | null>(null), size = useRef<[number, number] | undefined>(undefined);
-  const queue = useRef(true), past = useRef<string[]>([]), now = useRef({ item, joined, room, busy }), alive = useRef(true);
-  now.current = { item, joined, room, busy };
+  const queue = useRef(true), past = useRef<string[]>([]), skipped = useRef<number[]>([]), now = useRef({ item, joined, room, busy, draft }), alive = useRef(true);
+  now.current = { item, joined, room, busy, draft };
   const mayLabel = useCanReview(), mayChange = !useReviewOnly();
+  const suggesting = useSuggesting(token, room, mayChange, tick);
   const live = useContext(LiveContext);
   const others = live ? people(live.state).filter(peer => peer.page?.startsWith(`label/${id}`)) : [];
   const round = room?.together ?? null, hidden = joined && round?.phase === 'answer' && round.item === item?.item_id;
@@ -40,7 +42,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
   const open = useCallback((fresh: Item | null) => {
     size.current = undefined;
     setItem(fresh); setFinished(!fresh); setSelected(-1); setLooking(''); setRemark(''); setAsRule(false);
-    setDraft(fresh?.mine ?? emptyAnswer(now.current.room?.tool ?? 'choose'));
+    setDraft(startingAnswer(now.current.room ?? { tool: 'choose', several: false }, fresh));
     // Teammates on the same item share pointers, so the address says which one this is.
     window.location.replace(`#label/${id}${fresh ? `/${fresh.number}` : ''}`);
   }, [id]);
@@ -49,7 +51,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
     setBusy(true); setError('');
     try { await work(); } catch (e) { if (alive.current) setError(errorMessage(e)); } finally { if (alive.current) setBusy(false); }
   }, []);
-  const advance = useCallback(async (after: number) => { queue.current = true; open(await nextItem(token, id, after)); }, [token, id, open]);
+  const advance = useCallback(async (after: number) => { queue.current = true; open(await nextItem(token, id, after, skipped.current)); }, [token, id, open]);
 
   useEffect(() => {
     alive.current = true;
@@ -106,7 +108,11 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
             if (!alive.current) return;
             setRoom(fresh);
             // Only the team's side is taken over. What this person is typing or drawing stays.
-            if (current) { const seen = await loadItem(token, current.item_id); if (alive.current && now.current.item?.item_id === seen.item_id) setItem(seen); }
+            if (current) { const seen = await loadItem(token, current.item_id); if (alive.current && now.current.item?.item_id === seen.item_id) {
+              // A suggestion that arrives late is taken only if this person has not begun to answer.
+              if (JSON.stringify(now.current.draft) === JSON.stringify(startingAnswer(fresh, now.current.item))) setDraft(startingAnswer(fresh, seen));
+              setItem(seen);
+            } }
           }
         })().catch(() => { /* a missed update is caught by the next one */ });
       }, 250);
@@ -127,7 +133,8 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
       past.current.push(from.item_id);
       setSaid(t(fresh.state === 'talk' ? 'label.savedTalk' : 'label.savedNumber', { number: from.number }));
       await advance(from.number);
-      await refreshRoom();
+      // The next item is open: a fast hand may answer it while the counts still load.
+      void refreshRoom().catch(() => {});
     });
   };
   const choose = (name: string) => {
@@ -143,17 +150,19 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
     if (name === 'start') { now.current.joined = true; setJoined(true); setSaid(''); setView('work'); }
     try { await follow(await stepTogether(token, id, name, item?.item_id)); } catch (e) { if (name === 'start') setJoined(false); throw e; }
   });
-  const skip = () => { if (item && !joined) void run(() => advance(item.number)); };
+  const skip = () => { if (item && !joined) skipped.current.push(item.number); if (item && !joined) void run(() => advance(item.number)); };
   const back = () => { const last = past.current.pop(); if (last) void run(async () => { queue.current = false; open(await loadItem(token, last)); }); };
   const settle = (value: Answer) => item && run(async () => { setItem(await decide(token, item.item_id, value)); setLooking(''); await refreshRoom(); });
+  // Enter takes the suggested label. With marks and several labels it is already in the answer, to correct.
+  const offered = item && !item.mine && item.suggestion ? item.suggestion.value : null;
   const canGoOn = joined && round?.phase === 'talk';
-  const done = () => { if (canGoOn) void step('next'); else submit(draft); };
+  const done = () => { if (canGoOn) void step('next'); else submit(offered && !ready(draft) ? offered : draft); };
 
   // The latest handlers, for one listener on the window.
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
   keys.current = event => {
     const target = event.target as HTMLElement;
-    if (view !== 'work' || !item || !room || !mayLabel || event.ctrlKey || event.metaKey || event.altKey || target.closest(TYPING)) return;
+    if (view !== 'work' || (grouping && !joined) || !item || !room || !mayLabel || event.ctrlKey || event.metaKey || event.altKey || target.closest(TYPING)) return;
     const rtl = document.documentElement.dir === 'rtl', digit = /^Digit([1-9])$/.exec(event.code)?.[1] ?? /^Numpad([1-9])$/.exec(event.code)?.[1];
     const name = digit && room.tool !== 'write' ? room.labels[Number(digit) - 1] : undefined;
     if (name) choose(name);
@@ -185,7 +194,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
   const peers = item?.answers.filter(one => !item.mine || JSON.stringify(one.value) !== JSON.stringify(item.mine) || item.state === 'talk') ?? [];
   const seen = !hidden && !!item && (!!item.mine || item.state === 'agreed' || item.state === 'decided');
   const isSettled = item?.state === 'agreed' || item?.state === 'decided';
-  const dirty = !!item && JSON.stringify(draft) !== JSON.stringify(item.mine ?? emptyAnswer(room.tool));
+  const dirty = !!item && JSON.stringify(draft) !== JSON.stringify(startingAnswer(room, item));
 
   // While the team talks, what everyone said comes first and the buttons to change an answer come after it.
   const talking = joined && round?.phase === 'talk';
@@ -220,16 +229,20 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
 
     {view === 'items' && <>{mayChange && <DropArea small disabled={busy} onBring={bring} />}<ItemsView token={token} room={room} show={show} onShow={setShow} tick={tick}
       onOpen={row => { setView('work'); if (joined) { setJoined(false); now.current.joined = false; } void run(async () => { queue.current = false; open(await loadItem(token, row.item_id)); }); }} /></>}
-    {view === 'report' && <ReportView token={token} room={room} tick={tick} mayChange={mayChange} />}
+    {view === 'report' && <ReportView token={token} room={room} tick={tick} mayChange={mayChange} onChanged={fresh => { setRoom(fresh); setTick(value => value + 1); }} />}
     {view === 'settings' && <RoomSettings token={token} room={room} onChanged={setRoom} />}
 
-    {view === 'work' && !item && finished && (items === 0 ? <>
+    {view === 'work' && !joined && suggesting.state && <SuggestBar token={token} room={room} state={suggesting.state} error={suggesting.error} mayChange={mayChange} mayLabel={mayLabel}
+      onState={fresh => { suggesting.setState(fresh); if (!fresh.on) { setGrouping(false); setTick(value => value + 1); } }} onRetry={suggesting.retry} onGroups={() => setGrouping(true)} />}
+    {view === 'work' && !joined && grouping && <GroupsView token={token} room={room} onDone={count => { setSaid(tp('label.ai.groupSaved', count)); void refreshRoom(); }} onClose={() => { setGrouping(false); void run(() => advance(0)); }} />}
+
+    {view === 'work' && !(grouping && !joined) && !item && finished && (items === 0 ? <>
       {mayChange ? <DropArea disabled={busy} onBring={bring} /> : <EmptyState kind="annotations" title={t('label.none.all')} />}</>
       : <EmptyState kind="annotations" title={t(settled === items ? 'label.allDone' : mayLabel ? 'label.yoursDone' : 'label.lookOnly')} description={settled === items ? t('label.allDoneMore') : talk ? tp('label.waitingTalk', talk) : mayLabel ? t('label.yoursDoneMore') : undefined}
           action={<div className="label-actions">{talk > 0 && <Button type="button" variant="primary" onClick={() => { setShow('talk'); setView('items'); }}>{t('label.openTalk')}</Button>}
             <Button type="button" variant={talk ? 'secondary' : 'primary'} onClick={() => setView(settled === items ? 'report' : 'items')}>{t(settled === items ? 'label.view.report' : 'label.view.items')}</Button></div>} />)}
 
-    {view === 'work' && item && <div className="label-work">
+    {view === 'work' && !(grouping && !joined) && item && <div className="label-work">
       <div className="label-stage">
         <p className="label-question" dir="auto">{room.question}</p>
         <Stage key={item.item_id} item={item} labels={room.labels} label={label} marking={marking} marks={(theirs ?? draft).marks ?? (marking && item.final?.marks && !item.mine ? item.final.marks : [])} selected={theirs ? -1 : selected}
@@ -243,6 +256,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
             : <Button type="button" size={isSettled ? undefined : 'sm'} variant={isSettled ? 'primary' : 'secondary'} disabled={busy} onClick={() => void step('next')}>{t(isSettled ? 'label.nextItem' : 'label.leaveItem')}</Button>}</div></Card>}
         {talking && teamSaid}
         {mayLabel && <Card padded className="label-answer" aria-label={t('label.yourAnswer')}>
+          {!item.mine && <SuggestedAnswer item={item} room={room} disabled={busy} onAccept={room.tool === 'choose' && !room.several ? submit : null} />}
           <AnswerPanel room={room} item={item} draft={draft} label={label} selected={selected} disabled={busy && room.tool === 'write'} onPick={choose} onDraft={setDraft} onSelect={setSelected} onSubmit={() => submit(draft)} />
           <div className="label-actions">
             {(room.tool !== 'choose' || room.several) && <Button type="button" variant={canGoOn ? 'secondary' : 'primary'} disabled={busy || !ready(draft)} onClick={() => submit(draft)}><Check size={16} aria-hidden="true" />{t(marking && !draft.marks?.length ? 'label.nothingHere' : 'label.done')}</Button>}

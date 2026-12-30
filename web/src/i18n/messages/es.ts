@@ -19,6 +19,7 @@ import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
+import { files } from './areas/files.ts';
 import { key } from './areas/key.ts';
 import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
@@ -37,6 +38,7 @@ import { picks } from './areas/picks.ts';
 import { register } from './areas/register.ts';
 import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
+import { inside } from './areas/inside.ts';
 
 /** Español (neutral). */
 export const es: Messages = {
@@ -390,6 +392,7 @@ export const es: Messages = {
   'fun.empty.logs': 'Todo tranquilo en los registros',
   'fun.empty.trainingRun': 'Todavía no hay nada en el yunque',
   ...column(training, 2),
+  ...column(inside, 2),
   ...column(workbench, 2),
   ...column(observe, 2),
   ...column(plugins, 2),
@@ -409,6 +412,7 @@ export const es: Messages = {
   ...column(report, 2),
   ...column(describe, 2), ...column(own, 2), ...column(improve, 2),
   ...column(backup, 2),
+  ...column(files, 2),
   ...column(key, 2),
   ...column(build, 2), ...column(built, 2), ...column(timeline, 2), ...column(use, 2),
   ...column(passport, 2),

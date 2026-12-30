@@ -465,6 +465,7 @@ def _cache_dir(item):
     backend = artifact_storage_backend()
     if not hasattr(backend, 'root'):
         raise ValueError('Model acquisition requires local filesystem storage.')
+    backend.require()
     return backend.root / '.model-cache' / str(item.tenant_id) / str(item.project_id) / item.revision
 
 

@@ -71,7 +71,7 @@ Password reset codes and invitation codes are consumed atomically and cannot be 
 
 ## Longer examples
 
-The limit is 128 tokens unless `docs/engineering/verification/guided-length-2026-12-30/report.json` allows more. `scripts/measure_guided_length.py` writes that report: for each model and length it runs the app's own update step, saves the weights, loads them back and compares every byte, three times in separate processes. `modelanvil/runners/training/gpu_envelope.py` reads it with these rules:
+The limit is 128 tokens unless `docs/engineering/verification/guided-length-2026-12-30/report.json` allows more. `scripts/measure_guided_length.py` writes that report: for each model and length it runs the app's own update step and one look of the view inside a training (which scores several examples at once), saves the weights, loads them back and compares every byte, three times in separate processes. `modelanvil/runners/training/gpu_envelope.py` reads it with these rules:
 
 - It counts only for the kind of GPU it was measured on, the pinned packages and the pinned weights. Anything else leaves 128.
 - A length counts when all its runs passed and every shorter length passed too.
