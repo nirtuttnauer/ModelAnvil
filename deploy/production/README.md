@@ -94,6 +94,18 @@ the account and writable artifact volume persist. It removes only the uniquely
 named test project's containers and volumes. CI runs this exercise too. It does
 not prove public DNS or ACME issuance.
 
+## Several requests at once
+
+The API runs two worker processes with eight threads each, so up to 16 requests
+are answered at the same time. A long chat answer, a download or a file check
+takes one of those places until it ends and does not stop the others. When all
+16 are taken, new requests wait for a free one. Each place uses at most one
+PostgreSQL connection.
+
+Two chats with the same local model still can't run at once: the second is told
+that the model is busy. Data files over 1 MiB are checked one at a time in each
+process, which keeps memory within the 1 GB limit of a self-hosted install.
+
 ## Back up before an upgrade
 
 Retain the current environment file and both release images. Never rebuild an

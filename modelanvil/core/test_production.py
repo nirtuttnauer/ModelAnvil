@@ -1,6 +1,8 @@
 """Production startup refusal and probe sanitization."""
 import json
 import os
+from pathlib import Path
+import runpy
 import subprocess
 import sys
 from unittest.mock import patch
@@ -9,6 +11,25 @@ from django.test import SimpleTestCase
 from django.db import connections
 
 from modelanvil.urls import readiness
+
+
+class ProductionWorkersTests(SimpleTestCase):
+    """The behavior itself is checked against the built images in scripts/production_integration.py."""
+
+    def configuration(self, **env):
+        with patch.dict(os.environ, env):
+            return runpy.run_path(str(Path(__file__).resolve().parents[2] / 'deploy/production/gunicorn.conf.py'))
+
+    def test_a_long_answer_takes_a_thread_and_not_a_whole_worker(self):
+        with patch.dict(os.environ):
+            os.environ.pop('GUNICORN_WORKERS', None)
+            os.environ.pop('GUNICORN_THREADS', None)
+            found = self.configuration()
+        self.assertEqual((found['worker_class'], found['workers'], found['threads']), ('gthread', 2, 8))
+
+    def test_a_full_worker_leaves_the_next_request_to_the_other_one(self):
+        found = self.configuration(GUNICORN_THREADS='3')
+        self.assertEqual((found['threads'], found['worker_connections'], found['keepalive']), (3, 3, 0))
 
 
 class ProductionSettingsTests(SimpleTestCase):
