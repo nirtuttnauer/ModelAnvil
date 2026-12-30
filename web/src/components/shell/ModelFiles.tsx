@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CircleCheck, HardDrive, TriangleAlert, X } from 'lucide-react';
 import { apiRequest, errorMessage } from '../../api/client';
-import { formatBytes } from '../../api/system-monitor';
+import { formatDiskBytes } from '../../api/system-monitor';
 import { t, useLocale } from '../../i18n';
 import { Button, Notice, Section } from '../primitives';
 import { operationPercent } from './backupStatus';
@@ -59,8 +59,8 @@ export function ModelFilesNotice({ files, onOpen }: { files: ModelFiles; onOpen(
   const view = {
     away: { title: t('files.awayTitle'), detail: t('files.awayDetail', { folder: path(status.folder ?? '') }) },
     failed: { title: t('files.failed'), detail: outcome?.reason ?? '' },
-    moved: { title: t('files.movedTitle', { size: formatBytes(outcome?.bytes ?? 0), folder: place(outcome?.folder) }), detail: outcome?.left_behind ? t('files.leftBehind', { folder: path(outcome.left_behind) }) : '' },
-    ready: { title: t('files.readyTitle'), detail: t('files.readyDetail', { size: formatBytes(ready?.bytes ?? 0), folder: place(ready?.folder) }) },
+    moved: { title: t('files.movedTitle', { size: formatDiskBytes(outcome?.bytes ?? 0), folder: place(outcome?.folder) }), detail: outcome?.left_behind ? t('files.leftBehind', { folder: path(outcome.left_behind) }) : '' },
+    ready: { title: t('files.readyTitle'), detail: t('files.readyDetail', { size: formatDiskBytes(ready?.bytes ?? 0), folder: place(ready?.folder) }) },
   }[kind];
   const Icon = kind === 'moved' ? CircleCheck : kind === 'ready' ? HardDrive : TriangleAlert;
   return <Notice tone={kind === 'moved' ? 'success' : kind === 'ready' ? 'info' : 'caution'} className="backup-notice" data-kind={kind} role="status" aria-live="polite">
@@ -95,22 +95,23 @@ export function ModelFilesPanel({ files }: { files: ModelFiles }) {
       {status.can_move && <span>{t('files.awayFind')}</span>}</div></div>
       {status.can_move && <div data-ui="actions"><Button type="button" size="sm" disabled={locked} onClick={() => void send('move')}>{t('files.find')}</Button></div>}
     </Notice>}
-    {status.ready && status.can_move && !running && <Notice tone="info">
+    {status.ready && (status.can_move || status.command) && !running && <Notice tone="info">
       <div data-ui="notice-body"><div className="backup-notice-text"><strong>{t('files.readyTitle')}</strong>
-        <span className="backup-path">{t('files.readyDetail', { size: formatBytes(status.ready.bytes), folder: place(status.ready.folder) })}</span>
+        <span className="backup-path">{t('files.readyDetail', { size: formatDiskBytes(status.ready.bytes), folder: place(status.ready.folder) })}</span>
         {status.waiting_for && <span>{status.waiting_for}</span>}</div></div>
-      <div data-ui="actions">
+      {status.can_move && <div data-ui="actions">
         <Button type="button" size="sm" disabled={locked} onClick={() => void send('cancel_move')}>{t('files.drop')}</Button>
         <Button type="button" size="sm" variant="primary" disabled={locked || !!status.waiting_for} onClick={() => void send('restart').then(setRestarting)}>{restarting ? t('backup.restarting') : t('files.restart')}</Button>
-      </div>
+      </div>}
     </Notice>}
 
     <Section level={3} title={status.folder ? t('files.elsewhere') : t('files.here')} description={<><span className="backup-path"><bdi dir="ltr">{status.folder ?? status.data_folder}</bdi></span>
-      {status.bytes != null && status.free_bytes != null && t('files.size', { size: formatBytes(status.bytes), free: formatBytes(status.free_bytes) })}</>}>
+      {status.bytes != null && status.free_bytes != null && t('files.size', { size: formatDiskBytes(status.bytes), free: formatDiskBytes(status.free_bytes) })}</>}>
       <div className="backup-form">
         {status.temporary_here && <Notice as="p" tone="caution">{t('files.temporaryHere')}</Notice>}
         <p className="muted">{t('files.stays')}</p>
-        {status.command ? <><p>{t('files.command')}</p><code className="backup-path"><bdi dir="ltr">{status.command}</bdi></code></>
+        {status.command ? <><p>{t(status.ready ? 'files.commandReady' : 'files.command')}</p>
+          <code className="backup-path"><bdi dir="ltr">{status.ready ? status.command.replace(/move_files .*/, 'move_files --cancel') : status.command}</bdi></code></>
           : !status.can_move ? <p>{t('files.ownerOnly')}</p>
             : status.connected && !status.ready && <><p>{t('files.how')}</p><div data-ui="actions">
               <Button type="button" variant="primary" disabled={locked} onClick={() => void send('move')}>{t('files.move')}</Button>

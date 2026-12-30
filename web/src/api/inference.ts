@@ -1,5 +1,5 @@
 import type { BuiltVersionName } from './model-names.ts';
-import { apiPath, ApiRequestError, getActiveProjectId, authHeaders } from './client.ts';
+import { apiPath, knownFault, ApiRequestError, getActiveProjectId, authHeaders } from './client.ts';
 
 export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
 export interface LocalModel { modalities?: string[]; endpoint?: string; credential_id?: string; model?: string; id: string; name: string; built_version?: BuiltVersionName | null; format: string; load_tested: boolean; load_tested_devices?: string[]; chat_template: string; devices?: string[]; max_tokens?: number; context_limit?: number; tokenizer_kind?: string; base_model_id?: string | null; training_run_id?: string | null; owned_by?: string; deployment?: { name: string; model_version_id: string; model_name: string } }
@@ -18,7 +18,7 @@ export async function streamCompletion(token: string, body: Record<string, unkno
     body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true } }), signal, redirect: 'error' });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new ApiRequestError(error?.error?.details?.map((d: { message: string }) => d.message).join(' ') || error?.error?.message || `Generation failed (${response.status}).`, response.status);
+    throw new ApiRequestError(knownFault(error?.error) ?? (error?.error?.details?.map((d: { message: string }) => d.message).join(' ') || error?.error?.message || `Generation failed (${response.status}).`), response.status);
   }
   if (!response.headers.get('Content-Type')?.startsWith('text/event-stream') || !response.body) {
     throw new Error('The inference API did not return a token stream.');
@@ -38,7 +38,7 @@ export async function streamCompletion(token: string, body: Record<string, unkno
         if (!data) continue;
         if (data === '[DONE]') { finished = true; break; }
         const chunk = JSON.parse(data);
-        if (chunk.error) throw new Error(chunk.error.message || 'Local generation failed.');
+        if (chunk.error) throw new Error(knownFault(chunk.error) ?? (chunk.error.message || 'Local generation failed.'));
         if (typeof chunk.id !== 'string' || !/^chatcmpl-[a-f0-9]{32}$/.test(chunk.id) || (requestId && requestId !== chunk.id)) {
           throw new Error('Inference stream returned an invalid request identity.');
         }
@@ -70,7 +70,7 @@ export async function askOnce(token: string, body: { model: string; message: str
   const response = await fetchImpl(apiPath('/api/v1/inference/chat/completions'), { method: 'POST', headers, signal, redirect: 'error',
     body: JSON.stringify({ ...settings, messages: [{ role: 'user', content: message }] }) });
   const value = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiRequestError(value?.error?.details?.map((d: { message: string }) => d.message).join(' ') || value?.error?.message || `Generation failed (${response.status}).`, response.status);
+  if (!response.ok) throw new ApiRequestError(knownFault(value?.error) ?? (value?.error?.details?.map((d: { message: string }) => d.message).join(' ') || value?.error?.message || `Generation failed (${response.status}).`), response.status);
   const text = value?.choices?.[0]?.message?.content;
   if (typeof text !== 'string') throw new Error('The model returned no answer.');
   return { text, servedBy: /; model=([0-9a-f-]{36})/.exec(response.headers.get('X-ModelAnvil-Deployment') || '')?.[1] ?? body.model };

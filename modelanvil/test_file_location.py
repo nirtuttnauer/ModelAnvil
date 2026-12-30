@@ -24,6 +24,32 @@ from modelanvil.test_desktop_backups import DesktopBackupCase
 
 URL = '/api/v1/desktop/files/'
 
+# Ask a real model while its drive is gone: a new question, a streamed one, and a second one in a process where it answered before.
+CHAT_AWAY = '''
+import json, os
+from django.conf import settings
+from scripts import upgrade_sample
+api, _, _ = upgrade_sample.connect()
+folder = settings.MODELANVIL_FILES_FOLDER
+gone = folder.with_name("unplugged")
+
+def ask(**options):
+    reply = api.client.post("/api/v1/inference/chat/completions", json.dumps({"model": "sample-helper", "messages": [{"role": "user", "content": "Hi"}],
+        "max_tokens": 2, "device": "cpu", **options}), content_type="application/json", **api.headers)
+    error = reply.json()["error"]
+    assert error["details"][0]["code"] == "files_away", error
+    return [reply.status_code, error["message"]]
+
+os.rename(folder, gone)
+found = [ask(), ask(stream=True)]
+os.rename(gone, folder)
+upgrade_sample.answer(api)
+os.rename(folder, gone)
+found.append(ask())
+os.rename(gone, folder)
+print(json.dumps(found))
+'''
+
 
 def contents(root: Path) -> dict[str, bytes]:
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob('*') if path.is_file()} if root.exists() else {}
@@ -277,6 +303,7 @@ class RealWorkspaceTests(RestoreCase):
         self.assertFalse(self.artifacts.exists())
         found = run_in(self.home, LOOK, json.dumps(self.facts))
         self.assertEqual(found['answer'], self.facts['answer'])
+        self.assertEqual(run_in(self.home, CHAT_AWAY), [[503, file_location.AWAY]] * 3)
 
 
 class EndpointTests(DesktopBackupCase):
@@ -340,6 +367,8 @@ class EndpointTests(DesktopBackupCase):
         with override_settings(MODELANVIL_DESKTOP=False):
             found = self.files()
             self.assertEqual((found['can_move'], found['command']), (False, desktop_files.COMMAND))
+            file_location.prepare(self.home, self.drive)
+            self.assertEqual(self.files()['ready']['folder'], str((self.drive / 'ModelAnvil files').resolve()))
             self.assertIn('move_files', json.dumps(self.ask(400, action='move')))
 
 

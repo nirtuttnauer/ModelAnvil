@@ -1,3 +1,15 @@
+type Fault = { code?: string; message?: string; details?: { code?: string; message?: string }[] };
+let faultWords: (code: string) => string | null = () => null;
+/** Sets the words, in the person's language, for errors the server marks with a code. This file imports no package, so it asks. */
+export function onFault(words: (code: string) => string | null): void { faultWords = words; }
+
+/** The words for an error with a code, or null to say it the way the server does. */
+export function knownFault(error: unknown): string | null {
+  const fault = error as Fault | null | undefined;
+  const marked = [fault, ...(Array.isArray(fault?.details) ? fault.details : [])].find(item => item?.code === 'files_away');
+  return marked ? faultWords('files_away') ?? marked.message ?? null : null;
+}
+
 export class ApiRequestError extends Error {
   status: number;
   constructor(message: string, status: number) { super(message); this.status = status; }
@@ -67,7 +79,7 @@ export async function apiRequest<T>(path: string, token: string, init: RequestIn
       const details = body?.error?.details;
       if (Array.isArray(details)) message += ' ' + details.map((d: { path?: string; message?: string }) => `${d.path && d.path !== '(root)' ? d.path + ': ' : ''}${d.message || 'Invalid value'}`).join(' ');
     }
-    throw new ApiRequestError(message, response.status);
+    throw new ApiRequestError(knownFault(body?.error) ?? message, response.status);
   }
   if (body === null) throw new Error('The API returned an invalid JSON response.');
   return body as T;

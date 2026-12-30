@@ -32,6 +32,14 @@ export function formatBytes(value: number | null): string {
   return `${size >= 10 || unit === 0 ? Math.round(size) : size.toFixed(1)} ${units[unit]}`;
 }
 
+/** Files and free space in the units of a disk (1 GB is a billion bytes), as Finder, drive makers and `move_files` count them. */
+export function formatDiskBytes(value: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let size = value, unit = 0;
+  while (size >= 1000 && unit < units.length - 1) { size /= 1000; unit += 1; }
+  return `${size >= 10 || unit === 0 ? Math.round(size) : size.toFixed(1)} ${units[unit]}`;
+}
+
 export function formatPercent(value: number | null): string {
   return value == null || !Number.isFinite(value) ? '–' : `${Math.round(value)}%`;
 }

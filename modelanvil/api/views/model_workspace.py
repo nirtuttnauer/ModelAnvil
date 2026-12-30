@@ -52,6 +52,7 @@ from modelanvil.api.views._workspace.examples import (
 from modelanvil.api.views._workspace.imports import ImportInput, ImportSerializer, ModelImportViewSet
 from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.builds import names
+from modelanvil.core.exceptions import files_away, files_away_error
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.models import get_accessible_queryset
 from modelanvil.runners.inference import generate, local_session, validate_messages
@@ -579,10 +580,11 @@ class InferenceViewSet(TenantScopedViewSet):
                         yield 'data: ' + json.dumps({
                             **base, 'object': 'chat.completion.chunk', 'choices': [], 'usage': part['usage'],
                         }) + '\n\n'
-            except Exception:
+            except Exception as exc:
                 record_finish('failed')
                 yield 'data: ' + json.dumps({
-                    'error': {'message': 'Generation failed; check the selected runtime, destination and access.', 'type': 'inference_error'},
+                    'error': {'message': 'Generation failed; check the selected runtime, destination and access.', 'type': 'inference_error',
+                              **(files_away_error() if files_away(exc) else {})},
                 }) + '\n\n'
             finally:
                 try:
