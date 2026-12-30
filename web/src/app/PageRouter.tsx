@@ -23,6 +23,7 @@ const ReleasesPage = React.lazy(() => import('../pages/ReleasesPage').then((m) =
 const GetStartedPage = React.lazy(() => import('../pages/GetStartedPage').then((m) => ({ default: m.GetStartedPage })));
 const OverviewPage = React.lazy(() => import('../pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const AuditPage = React.lazy(() => import('../pages/AuditPage').then((m) => ({ default: m.AuditPage })));
+const LabelPage = React.lazy(() => import('../pages/LabelPage').then((m) => ({ default: m.LabelPage })));
 const AnnotationPage = React.lazy(() => import('../pages/AnnotationPage').then((m) => ({ default: m.AnnotationPage })));
 const EvaluationPage = React.lazy(() => import('../pages/EvaluationPage').then((m) => ({ default: m.EvaluationPage })));
 const AlignmentPage = React.lazy(() => import('../pages/AlignmentPage').then((m) => ({ default: m.AlignmentPage })));
@@ -36,6 +37,7 @@ const RunDetailPage = React.lazy(() => import('../pages/RunDetailPage').then((m)
 type StandardPageComponent = React.ComponentType<{ token: string; refreshKey: number }>;
 
 const STANDARD_PAGES: Partial<Record<Page, StandardPageComponent>> = {
+  Label: LabelPage,
   Annotation: AnnotationPage,
   Evaluation: EvaluationPage,
   Inbox: InboxPage,

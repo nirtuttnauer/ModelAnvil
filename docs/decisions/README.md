@@ -34,3 +34,5 @@ Each record should contain:
 - [004 One home for fixed tests](004-blind-test-versions.md) — approved blind tests are versions of an evaluation suite, compared with the build's own list and the inbox test set.
 
 - [005 One home for each model](005-one-home-for-each-model.md) — a parent record groups a model's builds, numbers its versions, and links its test and main deployment.
+
+- [006 One object for each build step](006-one-object-for-each-build-step.md) — every step of a model build behind one small interface, moved out of one large file without changing what builds do.

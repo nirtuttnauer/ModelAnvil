@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import asking, needs, pipeline, progress, verdicts
 from modelanvil.builds import tests as flow
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.next_version import BOTH, CORRECTION, EARLIER, combine
@@ -113,14 +113,14 @@ class ComparisonTests(TestCase):
             def chat(messages, limit, temperature):
                 side, text = {live: 'live'}.get(model, model), messages[-1]['content']
                 if stop is not None and len(asked) == stop:
-                    raise pipeline.Paused
+                    raise progress.Paused
                 if moves_at is not None and len(asked) == moves_at:
                     place.update(device=None, moved=True)
                 asked.append((side, text, len(messages)))
                 return 'bugs' if text in {f'[billing] question {n}' for n in wrong.get(side, ())} | {'too hard'} else 'billing'
             return chat
-        with patch.object(pipeline, 'chat_with', side_effect=chat_with), patch.object(pipeline, 'gpu_for', return_value='mps:0'), \
-             patch.object(pipeline, 'wait_for_disk'):
+        with patch.object(asking, 'chat_with', side_effect=chat_with), patch.object(asking, 'gpu_for', return_value='mps:0'), \
+             patch.object(needs, 'wait_for_disk'):
             pipeline.advance(self.build.pk)
         return ModelBuild.all_objects.get(pk=self.build.pk), asked
 
@@ -128,17 +128,17 @@ class ComparisonTests(TestCase):
         build, asked = self.score({'base': range(1, 31), 'live': range(1, 11), 'new': {40}})
         self.assertEqual(Counter(side for side, *_ in asked), {'base': 40, 'live': 40, 'new': 40})
         self.assertEqual({(side, turns) for side, _, turns in asked}, {('base', 2), ('live', 1), ('new', 1)})  # versions get the bare message, as in use
-        seen = pipeline.evaluation_of(build)
+        seen = verdicts.evaluation_of(build)
         self.assertEqual({key: seen[key] for key in ('outcome', 'against', 'against_version', 'wins', 'losses', 'trained_passed', 'compared_passed', 'base_passed')},
                          {'outcome': 'better', 'against': 'live', 'against_version': 1, 'wins': 10, 'losses': 1, 'trained_passed': 39, 'compared_passed': 30, 'base_passed': 10})
         self.assertEqual((seen['against_base']['wins'], seen['against_base']['losses']), (30, 1))
         lost = [case['id'] for case in build.result['cases'] if case['compared_passed'] and not case['trained_passed']]
         self.assertEqual(lost, ['c40'])  # a gain still shows what it broke
-        self.assertIn('Better than the live version: 39 of 40 passed, version 1 30, base model 10. 10 newly right, 1 newly wrong.', pipeline._step(build, 'evaluate')['note'])
+        self.assertIn('Better than the live version: 39 of 40 passed, version 1 30, base model 10. 10 newly right, 1 newly wrong.', progress.step_of(build, 'evaluate')['note'])
 
     def test_beating_the_base_model_is_not_enough(self):
         build, _ = self.score({'base': range(1, 41), 'new': range(1, 9)})
-        seen = pipeline.evaluation_of(build)
+        seen = verdicts.evaluation_of(build)
         self.assertEqual((seen['outcome'], seen['against_base']['outcome']), ('worse', 'better'))
 
     def test_a_stopped_comparison_asks_no_question_twice(self):
@@ -155,12 +155,12 @@ class ComparisonTests(TestCase):
 
     def test_learned_corrections_are_counted_apart(self):
         fixes = [{'id': 'f1', 'input': 'Refund me', 'answer': 'billing'}, {'id': 'f2', 'input': 'too hard', 'answer': 'billing'}]
-        without = pipeline.evaluation_of(self.score({'live': range(1, 4)})[0])
+        without = verdicts.evaluation_of(self.score({'live': range(1, 4)})[0])
         self.score_it_again()
         build, asked = self.score({'live': range(1, 4)}, fixes=fixes)
         self.assertEqual((build.result['learned']['asked'], build.result['learned']['right']), (2, 1))
         self.assertEqual([row['trained_passed'] for row in build.result['learned']['cases']], [True, False])
-        self.assertEqual(pipeline.evaluation_of(build), without)
+        self.assertEqual(verdicts.evaluation_of(build), without)
         self.assertEqual([side for side, *_ in asked[-2:]], ['new', 'new'])
 
     def score_it_again(self):
@@ -170,6 +170,6 @@ class ComparisonTests(TestCase):
     def test_a_deleted_live_model_leaves_the_base_model_to_compare_with(self):
         self.live.model_version_id = uuid.uuid4()  # what the build saved is not there any more
         build, asked = self.score({'base': range(1, 31)}, saved={'base': ['billing'] * 40, 'compared': ['billing'], 'trained': []})
-        seen = pipeline.evaluation_of(build)
+        seen = verdicts.evaluation_of(build)
         self.assertEqual((seen['against'], 'compared_passed' in seen, Counter(side for side, *_ in asked)), ('base', False, {'new': 40}))
         self.assertTrue(build.result['compared']['missing'])

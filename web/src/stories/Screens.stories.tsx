@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within, userEvent, waitFor } from 'storybook/test';
-import { delay, http } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { App } from '../main';
 import { demoHandlers, demoRequests, resetDemoRequests, type DemoState } from './demo-network';
 import { resetMlFixtures } from './ml-fixtures';
@@ -71,6 +71,32 @@ export const OverviewNewWorkspace: Story = {
 export const DatasetBank: Story = { name: '02 · Dataset Bank', parameters: route('Dataset Bank') };
 export const Datasets: Story = { name: '03 · Datasets', parameters: route('Datasets') };
 export const Annotation: Story = { name: '04 · Annotation', parameters: route('Annotation', '#annotation?campaign=60000000-0000-4000-8000-000000000001') };
+/** One room of requests, two of them settled, with a teammate's answers waiting to be talked about. */
+const labelRoom = { room_id: '90000000-0000-4000-8000-000000000001', name: 'Support requests', question: 'What does this person need?', tool: 'choose', labels: ['Refund', 'Delivery', 'Account'], several: false, guide: 'Choose what they ask for first.',
+  answers_needed: 2, decisions: [{ text: 'A late parcel is Delivery, also when they want money back', item: 2, by: 'Noa' }], together: null, progress: { items: 5, settled: 2, talk: 1 }, trainable: '', created_by: 'Dana' };
+const labelItem = { item_id: '90000000-0000-4000-8000-000000000011', room_id: labelRoom.room_id, number: 3, kind: 'text', name: '', text: 'I was charged twice for the same order. Can you send one payment back?', media: null, state: 'talk', final: null, settled_by: '',
+  mine: { labels: ['Refund'] }, answers: [{ person: 'a', name: 'Dana', value: { labels: ['Refund'] } }, { person: 'b', name: 'Noa', value: { labels: ['Account'] } }], comments: [{ comment_id: 'c1', person: 'b', name: 'Noa', text: 'Is a double charge an account problem?', created_at: '2026-12-29T10:00:00Z' }] };
+const labelStory = { ...route('Label'), demoApiPath: '/api/v1/training-runs/' };
+const labelHandlers: Story['beforeEach'] = ({ msw }) => {
+  msw.use(http.get('/api/v1/labeling-rooms/', () => HttpResponse.json({ count: 1, next: null, previous: null, results: [labelRoom] })), http.get('/api/v1/labeling-rooms/:room/', () => HttpResponse.json(labelRoom)),
+    http.get('/api/v1/labeling-rooms/:room/items/', () => HttpResponse.json({ count: 1, page_size: 60, results: [labelItem] })), http.get('/api/v1/labeling-items/:item/', () => HttpResponse.json(labelItem)));
+};
+export const Label: Story = {
+  name: '04b · Label', parameters: labelStory, beforeEach: labelHandlers,
+  play: async ({ canvasElement, parameters }) => {
+    await expect(await within(canvasElement).findByRole('link', { name: /Support requests/ })).toBeVisible();
+    canvasElement.dataset.demoVerified = 'passed'; canvasElement.dataset.demoRoute = parameters.demoRoute;
+  },
+};
+export const LabelRoom: Story = {
+  name: '04c · Label, a room', parameters: { ...labelStory, demoRoute: `#label/${labelRoom.room_id}/3` }, beforeEach: labelHandlers,
+  play: async ({ canvasElement, parameters }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('heading', { name: 'Support requests' })).toBeVisible();
+    await expect(await canvas.findByText('Is a double charge an account problem?')).toBeVisible();
+    canvasElement.dataset.demoVerified = 'passed'; canvasElement.dataset.demoRoute = parameters.demoRoute;
+  },
+};
 export const Models: Story = { name: '05 · Models', parameters: route('Models') };
 export const Training: Story = { name: '06 · Training', parameters: route('Training') };
 const specDrafts: unknown[] = [];

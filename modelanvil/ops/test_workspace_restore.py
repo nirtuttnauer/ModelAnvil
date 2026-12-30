@@ -41,7 +41,7 @@ print(json.dumps({"answer": upgrade_sample.answer(api), "row_counts": counts}))
 BUILD = '''
 import json, sys
 from unittest.mock import patch
-from modelanvil.builds import pipeline
+from modelanvil.builds import asking, pipeline
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.tests import fake_chat
 from modelanvil.runners import model_spec
@@ -64,7 +64,7 @@ def show(build):
                       "examples": [row["input"] for row in build.examples], "asked": len(asked)}))
 
 phase = sys.stdin.read()
-with patch.object(pipeline, "pick_teacher", return_value=("teacher", "")), patch.object(pipeline, "chat_with", return_value=teacher), \
+with patch.object(pipeline, "pick_teacher", return_value=("teacher", "")), patch.object(asking, "chat_with", return_value=teacher), \
         patch.object(pipeline, "check_start", return_value=[]):
     if phase == "start":
         training_allowance(tenant, allow_new=True)

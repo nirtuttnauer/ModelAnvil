@@ -143,7 +143,8 @@ def world(home, faults):
 
     from modelanvil.agent_access import tools
     from modelanvil.artifacts import storage
-    from modelanvil.builds import needs, pipeline
+    from modelanvil.builds import asking, needs, pipeline
+    from modelanvil.builds.steps import train
     from modelanvil.builds.models import ModelBuild
     from modelanvil.identity.models import Project
     from modelanvil.runners import external_inference
@@ -182,12 +183,12 @@ def world(home, faults):
         ids = {m['name']: m['id'] for m in external_inference.installed_targets(project.tenant_id, project.pk)}
         for patcher in (
             patch.object(timezone, 'now', lambda: real_now() + faults.moved),
-            patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)),
+            patch.object(asking, 'RETRY_SECONDS', (0, 0, 0)),
             # The trained and base models are stand-ins over HTTP too, which a build may not ask by itself.
             patch.object(external_inference, 'only_target', lambda *args, **kwargs: contextlib.nullcontext()),
-            patch.object(pipeline, 'trained_models', return_value=(ids['trained'], ids['base'])),
+            patch.object(train, 'trained_models', return_value=(ids['trained'], ids['base'])),
             patch.object(needs, '_free', lambda path: (1, 0 if faults.disk_is_full() else 100 * needs.GB)),
-            patch.dict(pipeline.RUN, {step: broken(step, work) for step, work in pipeline.RUN.items()}),
+            *(patch.object(kind, 'run', broken(step, kind.run)) for step, kind in pipeline.KINDS.items()),
             *(patch.object(tools, name, getattr(records, name)) for name in ('start_fine_tune', 'get_training_run', 'deploy_model')),
         ):
             stack.enter_context(patcher)
@@ -247,7 +248,7 @@ def prepare(home):
 
 def run(home, step=None, fault=None):
     """Carry the build on as the runner does, lifting the fault once the build has said what is wrong or stopped."""
-    from modelanvil.builds import pipeline
+    from modelanvil.builds import pipeline, progress, verdicts
     from modelanvil.builds.models import ModelBuild
     from modelanvil.identity.models import Project
     faults = Faults(step, fault)
@@ -262,7 +263,7 @@ def run(home, step=None, fault=None):
                 seen.append({'status': 'pass failed', 'note': str(exc)})
             build = ModelBuild.all_objects.get()
             if faults.active:
-                seen.append({'status': build.status, 'step': build.step, 'error': build.error, 'note': pipeline._step(build, build.step)['note']})
+                seen.append({'status': build.status, 'step': build.step, 'error': build.error, 'note': progress.step_of(build, build.step)['note']})
                 faults.active = False
             if build.status == 'failed':
                 seen.append({'status': 'failed', 'step': build.step, 'error': build.error})
@@ -275,14 +276,14 @@ def run(home, step=None, fault=None):
                 from django.utils import timezone
                 wait = build.claimed_until - timezone.now()
                 seen.append({'status': 'claimed', 'minutes': round(wait.total_seconds() / 60, 1)})
-                if wait > pipeline.CLAIM:
+                if wait > progress.CLAIM:
                     break
                 faults.moved += wait + timedelta(seconds=1)
         records, rows = Records(home).read(), build.test_examples + build.examples
         return {'struck': faults.done, 'refused': faults.refused, 'seen': seen, 'status': build.status, 'step': build.step, 'error': build.error,
                 'examples': sum(e['status'] == 'verified' for e in rows), 'inputs': len({e['input'] for e in rows}),
                 'written': len(rows), 'tests': [case['input'] for case in build.test_cases],
-                'cases': len(build.result.get('cases') or []), 'verdict': (pipeline.evaluation_of(build) or {}).get('outcome'),
+                'cases': len(build.result.get('cases') or []), 'verdict': (verdicts.evaluation_of(build) or {}).get('outcome'),
                 'deployment': build.result.get('deployment'), 'runs': len(records['runs']), 'deployed': len(set(records['deployed'])),
                 'steps': {item['id']: item['state'] for item in build.steps}}
 

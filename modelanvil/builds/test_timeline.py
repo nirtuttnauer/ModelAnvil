@@ -6,7 +6,7 @@ from unittest import mock
 from django.utils import timezone
 
 from modelanvil.artifacts.models import Dataset, DatasetRevision
-from modelanvil.builds import pipeline
+from modelanvil.builds import verdicts
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.test_homes import SPEC, HomesCase
 from modelanvil.identity.models import ApiKey, User
@@ -31,7 +31,7 @@ class TimelineTests(HomesCase):
         revision = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=self.dataset, row_count=examples,
                                                       revision_no=DatasetRevision.all_objects.filter(dataset=self.dataset).count() + 1, manifest_digest='0' * 64)
         self.clock += timedelta(hours=1)
-        result = {'evaluation': pipeline.verdict(cases), 'cases': cases, **extra.pop('result', {})}
+        result = {'evaluation': verdicts.verdict(cases), 'cases': cases, **extra.pop('result', {})}
         build = ModelBuild.all_objects.create(**{
             'tenant_id': self.tenant.pk, 'project': self.project, 'name': 'sorter', 'spec': SPEC, 'steps': [], 'step': 'deploy', 'status': 'completed',
             'result': result, 'output_version': version, 'training_run': str(run.run_id), 'dataset_revision': revision.pk, 'test_version': test,
