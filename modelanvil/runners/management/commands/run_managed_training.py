@@ -92,13 +92,15 @@ class Command(BaseCommand):
         LocalTrainingHost.objects.filter(pk=host.pk).update(status='starting', error='', last_heartbeat_at=timezone.now())
         stopped = threading.Event()
         state = {'status': 'starting'}
+        saving = threading.Lock()  # so the heartbeat can't write 'starting' over the 'ready' that was just saved
         build = hf_runtime.build_digest()
 
         def heartbeat():
             try:
                 while not stopped.is_set():
                     close_old_connections()
-                    LocalTrainingHost.objects.filter(pk=host.pk).update(status=state['status'], last_heartbeat_at=timezone.now())
+                    with saving:
+                        LocalTrainingHost.objects.filter(pk=host.pk).update(status=state['status'], last_heartbeat_at=timezone.now())
                     workers = managed_workers()
                     if state['status'] in ('ready', 'training'):
                         workers.filter(status='offline', drain_requested=False).update(status='available')
@@ -138,9 +140,10 @@ class Command(BaseCommand):
             if missing:
                 state['status'] = 'downloading'
             verified_model_directory(download=True)
-            LocalTrainingHost.objects.filter(pk=host.pk).update(device=observed['device']['id'], memory_bytes=memory,
-                build_digest=build, status='ready', error='', last_heartbeat_at=timezone.now())
-            state['status'] = 'ready'
+            with saving:
+                LocalTrainingHost.objects.filter(pk=host.pk).update(device=observed['device']['id'], memory_bytes=memory,
+                    build_digest=build, status='ready', error='', last_heartbeat_at=timezone.now())
+                state['status'] = 'ready'
             self.stdout.write('Managed local training is ready. Users can fine-tune from the browser.')
             while True:
                 close_old_connections()
