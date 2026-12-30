@@ -7,6 +7,7 @@ import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
 import { deletion } from './areas/deletion.ts';
+import { label } from './areas/label.ts';
 import { privacy } from './areas/privacy.ts';
 import { inbox } from './areas/inbox.ts';
 import { forge } from './areas/forge.ts';
@@ -396,6 +397,7 @@ export const de: Messages = {
   ...column(setup, 3),
   ...column(releases, 3),
   ...column(deletion, 3),
+  ...column(label, 3),
   ...column(privacy, 3),
   ...column(inbox, 3),
   ...column(forge, 3),

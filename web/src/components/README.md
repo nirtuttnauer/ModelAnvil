@@ -17,6 +17,7 @@ the folder of the page or workflow that owns them; only the primitive barrel
 | `evaluation/` | Evaluation, comparison, alignment verdicts, reports, regression and stress tests |
 | `models/` | Model registration, hub import/publish, builds, capabilities, export and hardware fit |
 | `deploy/` | Model deployments and live deployment controls |
+| `labeling/` | Labeling rooms: bringing files in, marking each kind of item, answering together and results |
 | `annotation/` | Labeling campaigns, review feedback and self-improvement suggestions |
 | `releases/` | Release gates and candidate review |
 | `plugins/`, `specialists/` | Plugin panels and specialist jobs |
