@@ -226,6 +226,22 @@ def _samples(path: Path) -> None:
         "A bicycle uses two wheels and pedals to move along a road.",
         "An orchestra plays music with strings, wind instruments and percussion.",
         "A library organizes books so that readers can find useful information.",
+        "The baker kneads dough early so that fresh bread is ready by morning.",
+        "Mix flour, eggs and milk, then rest the pancake batter for ten minutes.",
+        "Simmer the soup slowly and add salt only at the end.",
+        "Roast the vegetables with olive oil until their edges turn brown.",
+        "Jupiter is the largest planet and has dozens of moons.",
+        "A comet grows a bright tail when it comes close to the sun.",
+        "Astronomers measure the distance of stars by their small shift in the sky.",
+        "A solar eclipse happens when the moon hides the sun.",
+        "The violin and the cello share the melody in the second movement.",
+        "A drummer keeps the beat so that the band stays together.",
+        "The choir practices every Tuesday evening in the old hall.",
+        "The pianist repeats the difficult passage slowly before the concert.",
+        "A test fails when the function returns the wrong value.",
+        "The program reads a file and counts the words on each line.",
+        "A database index makes looking up a record much faster.",
+        "The server answers every request with a status code.",
     ]
     rows = []
     for index, text in enumerate(texts):
