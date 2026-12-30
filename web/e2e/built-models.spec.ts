@@ -110,7 +110,8 @@ for (const language of ['Python', 'curl'] as const) test(`a copied ${language} r
   await page.getByRole('link', { name: 'message-tone' }).click(); // 1
   const use = page.getByRole('region', { name: 'Use it in an app' });
   await use.getByRole('button', { name: 'Create a key for this project' }).click(); // 2
-  await expect(use.getByText('Shown once', { exact: false })).toBeVisible();
+  // The line before the key exists also says "shown once", so wait for the one that comes with the key.
+  await expect(use.getByText('Shown once, here and in the code.', { exact: false })).toBeVisible();
   if (language === 'curl') await use.getByRole('button', { name: 'curl' }).click(); // 3
   await use.getByRole('button', { name: 'Copy code' }).click(); // the copy
   await expect(use.getByText('Code copied.')).toBeVisible();

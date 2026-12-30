@@ -4,8 +4,10 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import threading
 import traceback
 import uuid
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -25,6 +27,42 @@ def envelope(number=1, group="source-A"):
             "content_sha256": "a" * 64,
         },
     }
+
+
+class TurnsTests(SimpleTestCase):
+    """The server answers several requests at once, and each large file takes much memory while it is checked."""
+
+    def test_large_files_take_turns_and_small_ones_do_not_wait(self):
+        from modelanvil.data import publication
+        large = b"x" * (publication.LARGE_INPUT_BYTES + 1)
+        entered, release, order = threading.Event(), threading.Event(), []
+
+        def check(raw, **options):
+            order.append(options["split_seed"])
+            if options["split_seed"] == "first":
+                entered.set()
+                release.wait(10)
+
+        with patch.object(publication, "_prepare_source", check):
+            first = threading.Thread(target=publication.prepare_source, args=(large,), kwargs={"split_seed": "first"})
+            second = threading.Thread(target=publication.prepare_source, args=(large,), kwargs={"split_seed": "second"})
+            first.start()
+            self.addCleanup(release.set)
+            self.assertTrue(entered.wait(10))
+            second.start()
+            publication.prepare_source(b"small", split_seed="small")
+            second.join(0.2)
+            self.assertEqual(order, ["first", "small"])
+            release.set()
+            first.join(10)
+            second.join(10)
+        self.assertEqual(order, ["first", "small", "second"])
+
+    def test_a_refused_large_file_lets_the_next_one_in(self):
+        from modelanvil.data import publication
+        for _ in range(2):
+            with self.assertRaises(publication.DatasetPreparationError):
+                publication.prepare_source(b"\xff" * (publication.LARGE_INPUT_BYTES + 1))
 
 
 class PreparationTests(SimpleTestCase):
