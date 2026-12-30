@@ -16,12 +16,14 @@ class Caller:
     id: uuid.UUID | None
     role: str | None
     user_id: Any = None
+    agent: bool = False  # a connected agent acting for a person
 
     @classmethod
     def of(cls, request) -> Caller:
         """The caller that signing in put on a request."""
         return cls(kind=request.modelanvil_actor_kind, id=request.modelanvil_actor_id,
-                   role=getattr(request, 'modelanvil_role', None), user_id=request.user.pk)
+                   role=getattr(request, 'modelanvil_role', None), user_id=request.user.pk,
+                   agent=getattr(request.auth, 'agent_grant', None) is not None)
 
     def require(self, role: str) -> None:
         if not role_at_least(self.role, role):

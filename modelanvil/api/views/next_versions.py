@@ -13,6 +13,7 @@ from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
+from modelanvil.identity.callers import Caller
 from modelanvil.identity.models import Role
 
 
@@ -177,13 +178,14 @@ class Deciding(Improving):
             raise serializers.ValidationError('A person chooses which version is live. Show them the comparison and ask them to open the model in ModelAnvil.')
         return {'name': who['name']}
 
-    def change(self, build, work, record):
+    def change(self, build, work, record=None):
         """Change the build and keep who did it while its row is held, so two clicks act once and neither is saved without the other."""
         with transaction.atomic():
             row = ModelBuild.objects.select_for_update().get(pk=build.pk)
             result = NextVersion.refusing(lambda: work(row))
             row.save()
-            record(row, result)
+            if record:
+                record(row, result)
         return row
 
 
@@ -198,9 +200,7 @@ class ModelBuildUse(Deciding):
         found = next_version.decision(build)
         if found and not found['live'] and not found['compare_again']:
             NextVersion.refusing(lambda: next_version.answers_one_case(build))
-        return Response(detail(self.change(build, lambda row: next_version.use(row, actor=request.user.pk, by=who), lambda row, item: record_audit(
-            'deployment.deploy', 'model_deployment', item.deployment_id, input_snapshot={**history.facts(row), 'model_version': row.result['trained_model'],
-                                                                                         'version': row.version, 'outcome': outcome, 'instead_of': row.result['used']['instead_of']}))))
+        return Response(detail(self.change(build, lambda row: next_version.use(row, caller=Caller.of(request), by=who))))
 
 
 class ModelBuildKeep(Deciding):

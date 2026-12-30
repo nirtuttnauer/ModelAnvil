@@ -246,8 +246,8 @@ def _finish(canary, status, reason, actor):
     return canary
 
 
-def _promote(canary, reason, actor):
-    from modelanvil.runners import deployments
+def _promote(canary, reason, actor, by_itself=False):
+    from modelanvil.runners import go_live
     from modelanvil.runners.models import DeploymentCanary, ModelDeployment
     with transaction.atomic():
         # Same lock order as deployments.deploy (deployment, then its canaries), so the two never deadlock.
@@ -260,11 +260,7 @@ def _promote(canary, reason, actor):
         if deployment.model_version_id != locked.stable_version_id:
             return _finish(locked, 'cancelled', 'The deployment was changed while the canary ran, so it was not promoted.', actor)
         try:
-            with transaction.atomic():
-                deployments.deploy(tenant=deployment.tenant_id, project=deployment.project, name=deployment.name,
-                                   version=locked.candidate_version, actor=actor, system_prompt=deployment.system_prompt,
-                                   temperature=deployment.temperature, max_tokens=deployment.max_tokens, action='canary',
-                                   from_canary=True)
+            go_live.promote(locked, deployment, actor=actor, reason=reason, by_itself=by_itself)
         except Exception as exc:  # a promotion that cannot happen must not be retried on every answer
             logger.warning('Canary %s could not be promoted: %s', locked.canary_id, exc)
             return _finish(locked, 'cancelled', f'The new version could not be promoted ({exc}). The live version stays.', actor)
@@ -286,7 +282,7 @@ def evaluate(canary, now=None, actor='canary'):
         return canary
     decision, reason = verdict(canary, now)
     if decision == 'promote':
-        return _promote(canary, reason, actor)
+        return _promote(canary, reason, actor, by_itself=True)
     if decision == 'rollback':
         return _end(canary, 'rolled_back', reason, actor)
     if decision == 'stop':
