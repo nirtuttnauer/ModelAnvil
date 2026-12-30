@@ -8,9 +8,7 @@ PACKAGE = Path(__file__).resolve().parent
 API = 'modelanvil.api'
 #: Files that still import the web API. Move what they need into a package below it and take them off this list.
 #: Never add a file here.
-REMAINING = {
-    'annotation/cycles.py',  # starts a training run
-}
+REMAINING: set[str] = set()
 
 
 def is_web(path: Path) -> bool:
