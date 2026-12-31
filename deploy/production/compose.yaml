@@ -6,10 +6,6 @@ x-api: &api
     target: api
     args:
       MODELANVIL_BUILD_REVISION: ${MODELANVIL_BUILD_REVISION:?Set the source revision}
-  # The gitignored repository-root .env (GPU runtime credentials and other secrets) when it exists.
-  env_file:
-    - path: ../../.env
-      required: false
   environment: &environment
     DJANGO_SETTINGS_MODULE: modelanvil.production
     DJANGO_DEBUG: "0"

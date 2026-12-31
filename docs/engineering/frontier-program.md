@@ -1553,8 +1553,8 @@ ignored. Explicit constraints win.
 ## Secrets and `.env`
 
 `.env` and `.env.*` are gitignored; `.env.example` is tracked (`!.env.example` in
-`.gitignore`). Copy [`.env.example`](../../.env.example) to `.env` and fill in real values
-on the server. The example contains names and blank values only.
+`.gitignore`). Copy [`.env.example`](../../.env.example) to `.env` and uncomment
+only the entries you need. An unchanged copy leaves local defaults intact.
 
 ### Automatic loader and deployment
 
@@ -1573,9 +1573,9 @@ on the server. The example contains names and blank values only.
   is no shell expansion, command substitution or interpolation. Files over 256 KiB, more
   than 500 keys, missing files and unreadable paths are ignored. The loader returns only
   the names it loaded, never values.
-- `deploy/production/compose.yaml` gives the API service an optional `env_file:
-  ../../.env` (`required: false`), so the same gitignored root file reaches the
-  container when it exists.
+- Production Compose only forwards explicitly configured settings. Supply cluster
+  credentials to the process submitting the job. The API, migrations, cleanup and
+  live services do not inherit the repository's credential file.
 
 ### Secret boundary
 

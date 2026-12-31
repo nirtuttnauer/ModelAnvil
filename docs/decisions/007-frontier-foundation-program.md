@@ -112,15 +112,14 @@ JSON bodies are refused with 400.
 Non-secret profiles live in the repository root `frontier.toml`: runtime, accelerator,
 nodes, GPUs per node, optional `rack_nodes`, tier, training overrides and secret variable
 names. The file never holds secret values. `.env` and `.env.*` stay gitignored;
-`.env.example` is tracked with names and blank values for every runtime credential.
+`.env.example` is tracked with commented placeholders for every runtime credential.
 
 `modelanvil/core/env_file.py` loads simple `KEY=VALUE` pairs from the root `.env` into
 the process environment on startup when not running `manage.py test`; real environment
 variables win, parsing is inert (no shell expansion or interpolation), and missing or
 oversized files are ignored. `MODELANVIL_ENV_FILE` overrides the path when the loader is
-called without an explicit path; `settings.py` currently calls it with the root `.env`
-path. `deploy/production/compose.yaml` adds the root `.env` as an optional Compose
-`env_file` for the API service.
+called without an explicit path. Production Compose passes only the explicit service
+settings. Keep cloud credentials with the job submitter.
 
 Flavors name secret variables in `secret_env`. The catalog reports only a boolean
 `secrets_ready` map, never values, strips the server-local `flavor_file` field and

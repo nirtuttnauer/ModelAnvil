@@ -49,7 +49,7 @@ class FlavorConfigTests(SimpleTestCase):
         names = {name for entry in load_flavors().values() for name in entry["secret_env"]}
         self.assertTrue(names)
         for name in names:
-            self.assertRegex(example, rf"(?m)^{name}=")
+            self.assertRegex(example, rf"(?m)^# {name}=")
         for vendor_name in ("NEBIUS_IAM_TOKEN", "RUNPOD_API_KEY", "TOGETHER_API_KEY", "LAMBDA_API_KEY",
                             "FLUIDSTACK_API_KEY", "CRUSOE_ACCESS_KEY_ID", "COREWEAVE_API_TOKEN",
                             "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION",
@@ -61,10 +61,10 @@ class FlavorConfigTests(SimpleTestCase):
                             "VERDA_CLIENT_ID", "PRIME_API_KEY", "JL_API_KEY", "YOTTA_API_KEY",
                             "E2E_NETWORKS_API_KEY", "OVH_APPLICATION_KEY", "BASETEN_API_KEY",
                             "FIREWORKS_API_KEY", "GENESISCLOUD_TOKEN"):
-            self.assertRegex(example, rf"(?m)^{vendor_name}=")
+            self.assertRegex(example, rf"(?m)^# {vendor_name}=")
         # The example carries names and blanks, never a credential value.
         example_values = [line.split("=", 1)[1].strip() for line in example.splitlines()
-                          if "=" in line and not line.lstrip().startswith("#")]
+                          if "=" in line and line.startswith("# ")]
         self.assertTrue(all(value in ("", "postgresql", "5432", "frontier.toml") for value in example_values), example_values)
         # The flavored config never stores a secret value.
         text = (ROOT / "frontier.toml").read_text().lower()
