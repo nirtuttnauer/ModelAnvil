@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from bisect import bisect_right
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -70,8 +72,6 @@ def write_corpus_shards(token_ids: Iterable[int], output_dir: str | Path, *, nam
     validation_count = min(validation_count, ids.size - 4)
     train, validation = ids[:-validation_count], ids[-validation_count:]
     output.mkdir(parents=True, exist_ok=True)
-    for old in output.glob("*.bin"):
-        old.unlink()
     shards = []
     for split, values in (("train", train), ("validation", validation)):
         for index, start in enumerate(range(0, values.size, shard_tokens)):
@@ -97,7 +97,11 @@ def write_corpus_shards(token_ids: Iterable[int], output_dir: str | Path, *, nam
     return manifest
 
 
-def load_manifest(manifest_path: str | Path, *, verify_shards: bool = True) -> dict[str, Any]:
+def load_manifest(manifest_path: str | Path, *, verify_shards: bool = True,
+                  rank: int = 0, world: int = 1) -> dict[str, Any]:
+    """Check the manifest everywhere and divide file verification across a shared filesystem."""
+    if not 0 <= rank < world:
+        raise ValueError("Invalid shard verification rank.")
     path = Path(manifest_path)
     if not path.is_file():
         raise ValueError(f"Corpus manifest not found: {path}")
@@ -117,20 +121,25 @@ def load_manifest(manifest_path: str | Path, *, verify_shards: bool = True) -> d
         raise ValueError("Corpus manifest has no shards.")
     totals = {split: 0 for split in SPLITS}
     root = path.parent
-    for entry in shards:
+    for index, entry in enumerate(shards):
         if (not isinstance(entry, dict) or entry.get("split") not in SPLITS or not isinstance(entry.get("path"), str)
                 or "/" in entry["path"] or "\\" in entry["path"] or entry["path"].startswith(".")
                 or type(entry.get("tokens")) is not int or entry["tokens"] <= 0):
             raise ValueError("Corpus manifest has an invalid shard entry.")
         target = root / entry["path"]
-        if not target.is_file():
-            raise ValueError(f"Corpus shard is missing: {entry['path']}")
         expected_bytes = entry["tokens"] * token_bytes
-        if target.stat().st_size != expected_bytes or entry.get("bytes") != expected_bytes:
+        if entry.get("bytes") != expected_bytes:
             raise ValueError(f"Corpus shard size mismatch: {entry['path']}")
-        if verify_shards:
-            if hashlib.sha256(target.read_bytes()).hexdigest() != entry.get("sha256"):
-                raise ValueError(f"Corpus shard checksum mismatch: {entry['path']}")
+        if index % world == rank:
+            if not target.is_file():
+                raise ValueError(f"Corpus shard is missing: {entry['path']}")
+            if target.stat().st_size != expected_bytes:
+                raise ValueError(f"Corpus shard size mismatch: {entry['path']}")
+            if verify_shards:
+                with target.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                if digest != entry.get("sha256"):
+                    raise ValueError(f"Corpus shard checksum mismatch: {entry['path']}")
         totals[entry["split"]] += entry["tokens"]
     if totals["train"] != manifest.get("train_tokens") or totals["validation"] != manifest.get("validation_tokens"):
         raise ValueError("Corpus manifest token counts do not match its shards.")
@@ -151,21 +160,34 @@ def _mix(seed: int, index: int) -> int:
 class ShardedCorpus:
     """Memory-mapped, checksummed token shards with deterministic windows per sample index."""
 
-    def __init__(self, manifest_path: str | Path, *, verify_shards: bool = True) -> None:
+    def __init__(self, manifest_path: str | Path, *, verify_shards: bool = True,
+                 rank: int = 0, world: int = 1) -> None:
         self.manifest_path = Path(manifest_path)
-        self.manifest = load_manifest(self.manifest_path, verify_shards=verify_shards)
+        self.manifest = load_manifest(self.manifest_path, verify_shards=verify_shards, rank=rank, world=world)
         self.vocab_size = self.manifest["vocab_size"]
-        self.dtype = manifest_dtype = np.dtype(self.manifest["dtype"])
-        self._shards: dict[str, list[tuple[Any, int, int]]] = {split: [] for split in SPLITS}
-        self._offsets: dict[str, list[int]] = {split: [0] for split in SPLITS}
+        self.dtype = np.dtype("<u2" if self.manifest["token_bytes"] == 2 else "<u4")
+        self._mapped: OrderedDict[str, np.memmap] = OrderedDict()
+        self._shards = {split: [] for split in SPLITS}
+        self._offsets = {split: [0] for split in SPLITS}
         for entry in self.manifest["shards"]:
-            array = np.memmap(self.manifest_path.parent / entry["path"], dtype=manifest_dtype, mode="r")
-            if array.size != entry["tokens"]:
-                raise ValueError(f"Corpus shard token count changed: {entry['path']}")
-            self._shards[entry["split"]].append((array, 0, entry["tokens"]))
-            self._offsets[entry["split"]].append(self._offsets[entry["split"]][-1] + entry["tokens"])
+            self._shards[entry["split"]].append(entry)
+            offsets = self._offsets[entry["split"]]
+            offsets.append(offsets[-1] + entry["tokens"])
         self.train_tokens = self.manifest["train_tokens"]
         self.validation_tokens = self.manifest["validation_tokens"]
+
+    def _map(self, entry: dict) -> np.memmap:
+        # A large dataset can exceed the process file descriptor limit.
+        name = entry["path"]
+        array = self._mapped.pop(name, None)
+        if array is None:
+            array = np.memmap(self.manifest_path.parent / name, dtype=self.dtype, mode="r")
+        if array.size != entry["tokens"]:
+            raise ValueError(f"Corpus shard token count changed: {name}")
+        self._mapped[name] = array
+        if len(self._mapped) > 8:
+            self._mapped.popitem(last=False)
+        return array
 
     def _count(self, split: str) -> int:
         if split not in SPLITS:
@@ -183,7 +205,7 @@ class ShardedCorpus:
         shards, offsets = self._shards[split], self._offsets[split]
         index = bisect_right(offsets, position) - 1
         while remaining > 0:
-            array, _, _ = shards[index]
+            array = self._map(shards[index])
             local = position - offsets[index]
             take = min(remaining, int(array.size) - local)
             chunks.append(np.asarray(array[local:local + take], dtype=np.int64))
@@ -192,6 +214,26 @@ class ShardedCorpus:
             index += 1
         result = chunks[0] if len(chunks) == 1 else np.concatenate(chunks)
         return result
+
+    def training_window(self, sample_index: int, sequence: int, seed: int) -> np.ndarray:
+        """Permute packed sequences without a corpus-sized table or a per-rank cursor.
+
+        A stride coprime to the count visits every complete window exactly once
+        per epoch. Neighbouring windows share one boundary token, never a target.
+        Shift the packing origin within the short remainder on subsequent passes.
+        """
+        if type(sequence) is not int or not 1 <= sequence < self.train_tokens:
+            raise ValueError("Sequence length exceeds the training split.")
+        if type(sample_index) is not int or sample_index < 0:
+            raise ValueError("sample_index must be a non-negative integer.")
+        count, remainder = divmod(self.train_tokens - 1, sequence)
+        epoch, position = divmod(sample_index, count)
+        stride = _mix(seed, 3 * epoch) % count
+        while math.gcd(stride, count) != 1:
+            stride += 1
+        index = (_mix(seed, 3 * epoch + 1) + position * stride) % count
+        origin = _mix(seed, 3 * epoch + 2) % (remainder + 1) if epoch else 0
+        return self.window("train", origin + index * sequence, sequence + 1)
 
     def sample_window(self, split: str, sample_index: int, length: int, seed: int = 0) -> np.ndarray:
         """Deterministic window for a global sample index; the same (split, index, length, seed) always gives the same tokens."""

@@ -4,25 +4,26 @@ Renders a JobSet whose command runs ``scripts/frontier_distributed_pretrain.py``
 the plan's architecture, steps and parallelism layout, then offers an explicit,
 credential-gated ``kubectl apply -f -`` submission. No network call happens unless
 ``submit_k8s`` is called with ``confirm=True`` and ``KUBECONFIG`` is set in the
-environment. The trainer supports dense GQA/SwiGLU and MoE data-parallel, flat-sharded,
+environment. The trainer supports dense GQA/SwiGLU and MoE data-parallel, FSDP2,
 tensor-parallel (TP x DP), context-parallel (CP x DP), expert-parallel (EP x DP) or
 pipeline-parallel (PP x DP, GPipe, including tied embeddings and MoE models), combined
 TP x PP x DP, TP x CP x DP or TP x EP x DP (MoE) training on tokenized corpus shards;
 unsupported plan patterns and layouts (MLA, linear/sliding attention, other combined
 model-parallel axes, any model-parallel axis with ZeRO-3) are refused before rendering.
 
-Honest caveat: the JobSet command derives ``NODE_RANK`` from the pod hostname. Verify
-that pattern on your Kubernetes/JobSet version or adjust the command before a live run.
+The JobSet uses c10d rendezvous to assign ranks, independent of pod hostname suffixes.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 import shlex
 import subprocess
+from pathlib import PurePosixPath
 from typing import Any
 
-from modelanvil.runners.training.frontier.manifests import k8s_jobset
+from modelanvil.runners.training.frontier.runtime_config import normalize_model_config
 
 _IMAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,299}$")
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
@@ -60,6 +61,19 @@ def trainer_supports_plan(plan: dict[str, Any]) -> tuple[bool, list[str]]:
         reasons.append("attention bias")
     if spec.get("gated") is False:
         reasons.append("non-gated MLP")
+    if not plan.get("feasible"):
+        reasons.append("infeasible cluster plan")
+    if training.get("zero_stage") in (1, 2):
+        reasons.append("ZeRO stage 1 or 2")
+    if not plan.get("media"):
+        try:
+            normalize_model_config(model.get("architecture_config"))
+        except ValueError as exc:
+            reasons.append(str(exc))
+    if (plan.get("compute") or {}).get("steps", 0) > 10_000_000:
+        reasons.append("more than 10,000,000 steps")
+    if training.get("gradient_accumulation_steps", 1) > 100_000:
+        reasons.append("more than 100,000 gradient accumulation steps")
     if training.get("precision") not in (None, "bf16"):
         reasons.append(f"precision {training.get('precision')} (trainer supports fp32/bf16)")
     parallel = plan.get("parallel") or {}
@@ -125,9 +139,15 @@ def trainer_supports_plan(plan: dict[str, Any]) -> tuple[bool, list[str]]:
 def trainer_command(plan: dict[str, Any], *, corpus_manifest: str = "/data/corpus/manifest.json",
                     output_dir: str = "/data/run", learning_rate: float = 0.0003,
                     checkpoint_every: int | None = None) -> str:
-    """The shell command that runs the real distributed trainer for a plan inside the bundle image."""
-    if not _PATH.match(corpus_manifest) or not _PATH.match(output_dir):
+    """Return the entrypoint and arguments *after* torchrun, which invokes Python itself."""
+    if not _PATH.fullmatch(corpus_manifest) or not _PATH.fullmatch(output_dir):
         raise ValueError("corpus_manifest and output_dir must be absolute cluster paths using letters, digits and ._/- only.")
+    return shlex.join([*trainer_arguments(plan, learning_rate, checkpoint_every),
+                       "--corpus-manifest", corpus_manifest, "--output-dir", output_dir])
+
+
+def trainer_arguments(plan: dict[str, Any], learning_rate: float = 0.0003,
+                      checkpoint_every: int | None = None) -> list[str]:
     supported, reasons = trainer_supports_plan(plan)
     if not supported:
         raise ValueError("The distributed trainer does not implement this plan yet: " + ", ".join(reasons) + ".")
@@ -146,18 +166,26 @@ def trainer_command(plan: dict[str, Any], *, corpus_manifest: str = "/data/corpu
     elif tensor > 1:
         strategy = "tensor"
     else:
-        strategy = "fsdp" if training["zero_stage"] == 3 else "ddp"
-    every = int(checkpoint_every if checkpoint_every is not None else checkpoints["every_steps"])
+        strategy = "fsdp2" if training["zero_stage"] == 3 else "ddp"
+    if (isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float))
+            or not math.isfinite(learning_rate) or not 1e-6 <= learning_rate <= 1.0):
+        raise ValueError("learning_rate must be between 1e-6 and 1.")
+    every = checkpoint_every if checkpoint_every is not None else checkpoints["every_steps"]
+    if type(every) is not int or not 0 <= every <= 10**9:
+        raise ValueError("checkpoint_every must be a nonnegative integer up to 1,000,000,000.")
     precision = "bf16" if training.get("precision") == "bf16" else "fp32"
     parts = [
-        "python", "scripts/frontier_distributed_pretrain.py",
-        "--corpus-manifest", corpus_manifest, "--output-dir", output_dir,
+        "scripts/frontier_distributed_pretrain.py", "--world-size", str(int(plan["cluster"]["world_size"])),
         "--steps", str(int(compute["steps"])), "--sequence-length", str(int(training["sequence_length"])),
         "--micro-batch-size", str(int(training["micro_batch_size"])),
         "--gradient-accumulation-steps", str(int(training["gradient_accumulation_steps"])),
         "--strategy", strategy, "--precision", precision, "--learning-rate", repr(float(learning_rate)),
         "--checkpoint-every", str(every), "--seed", "0",
     ]
+    if training.get("activation_checkpointing"):
+        parts.append("--activation-checkpointing")
+    if strategy == "fsdp2":
+        parts.extend(["--checkpoint-retention", str(int(training["checkpoint_retention"]))])
     if pipeline > 1:
         parts.extend(["--pp-size", str(pipeline)])
         if tensor > 1:
@@ -172,22 +200,27 @@ def trainer_command(plan: dict[str, Any], *, corpus_manifest: str = "/data/corpu
             parts.extend(["--tp-size", str(tensor)])
     elif tensor > 1:
         parts.extend(["--tp-size", str(tensor)])
-    return " ".join(shlex.quote(part) for part in parts)
+    return parts
 
 
 def render_k8s_submission(plan: dict[str, Any], *, image: str, master_addr: str, corpus_manifest: str = "/data/corpus/manifest.json",
                           output_dir: str = "/data/run", job_name: str = "frontier-run", learning_rate: float = 0.0003,
-                          checkpoint_every: int | None = None) -> dict[str, Any]:
+                          checkpoint_every: int | None = None, data_claim: str | None = None) -> dict[str, Any]:
     """Render a Kubernetes JobSet running the real distributed trainer. Nothing is submitted."""
-    if not isinstance(image, str) or not _IMAGE.match(image):
+    if not isinstance(image, str) or not _IMAGE.fullmatch(image):
         raise ValueError("image must be a container image reference without spaces (registry/repo:tag or @sha256:...).")
-    if not isinstance(master_addr, str) or not _HOST.match(master_addr):
+    if not isinstance(master_addr, str) or not _HOST.fullmatch(master_addr):
         raise ValueError("master_addr must be a lowercase DNS hostname of the rank-0 pod/service.")
-    if not isinstance(job_name, str) or not _JOB.match(job_name):
+    if not isinstance(job_name, str) or not _JOB.fullmatch(job_name):
         raise ValueError("job_name must be a lowercase slug of letters, digits and dashes.")
     command = trainer_command(plan, corpus_manifest=corpus_manifest, output_dir=output_dir,
                               learning_rate=learning_rate, checkpoint_every=checkpoint_every)
-    manifest = k8s_jobset(plan, job_name)
+    if data_claim is not None:
+        for path in map(PurePosixPath, (corpus_manifest, output_dir)):
+            if not path.is_relative_to("/data") or ".." in path.parts:
+                raise ValueError("When using data_claim, keep the corpus and output paths under /data.")
+    from modelanvil.runners.training.frontier.manifests import k8s_jobset
+    manifest = k8s_jobset(plan, job_name, data_claim=data_claim)
     if "image: REPLACE_WITH_TRAINER_IMAGE" not in manifest or manifest.count("value: REPLACE_ME") != 2:
         raise ValueError("The JobSet template changed; update render_k8s_submission.")
     manifest = manifest.replace("image: REPLACE_WITH_TRAINER_IMAGE", f"image: {image}", 1)
@@ -201,10 +234,11 @@ def render_k8s_submission(plan: dict[str, Any], *, image: str, master_addr: str,
         raise ValueError("The JobSet template still has an unfilled placeholder.")
     notes = [
         "Submission is an explicit operator action; ModelAnvil never submits automatically.",
-        "The pod image must contain this repository (scripts/frontier_distributed_pretrain.py) and PyTorch, with /data/corpus containing the tokenized shard manifest and files.",
+        f"The pod image needs this repository and PyTorch. Make {corpus_manifest} and its shards readable on all workers.",
         "Tensor-parallel (-strategy tensor --tp-size N), context-parallel (-strategy context --cp-size N [--tp-size T]), pipeline (-strategy pipeline --pp-size N [--tp-size T]) and expert-parallel (-strategy expert --ep-size N) commands assume contiguous rank blocks per replica (rank layout is contiguous for TP, pipeline stages and combined axes) and data-parallel replicas over the remaining ranks; launch the JobSet with contiguous ranks per pod (one process per GPU). Pipeline stages exchange activations and gradients over the rendezvous process group, so stages should be co-located where interconnect allows.",
-        "The template derives NODE_RANK from the pod hostname; verify that pattern on your JobSet version or set NODE_RANK per replica before a live run.",
-        "Checkpoint and metrics paths are inside the job's storage; mount a shared volume at /data so checkpoints survive pod restarts.",
+        "c10d assigns ranks at rendezvous. No NODE_RANK or hostname suffix parsing is required.",
+        (f"Mounts existing claim {data_claim} at /data on every worker. Verify read/write access from all nodes."
+         if data_claim else "Configure shared storage for the corpus and checkpoints before submitting this job."),
     ]
     return {
         "runtime": "kubernetes", "job_name": job_name, "image": image, "master_addr": master_addr,

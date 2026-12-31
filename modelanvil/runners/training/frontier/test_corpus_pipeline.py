@@ -57,7 +57,7 @@ class CorpusPipelineTests(SimpleTestCase):
                 [{"name": "web", "weight": 2, "path": source_a}, {"name": "books", "weight": 1, "path": source_b}],
                 root / "out", name="demo", shard_tokens=64, validation_fraction=0.25, seed=0,
                 quality=DEFAULT_QUALITY, near_dup_threshold=0.8)
-            self.assertFalse(stale.exists())
+            self.assertEqual(stale.read_bytes(), b"old")
             loaded = load_manifest(root / "out" / "manifest.json", verify_shards=True)
             self.assertEqual(loaded["manifest_digest"], manifest["manifest_digest"])
             pipeline = loaded["pipeline"]
@@ -154,6 +154,7 @@ class CorpusPipelineTests(SimpleTestCase):
             counts = {row["name"]: row["kept"] for row in exhausted["pipeline"]["sources"]}
             self.assertEqual(counts, {"small": 2, "big": 10})
             duplicates = MinHashDeduplicator(0.8, seed=0)
+            self.addCleanup(duplicates.close)
             base = make_doc("minhash", 40)
             self.assertFalse(duplicates.duplicate_of(base))
             self.assertTrue(duplicates.duplicate_of(" ".join(base.split())))

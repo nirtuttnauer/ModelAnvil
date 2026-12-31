@@ -152,6 +152,16 @@ untouched `REPLACE_ME` and `REPLACE_WITH_*` placeholders; credential names are g
 only and values are never embedded. The planner only computes; nothing is provisioned or
 submitted over a network, and vendor templates are not vendor API guarantees.
 
+The bundle also carries `scratch.entrypoint`. For feasible pure FSDP2 layouts
+this points to a separate `pretrain.sh` script. It embeds a validated architecture
+and takes data paths from the operator. The script instantiates the module graph
+on the meta device, initializes local shards, gathers layers and bounded groups
+of experts, and writes a complete checkpoint generation to shared storage.
+This avoids requiring any one rank to materialize a trillion-parameter model.
+Generation and resume require the original worker count. See the
+[operator instructions](../engineering/frontier-program.md#train-a-language-model-from-scratch)
+for hardware and validation limits.
+
 Review hardening changed some details: non-object JSON bodies return 400 instead of 500;
 a custom runtime needs a runner for preview and save even without a bundle; the capacity
 advisor ignores flavor training keys that are not supported constraints; catalog errors
@@ -222,7 +232,7 @@ The full engineering description is
   word-shingle MinHash-LSH near-duplicate detection, byte or BPE tokenization with EOS
   document separators, deterministic validation assignment, incrementally written
   checksummed shards and a `pipeline` stats section in the digest-protected manifest.
-  `corpus_pipeline` stays partial because external-memory/distributed trillion-token
+  `corpus_pipeline` stays partial because distributed trillion-token
   processing, shard prefetching, stronger quality classifiers and canonical cross-dataset
   fingerprinting are still missing.
 - Offline checkpoint resharding now exists for DDP, FSDP, tensor-parallel and
@@ -324,7 +334,7 @@ The full engineering description is
 - Run with the project environment:
 
 ```sh
-PY=$(ls -d ../t3-256*/.venv/bin/python)
+PY=.venv/bin/python
 DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test modelanvil.runners.training.frontier
 DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test modelanvil.core.test_env_file
 DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test modelanvil.api.test_api_reference modelanvil.api.test_openapi modelanvil.api.test_openapi_envelope

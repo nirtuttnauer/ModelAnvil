@@ -107,7 +107,15 @@ function PlanCard({ plan, bundle }: { plan: FrontierPlan; bundle: FrontierBundle
         <Button type="button" size="sm" onClick={() => void copy()}><Copy size={14} aria-hidden="true" />{copied || t('frontier.copy')}</Button>
         <Button type="button" size="sm" onClick={() => downloadText(`${bundle.job_name}-${chosen}`, bundle.files[chosen])}><Download size={14} aria-hidden="true" />{t('frontier.download')}</Button>
       </div>
-      <p className="frontier-muted">{bundle.execution.reason}</p>
+      {chosen === bundle.scratch?.entrypoint
+        ? <Notice tone="info">
+          {t('frontier.scriptHint')} <code>bash {bundle.job_name}-{chosen} inspect</code>
+          <br />{t('frontier.demoHint')} <code>bash {bundle.job_name}-{chosen} demo output/tiny-demo</code>
+        </Notice>
+        : <p className="frontier-muted">{bundle.execution.reason}</p>}
+      {bundle.scratch && !bundle.scratch.entrypoint && !plan.media && <Notice tone="caution">
+        <strong>{t('frontier.scriptUnavailable')}</strong> · {bundle.scratch.reasons.join(', ')}
+      </Notice>}
       <pre className="frontier-code" tabIndex={0} aria-label={chosen}>{bundle.files[chosen]}</pre>
     </div>}
   </Card>;
@@ -347,7 +355,7 @@ export function FrontierTraining({ token }: { token: string }) {
 
   return <div className="frontier-workspace">
     <Notice tone="info">
-      <strong>{t('frontier.templateOnlyTitle')}</strong> {t('frontier.templateOnlyBody')}
+      <strong>{t('frontier.planTitle')}</strong> {t('frontier.planBody')}
     </Notice>
     {loadError && <Notice tone="error" role="alert">{loadError}</Notice>}
     {error && <Notice tone="error" role="alert">{error}</Notice>}
@@ -379,7 +387,10 @@ export function FrontierTraining({ token }: { token: string }) {
         </div>
         <div className="frontier-field">
           <span className="frontier-label">{t('frontier.cluster')}</span>
-          <Select label={t('frontier.flavor')} value={flavorId} onChange={event => { setFlavorId(event.target.value); const picked = catalog?.flavors.find(item => item.id === event.target.value); if (picked) setPrecision(String(picked.training.precision || 'bf16')); }} disabled={locked}
+          <Select label={t('frontier.flavor')} value={flavorId} onChange={event => { setFlavorId(event.target.value); const picked = catalog?.flavors.find(item => item.id === event.target.value); if (picked) {
+              setPrecision(String(picked.training.precision || 'bf16'));
+              if (source === 'tier' && !isMediaTier) setTier(picked.tier);
+            } }} disabled={locked}
             options={[{ value: '', label: t('frontier.customCluster') }, ...(catalog?.flavors || []).map(item => ({ value: item.id, label: `${item.label} (${item.nodes} × ${item.gpus_per_node})` }))]} />
           {flavorId ? <p className="frontier-muted">{catalog?.flavors.find(item => item.id === flavorId)?.description} {t('frontier.secretsUsed')}: {(catalog?.flavors.find(item => item.id === flavorId)?.secret_env || []).join(', ') || t('frontier.noSecrets')}</p>
             : <>

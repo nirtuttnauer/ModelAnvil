@@ -23,6 +23,130 @@ disabled for media presets because media plans take samples and use the preset d
 Background research is in [LLM architectures as of December 2026](llm-architecture-research-2026-12.md)
 and [GPU vendors and training runtimes for LLM pretraining (December 2026)](gpu-vendor-research-2026-12.md).
 
+## Train a language model from scratch
+
+In **Training → From scratch**, choose a dense or MoE tier, set the cluster and
+preview the plan. The API equivalent is `POST /api/v1/training-runs/frontier-plan/`
+with `include_bundle: true`. A feasible pure FSDP2 plan with supported architecture,
+bf16 precision and ZeRO stage 3 includes `bundle.files["pretrain.sh"]`. The same
+file is available from a saved plan. Unsupported layouts return a null
+`bundle.scratch.entrypoint` and explanations in `bundle.scratch.reasons`.
+
+Download the script. It embeds the architecture, world size, token budget in
+steps, batch settings, activation checkpointing and checkpoint schedule. These
+commands use `pretrain.sh` as the local filename. Run the script from the root
+of a ModelAnvil checkout with a Python environment containing
+`requirements.gpu.txt` and a PyTorch build for your hardware.
+
+```sh
+# Check module shapes on one machine without loading any training data or allocating weights.
+bash pretrain.sh inspect
+
+# Optional. Prove the workflow on this machine using a separate 123,712-parameter model.
+bash pretrain.sh demo output/tiny-demo
+
+# Run once. Use UTF-8 text for the tokenizer sample and one {"text":"..."} per JSONL line.
+bash pretrain.sh prepare tokenizer-sample.txt documents.jsonl /shared/corpus
+
+# Run on every node. For multiple nodes, set MASTER_ADDR to the host of node 0
+# and set NODE_RANK to the zero-based node index on each machine.
+bash pretrain.sh train /shared/corpus/manifest.json /shared/trial --stop-after 1
+bash pretrain.sh train /shared/corpus/manifest.json /shared/trial --resume /shared/trial/checkpoint
+bash pretrain.sh generate /shared/trial/checkpoint "The blue fox" --max-new-tokens 32
+```
+
+Use the same shared filesystem and worker count for training, restart and
+generation. Training and generation default to CUDA, one worker per configured
+GPU. For a **small** CPU test set `FRONTIER_DEVICE=cpu`. Choose a plan with more
+than one step for the restart example. A one-step trial still allocates the
+entire distributed model and optimizer. Start hardware testing on a reduced
+model before using the full target. The script does not rent machines.
+
+The `demo` command runs a two-worker CPU test from raw synthetic stories
+to a generated completion. Use a new directory. The sample and tokenizer,
+corpus, checkpoints, `run/metrics.json` and `generation.json` stay there.
+The small model learns a repeated sentence structure. This demonstrates the
+training workflow and tells us little about general language ability.
+You can also run `python scripts/demo_frontier_scratch.py output/tiny-demo`
+directly from the checkout.
+
+This API request creates the same two-worker MoE architecture.
+It has 123,712 parameters and runs 500 optimizer steps. The tokenizer sample
+must contain enough diverse, repeated text to learn 384 tokens. Include enough
+distinct training documents to fill both splits after filtering.
+
+```json
+{
+  "model": {
+    "layers": 2, "hidden": 64, "heads": 4, "kv_heads": 2, "head_dim": 16,
+    "intermediate": 128, "vocab": 384, "context": 512, "tied": true,
+    "experts": 8, "active_experts": 2, "expert_intermediate": 32, "first_dense_layers": 1
+  },
+  "training": {"tokens": 128000, "sequence_length": 128, "checkpoint_every_steps": 125, "checkpoint_retention": 2},
+  "cluster": {"runtime": "kubernetes", "accelerator": "h200-sxm-141", "nodes": 1, "gpus_per_node": 2},
+  "include_bundle": true
+}
+```
+
+The cluster in this example sets the worker count and the planning estimates.
+With the CPU override, the GPU estimates do not describe the actual run.
+
+### What the script does
+
+- `inspect` builds the actual module graph on the PyTorch meta device. The
+  `frontier` preset has 80 layers, 256 routed experts per layer, 8 active experts
+  per token, a 131,072-token vocabulary and 1,045,188,321,280 parameters. This is
+  a reference design. It makes no claim about a proprietary model's architecture,
+  training recipe or capabilities. Shape inspection does not measure GPU memory.
+- `prepare` trains a byte-level BPE tokenizer with the native `tokenizers` library.
+  It fails if the requested vocabulary cannot be learned. Feed it a representative
+  training-only sample. The tokenizer trainer stores pair statistics in memory.
+  The corpus builder filters and deduplicates JSONL, writes a temporary SQLite
+  index, and emits checksummed token shards, a tokenizer and a manifest. Provide
+  local scratch disk for the index. For weighted sources use
+  `scripts/prepare_frontier_corpus.py --tokenizer-file ...` directly.
+- `train` starts from random local weight shards. PyTorch FSDP2 gathers the root,
+  decoder blocks and groups of up to eight experts separately. Every worker
+  joins the same collectives even if a group receives no local tokens. It uses
+  causal scaled dot product attention, optional layer recomputation, a chunked
+  output loss and AdamW. Workers split shared file verification, map at most
+  eight recently accessed shards each and agree on the manifest digest.
+  Each pass packs the training split into full sequences. A deterministic
+  stride visits each sequence once, across all ranks, before reuse. One
+  boundary token supplies the next-token target. Each pass omits fewer than
+  one sequence of leftover targets and later passes can shift the start.
+- Rank 0 records step metrics in `history.jsonl` and writes `metrics.json` at
+  completion. Throughput counts only the current segment, including evaluation
+  and checkpoint writes after the initial evaluation. GPU runs report the
+  highest PyTorch allocation and reservation across ranks. Compare a trial
+  with the plan before scaling. Each worker writes separate Safetensors
+  weights and AdamW state.
+  The latest `checkpoint/metadata.json` points to a complete generation with
+  checksums, the architecture, tokenizer identity, corpus digest and training
+  settings. Retention removes older complete generations after publishing the
+  new one. The `peak_storage_gib` estimate budgets for the extra generation
+  during rotation. Use a fresh output
+  directory per run with one writer group. An interrupted save can leave orphan
+  files. Recovery uses the latest committed generation.
+- `--stop-after` preserves the intended learning rate schedule. Resume with the
+  original step target, seed, batch, optimizer settings, model, worker count and
+  corpus. Offline resharding for the older flat `fsdp` format does not apply
+  to `fsdp2`. Each format has its own loader.
+- `generate` loads just the trained weights and the checkpoint tokenizer. It
+  produces a greedy continuation on the same layout, recomputing the prefix for
+  each token. This tests the pretrained model. Instruction tuning, alignment,
+  safety evaluation and production serving are separate work.
+
+### Interpreting a large plan
+
+`compute.fsdp2_collective_bytes_per_rank_per_step` estimates the collective
+payload per worker for a pure bf16 FSDP2 layout. Each micro-batch uses two
+weight gathers and a gradient reduce-scatter over the **total** parameter
+count. This includes experts that saw no local tokens. The estimate excludes
+padding, network topology, routing overhead and extra evaluation passes.
+The time and cost projections use the supplied utilization and do not model
+the network. Measure sustained throughput on the intended interconnect.
+
 ## What is not built yet
 
 This layer plans, writes templates and now includes a real but bounded from-scratch
@@ -30,7 +154,7 @@ training stack. These pieces are not built yet or remain partial:
 
 - the distributed pretraining runtime is partial: a real PyTorch multi-process trainer
   trains dense GQA and MoE models from random initialization with data-parallel DDP,
-  flat full-shard FSDP, tensor model parallelism (TP x DP), sequence context parallelism
+  FSDP2 or reference flat-shard FSDP, tensor model parallelism (TP x DP), sequence context parallelism
   (CP x DP), expert parallelism (EP x DP, MoE models), pipeline parallelism
   (PP x DP, GPipe or non-interleaved 1F1B schedule, dense/tied/MoE models) or combined
   tensor+pipeline / tensor+context / tensor+expert parallelism (TP x PP x DP,
@@ -45,13 +169,14 @@ training stack. These pieces are not built yet or remain partial:
 - tokenizer training is partial: a bounded byte-level BPE trainer (260 to 4,096 tokens,
   up to 1 MiB text) produces digest-protected tokenizer artifacts and tokenized shards,
   and can publish them as immutable versioned TokenizerVersion rows with committed
-  checksum-verified artifacts through the API; frontier-scale training, special/chat
-  templates, vocabulary evaluation and automatic binding of published tokenizers to
+  checksum-verified artifacts through the API. The native trainer supports larger
+  vocabularies through the CLI. Chat templates, vocabulary evaluation and automatic
+  binding of published tokenizers to
   frontier plans/models are not built;
 - the trillion-token corpus pipeline is partial: tokenized checksummed shards, manifests,
   memory-mapped deterministic windows and a single-process streaming mixture pipeline
   (quality filters, exact + MinHash-LSH near-dup dedup, weighted sources, byte/BPE
-  tokenization, incrementally written shards) exist; external-memory/distributed
+  tokenization, incrementally written shards) exist; distributed
   trillion-token processing, shard prefetching, stronger quality classifiers and
   canonical cross-dataset fingerprinting do not;
 - elastic multi-node recovery and async checkpointing are not built (same-layout
@@ -67,14 +192,9 @@ training stack. These pieces are not built yet or remain partial:
   generative-media training exists. The platform's existing small vision and audio
   utilities are fine-tuning paths, not generative-media training.
 
-One real from-scratch training path exists at pilot scale: the bounded CPU reference
-trainer in `pretrain_pilot.py` starts from random initialization, tokenizes plain text
-into train/validation windows, trains a decoder-only transformer with exact gradients
-and AdamW, resumes bit-exactly from checkpoints and exports a Safetensors bundle the
-existing general runtime verifies and generates from. See "From-scratch CPU pilot"
-below. It is not a substitute for the missing frontier-scale trainer: planned frontier
-architectures and media models still have no runtime that instantiates them, and
-existing GPU runtimes start from a registered base model.
+The separate bounded CPU reference trainer in `pretrain_pilot.py` is useful for
+a quick API check. Its export works with the existing general runtime. Use
+`scripts/generate_frontier.py` for FSDP2 checkpoints.
 
 Every frontier plan carries `execution.status: "plan_only"`,
 `execution.frontier_execution_ready: false` and `execution.blocking_gaps` read from
@@ -82,7 +202,8 @@ Every frontier plan carries `execution.status: "plan_only"`,
 `corpus_pipeline`, `distributed_pretraining`, `pretraining_recovery`, `post_training`,
 `frontier_evaluation` and `generative_media_training`.
 
-Every launch bundle carries `execution: {"status": "template_only", "executable": false}`.
+The provider template status stays `template_only`. The separate `scratch`
+field identifies the locally runnable script and its requirements.
 
 ### From-scratch CPU pilot
 
@@ -102,7 +223,7 @@ Every launch bundle carries `execution: {"status": "template_only", "executable"
 Run it from the terminal:
 
 ```sh
-PY=$(ls -d ../t3-256*/.venv/bin/python)
+PY=.venv/bin/python
 $PY scripts/run_frontier_pilot.py --text-file corpus.txt --output-dir /tmp/pilot \
   --steps 40 --layers 2 --heads 2 --hidden 16 --context 16 --checkpoint-every 20
 # resume:
@@ -565,8 +686,9 @@ section with quality config, dedup settings, source weights and per-source `seen
 split document counts, validation stride and quality-rejection counts, all covered by
 `manifest_digest`. Errors (bad source spec, missing file, invalid JSON/text field,
 overlong line, bad quality config, invalid thresholds, too few tokens for a split) are
-reported without leaking document content. Dedup state still grows with unique documents
-and this is single-process, not a distributed trillion-token external-memory job.
+reported without leaking document content. A temporary SQLite index stores exact
+hashes, signatures and band matches. Disk space grows with unique documents.
+One process still performs the filtering and tokenization.
 `test_corpus_pipeline.py` (5 tests) covers filters, exact/near duplicates across
 sources, streamed manifest/shard verification, BPE integration and shard tamper
 detection, deterministic weighted scheduling and source exhaustion, MinHash duplicate
@@ -577,7 +699,7 @@ behavior, invalid inputs/limits and byte/BPE CLI runs.
 `submission.py` wires a dense/MoE plan to the real trainer in a Kubernetes JobSet:
 `trainer_command(plan, corpus_manifest=..., output_dir=...)` builds the exact
 `scripts/frontier_distributed_pretrain.py` command with the plan's steps, sequence length,
-micro batch, accumulation, strategy (`fsdp` for zero_stage 3, `ddp` otherwise,
+micro batch, accumulation, strategy (`fsdp2` for zero_stage 3, `ddp` for zero_stage 0,
 `tensor --tp-size <plan parallel.tensor>` when the computed layout uses tensor
 parallelism, `context --cp-size <plan parallel.context>` (plus `--tp-size` for
 TP x CP x DP) when it uses context parallelism, `expert --ep-size <plan parallel.expert>`
@@ -596,9 +718,10 @@ fills the JobSet image, `MASTER_ADDR` and `FRONTIER_TRAIN_CMD` and returns
 `render (not submitted)` metadata plus the exact `kubectl apply -f -` payload.
 `submit_k8s(rendered, confirm=True, env=...)` is the only function that runs `kubectl`;
 it refuses without `confirm=True` and a non-empty `KUBECONFIG` (for example in `.env`),
-and reports a clear error when kubectl is missing or fails. The rendered template still
-derives `NODE_RANK` from the pod hostname: verify that on your JobSet version or adjust
-it before a live run. `test_submission.py` covers rendering, guard refusals and a mocked
+and reports a clear error when kubectl is missing or fails. The JobSet lets c10d assign ranks at rendezvous and passes the Python
+script directly to `torchrun`. Pass `data_claim="cluster-data"` to mount an existing shared claim at
+`/data` on all workers. Otherwise configure the storage before applying the
+manifest. Verify that every pod can read the corpus and write checkpoints. `test_submission.py` covers rendering, guard refusals and a mocked
 successful/failed kubectl call without touching a network.
 No job is submitted, no cloud API is called and nothing is provisioned. `implemented` in
 `readiness.py` means the named code exists and is covered by tests. It never means a
@@ -1250,8 +1373,11 @@ expert and context parallelism, `world = nodes * gpus_per_node`, and
   `tokens_per_rank * per_token_layer * layers_per_stage`.
 - Logits use a chunk of at most 1,024 tokens:
   `min(tokens_per_rank, 1024) * vocab * 4 * 3`.
+- For multi-worker pure FSDP2, `gather_buffer_bytes` allows for the root,
+  two decoder blocks including their expert groups, and matching gradient buffers.
+  Allow extra space for hardware-specific kernels, collectives and allocator behavior.
 - Add a 1 GiB workspace. Total is
-  `(weights + gradients + optimizer + activations + logits) * 1.06 + 1 GiB`.
+  `(weights + gradients + optimizer + activations + logits + gather_buffer_bytes) * 1.06 + 1 GiB`.
   The 1.06 factor is fragmentation. Usable memory is 90% of the accelerator's memory in
   GiB. The plan fits when total is at most usable; `utilization` is total / usable.
 
@@ -1282,16 +1408,17 @@ is honored; values that cannot form any valid layout raise an error.
 
 When a layout does not fit, `advice` suggests turning on activation checkpointing, using
 Zero stage 3, using `fp8` when supported, adding nodes or pipeline stages, or reducing
-per-device state. When pure FSDP fits, it notes that tensor or pipeline parallelism is
-only needed if measured throughput requires it.
+per-device state. When the pure FSDP2 memory estimate fits, the plan recommends a
+trial to measure memory, sustained throughput and checkpoint writes.
 
 ### Time, cost and energy
 
-Let `sequence = sequence_length` and `dp = strategy.data`:
+Let `sequence = sequence_length` and `sample_replicas = strategy.data / strategy.expert`.
+Expert ranks in each replica process the same tokens.
 
 ```
 flops_per_token     = 6 * active_parameters + attention_term(spec, sequence)
-global_batch_tokens = micro_batch_size * gradient_accumulation_steps * sequence * dp
+global_batch_tokens = micro_batch_size * gradient_accumulation_steps * sequence * sample_replicas
 steps               = ceil(tokens / global_batch_tokens)
 processed_tokens    = steps * global_batch_tokens
 model_flops         = flops_per_token * processed_tokens
@@ -1319,9 +1446,13 @@ Data estimates assume 2 bytes per token when `vocab <= 65536` and 4 bytes above 
 UTF-8 bytes per token, required tokens and read bandwidth per second, and a count of
 1 GiB shards. The raw-text factor is an assumption; measure your tokenizer's fertility.
 
-A checkpoint contains weights plus FP32 master weights and AdamW moments, but not
-gradients: `total_parameters * (weight_bytes + 12)`. `weight_bytes` is 1 for `fp8` and 2
-for `bf16`. `write_seconds = checkpoint_bytes / (checkpoint_write_gbps * 10^9)`.
+The planner budgets `total_parameters * (weight_bytes + 12)` for a checkpoint.
+`weight_bytes` is 1 for `fp8` and 2 for `bf16`. This allows for a low-precision
+weight copy alongside the FP32 weights and AdamW moments. The FSDP2 writer
+saves only the FP32 weights and moments plus step counters, metadata and the
+tokenizer. Budget an additional generation during rotation, shown in
+`peak_storage_gib`. The planner uses
+`write_seconds = checkpoint_bytes / (checkpoint_write_gbps * 10^9)`.
 
 With `checkpoint_every_steps == 0`, cadence is automatic:
 `target_seconds = max(checkpoint_every_minutes * 60, 10 * write_seconds)`, then
@@ -1835,7 +1966,7 @@ to 40 letters, digits and dashes. The bundle schema is
   "execution": {
     "status": "template_only",
     "executable": false,
-    "reason": "The distributed pretraining trainer is not built yet; these files are cluster job templates that wait for FRONTIER_TRAIN_CMD."
+    "reason": "Provider jobs are templates. Supply an image, shared storage and a training command before deployment."
   }
 }
 ```
@@ -1847,13 +1978,14 @@ runtime uses. Files:
 
 | File | When | What it is |
 | --- | --- | --- |
+| `pretrain.sh` | supported, feasible FSDP2 recipes | Run inspect, prepare, train and generate from a checkout |
 | `frontier-plan.json` | always | The complete computed plan |
 | `model-config.json` | always | The neutral architecture document (`training_config`) |
 | `render-blueprint.yaml` | always | Optional Render blueprint for hosting the control plane (server and database), not GPUs |
 | `README.md` | always | Bundle summary: model, runtime, cluster, topology when `rack_nodes` is present, feasibility, training estimate, warnings, blocking gaps and the runtime's job file |
 | `torchrun.sh` | when the plan has a parallel layout | Bash wrapper with one torchrun worker per node; requires `FRONTIER_TRAIN_CMD`, `MASTER_ADDR` and `NODE_RANK`; guards against `REPLACE_ME` |
 | `slurm.sbatch` | runtime kind `slurm` | sbatch script with `srun` and torchrun per node; requires `FRONTIER_TRAIN_CMD`; guards placeholders |
-| `k8s-jobset.yaml` | runtime kind `kubernetes` (including `nebius`, `lambda-1cc`, `coreweave-cks`, `hyperstack`, `ibm-cloud`, `nscale`) | ConfigMap plus JobSet (`jobset.x-k8s.io/v1alpha2`); replace image and `FRONTIER_TRAIN_CMD`, check `MASTER_ADDR` and numeric `NODE_RANK`; guards placeholders |
+| `k8s-jobset.yaml` | runtime kind `kubernetes` (including `nebius`, `lambda-1cc`, `coreweave-cks`, `hyperstack`, `ibm-cloud`, `nscale`) | ConfigMap plus JobSet (`jobset.x-k8s.io/v1alpha2`); replace image and `FRONTIER_TRAIN_CMD`, check `MASTER_ADDR` and mount shared storage; guards placeholders |
 | `runpod-pod.json` | runtime kind `runpod` | Single-node pilot pod create JSON; replace image and `FRONTIER_TRAIN_CMD` |
 | `colab.ipynb` | runtime kind `colab` | One-GPU pilot notebook; valid notebook newlines, loads `frontier-plan.json`, sets `FRONTIER_TRAIN_CMD` |
 | `skypilot.yaml` | runtime kind `skypilot` (including `digitalocean`, `scaleway`, `verda`) | SkyPilot task YAML with mapped accelerator name, nodes, image placeholder, envs and torchrun; guards placeholders |
@@ -1879,14 +2011,13 @@ Other details:
   `REPLACE_WITH_*` placeholders for unknown ids.
 - Job files are templates and carry `TEMPLATE ONLY`. Shell and Python manifests guard
   against untouched placeholder values: `FRONTIER_TRAIN_CMD` and `MASTER_ADDR` equal to
-  `REPLACE_ME` exit or assert; the JobSet shell checks that `NODE_RANK` is numeric; the
+  `REPLACE_ME` exit or assert; the
   Modal app asserts the image, GPU and command placeholders are replaced. JSON/YAML
   request templates carry `REPLACE_ME` and `REPLACE_WITH_*` placeholders for the
   operator to replace.
-- Every job file requires operator-supplied `FRONTIER_TRAIN_CMD` (the training
+- Provider templates require operator-supplied `FRONTIER_TRAIN_CMD` (the training
   entrypoint) and, for image-based runtimes, a trainer image; credential names come from
-  `.env` or another secret store and values are never embedded. The trainer does not
-  exist yet. No template is submitted by ModelAnvil.
+  `.env` or another secret store and values are never embedded. Plan export never submits a job.
 - The Render blueprint is also template-only: verify field names against Render's
   current blueprint reference and set its `sync: false` values in the dashboard. It
   references `deploy/production/Dockerfile` and serves `/api/v1/health/`.
@@ -1914,12 +2045,12 @@ Abridged response (the real response has the full spec, breakdown and memory ite
       "blocking_gaps": [
         "architecture_registry", "tokenizer_training", "corpus_pipeline",
         "distributed_pretraining", "pretraining_recovery", "post_training",
-        "frontier_evaluation"
+        "frontier_evaluation", "generative_media_training"
       ]
     },
     "model": {
       "name": "frontier",
-      "breakdown": {"total": 1045188329472, "active": 46608433152}
+      "breakdown": {"total": 1045188321280, "active": 46608424960}
     },
     "training": {
       "tokens": 15000000000000, "sequence_length": 8192, "precision": "bf16",
@@ -1933,31 +2064,33 @@ Abridged response (the real response has the full spec, breakdown and memory ite
       "tensor": 1, "pipeline": 1, "expert": 1, "context": 1, "data": 1024,
       "layout": "auto", "candidates_checked": 445, "candidates_fitting": 356
     },
-    "memory": {"utilization": 0.265, "fits": true},
+    "memory": {"utilization": 0.3664, "gather_buffer_bytes": 13036060672, "fits": true},
     "compute": {
-      "steps": 1788140,
-      "model_flops": 5161128520831060924170240,
+      "steps": 1788140, "sample_replicas": 1024,
+      "fsdp2_collective_bytes_per_rank_per_step": 8353341036480,
+      "model_flops": 5161127783550790139904000,
       "recompute_factor": 1.3333,
-      "total_flops": 6881504694441414565560320,
+      "total_flops": 6881503711401053519872000,
       "wall_days": 224.61,
-      "gpu_hours": 5520023.92,
-      "cost_usd": 22024895.42,
-      "energy_kwh": 4443619.25
+      "gpu_hours": 5520023.13,
+      "cost_usd": 22024892.28,
+      "energy_kwh": 4443618.62
     },
     "data": {"tokenized_gib": 55879.35, "shards_1gib": 55880},
     "checkpoints": {
       "every_steps": 3371, "every_minutes": 609.75, "count": 531,
-      "gib_per_checkpoint": 13627.7, "sharded_bytes_per_rank": 14289684192,
-      "sharded_gib_per_rank": 13.31, "storage_gib": 40883.11,
+      "gib_per_checkpoint": 13627.7, "sharded_bytes_per_rank": 14289684080,
+      "sharded_gib_per_rank": 13.31, "storage_gib": 40883.11, "peak_storage_gib": 54510.82,
       "overhead_fraction": 0.1001
     },
     "feasible": true,
     "warnings": [
+      "FSDP2 transfers about 7,779.7 GiB per GPU per step in collectives. Time and cost use the requested compute utilization. Benchmark the interconnect before scaling.",
       "Synchronous checkpoints take about 10.0% of wall time; use asynchronous checkpointing or lower the cadence.",
       "All numbers are planning estimates, not measurements. Speed, memory and cost must be verified on the rented hardware."
     ],
     "advice": [
-      "Pure FSDP/ZeRO layout fits. Add tensor or pipeline parallelism only if measured per-step throughput needs it."
+      "The FSDP2 layout fits the memory estimate. Check measured peak memory, tokens per second and checkpoint writes on a trial run."
     ]
   }
 }
@@ -2119,7 +2252,7 @@ Abridged response (each value in `files` is the file text):
   "execution": {
     "status": "template_only",
     "executable": false,
-    "reason": "The distributed pretraining trainer is not built yet; these files are cluster job templates that wait for FRONTIER_TRAIN_CMD."
+    "reason": "Provider jobs are templates. Supply an image, shared storage and a training command before deployment."
   },
   "files": {
     "frontier-plan.json": "<plan JSON>",
@@ -2150,14 +2283,14 @@ From `modelanvil/runners/training/frontier/readiness.py`:
 | Stage id | Name | State | Blocks execution? | What is missing |
 | --- | --- | --- | --- | --- |
 | `scaling_planning` | Architecture arithmetic and cluster scaling planner | implemented | no | Dense, MoE, MLA, sliding-window, linear hybrid, interleaved MoE, norms, sinks and MTP counts plus sizing, capacity and distributed planning exist; arithmetic is approximate and not a substitute for a measured run |
-| `launch_bundles` | Rented and own-cluster launch bundle export | implemented | no | Templates wait for a trainer command; nothing is provisioned over a network |
+| `launch_bundles` | Rented and own-cluster launch bundle export | implemented | no | Supported FSDP2 plans include pretrain.sh to inspect, prepare data, train, resume and generate on your machines. Provider jobs remain templates. No infrastructure is provisioned during export. |
 | `custom_runners` | Custom runner registry for an owned cluster | implemented | no | Stores a command template (project or tenant-wide) and fills it from a plan; does not execute it; secret variables are names only |
 | `scratch_pilot_pretraining` | From-scratch pretraining pilot (bounded CPU reference) | implemented | no | Real random init, tokenized text windows, AdamW training, bit-exact checkpoint resume and verified export for at most 4 layers / 32 hidden / 64 context / 1,000 steps; single process only |
 | `architecture_registry` | From-scratch model instantiation for planned frontier architectures | partial | yes | Distributed runtime instantiates dense GQA/MQA/MHA and MoE (routed + shared, first-dense/interleaved) with random init; MLA, linear hybrids, sliding window, per-layer inventories, MTP/encoder/Engram buckets and media transformers are not instantiated yet |
-| `tokenizer_training` | Tokenizer training and versioned vocabulary | partial | yes | Bounded byte-level BPE trainer (260-4,096 tokens, 1 MiB text, digest-protected artifact, exact round-trip, tokenized corpus integration) that publishes immutable versioned TokenizerVersion rows with committed checksum-verified stored artifacts and a verified artifact endpoint; frontier-scale training, special/chat templates, vocabulary evaluation and binding published tokenizers to frontier plans/models are missing |
-| `corpus_pipeline` | Trillion-token corpus pipeline | partial | yes | Tokenized checksummed shards, manifests, memory-mapped deterministic windows and a single-process streaming weighted mixture pipeline with quality filters, exact and MinHash-LSH near-dup dedup, byte/BPE tokenization and incrementally written shards; external-memory/distributed trillion-token processing, shard prefetching, stronger quality classifiers and canonical cross-dataset fingerprinting are absent |
-| `distributed_pretraining` | Multi-node distributed pretraining trainer | partial | yes | Real multi-process PyTorch DDP, flat full-shard FSDP, tensor (TP x DP), context (CP x DP), expert (EP x DP for MoE with TP-sharded/shared experts), pipeline (PP x DP, GPipe and non-interleaved 1F1B, dense/tied/MoE with stage-local aux and tied gradient exchange) and combined TP x PP x DP / TP x CP x DP / TP x EP x DP, verified on 2 CPU processes (TP=2/CP=2/EP=2 match single-process loss where applicable; PP=2 dense/tied/MoE matches single-process final losses) and 4 processes (TP/CP/PP/EP x DP=2, TP=2 x PP=2, TP=2 x CP=2 dense/tied/MoE and TP=2 x EP=2 MoE); interleaved pipeline schedules, other combined axes (EP+CP/PP, CP+PP), GPU qualification and frontier-scale runs are absent |
-| `pretraining_recovery` | Multi-node distributed checkpointing and recovery | partial | yes | Sharded checkpoints with checksum/digest verification resume bit-exactly at the same world/model-parallel size (2 and 4 CPU processes), and offline DDP/FSDP/TP/PP (standalone PP=1 TP) checkpoint resharding across world/layout sizes (including cross-world FSDP/TP/PP resume) works; online elastic node-failure recovery, CP/EP or combined TP+PP resharding, cross-strategy conversion, async saves and GPU/storage qualification are absent |
+| `tokenizer_training` | Tokenizer training and versioned vocabulary | partial | yes | The CLI trains native byte-level BPE vocabularies including the 131,072-token tier from a text sample. The corpus and FSDP2 checkpoint bind the tokenizer by digest. The API publishes bounded reference BPE versions with up to 4,096 tokens. Published version selection, chat templates and vocabulary quality evaluation remain open. |
+| `corpus_pipeline` | Trillion-token corpus pipeline | partial | yes | Weighted JSONL sources, quality filters, a temporary SQLite exact and MinHash index, streamed shards, distributed checksums and bounded memory mapping are available. Preparation is single-process. Trillion-token throughput, distributed ingestion, prefetching and benchmark decontamination remain unverified. |
+| `distributed_pretraining` | Multi-node distributed pretraining trainer | partial | yes | The PyTorch trainer starts from random weights. FSDP2 initializes rank-local shards, gathers decoder blocks and groups of experts, recomputes activations and chunks the output loss. DDP, flat FSDP, tensor, pipeline, context and expert parallel reference paths remain available. Small CPU runs are tested. GPU clusters, combinations of FSDP2 with other axes and frontier throughput remain unverified. |
+| `pretraining_recovery` | Multi-node distributed checkpointing and recovery | partial | yes | FSDP2 writes checksummed Safetensors weights and AdamW shards, tokenizer and atomic generation metadata. Recovery and greedy generation use the original worker count. CPU recovery matches uninterrupted training. Offline conversion covers the older flat FSDP, DDP, tensor and standalone pipeline checkpoints. Online elastic recovery and asynchronous saves remain open. |
 | `post_training` | Frontier post-training (SFT, preference optimization, RL) | partial | yes | Bounded CPU/Apple alignment recipes exist for small models; none qualified at frontier scale |
 | `frontier_evaluation` | Frontier-scale evaluation, safety and red-teaming | partial | yes | Small task-model comparison reports exist; no broad foundation-model suite |
 | `generative_media_training` | Generative media training (image, video and music models) | partial | yes | Bounded CPU/NumPy rectified-flow image (4-16 px P6 PPM), audio/music waveform (64-512 sample mono 16-bit WAV, 4-48 kHz) and video (2-8 frames, 4-8 px PPM frame stacks) pilots with MLP velocity fields, exact gradients, AdamW, digest checkpoints with bit-exact resume, Euler PPM/WAV/frame samples, CLI and API, plus image/video/music planning envelopes; no VAE/latent space, DiT/conv/transformer backbone, temporal motion modeling, text/editing or audio conditioning, codec/latent music model, real datasets/evaluators, real video codecs/long video, or GPU-scale media training |
@@ -2172,13 +2305,22 @@ Use the project virtual environment and run the frontier tests, the `.env` loade
 and the API reference checks:
 
 ```sh
-PY=$(ls -d ../t3-256*/.venv/bin/python)
+PY=.venv/bin/python
 DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test modelanvil.runners.training.frontier
 DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test modelanvil.core.test_env_file
 DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test modelanvil.api.test_api_reference modelanvil.api.test_openapi modelanvil.api.test_openapi_envelope
 ```
 
-The frontier suite currently has 111 tests, including `test_media.py`, which covers
+With the PyTorch environment active, also run the distributed and workflow tests.
+The workflow test builds the 80-layer graph on the meta device and exercises a
+two-process script, including recovery, generation and corrupted checkpoint refusal.
+
+```sh
+python manage.py test modelanvil.runners.training.frontier.test_distributed_runtime \
+  modelanvil.runners.training.frontier.test_scratch_workflow
+```
+
+The frontier suite includes `test_media.py`, which covers
 image reference-token and frozen-encoder arithmetic, video factorized vs full-3D
 attention and joint audio latents, music codec-token vs latent-diffusion formulas,
 media preset catalog rows, preset planner routing, context-parallel layout and

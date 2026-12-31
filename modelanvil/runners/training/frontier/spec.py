@@ -361,7 +361,7 @@ def breakdown(spec: ModelSpec) -> dict[str, int]:
     mlp_total = plan["dense_layers"] * dense_mlp + plan["moe_layers"] * moe_block_total
     mlp_active = plan["dense_layers"] * dense_mlp + plan["moe_layers"] * moe_block_active
     norms_per_layer = (4 if spec.sandwich_norm else 2) * spec.hidden
-    norms = spec.layers * norms_per_layer + spec.hidden
+    norms = spec.layers * norms_per_layer
     layer_total = attention_total + mlp_total + norms
     layer_active = attention_total + mlp_active + norms
     embedding = spec.vocab * spec.hidden
@@ -397,7 +397,7 @@ def breakdown(spec: ModelSpec) -> dict[str, int]:
         "routed_experts_per_token": plan["moe_layers"] * active_routed,
         "shared_experts_total": plan["moe_layers"] * shared,
         "router_total": plan["moe_layers"] * router,
-        "norms_total": norms,
+        "norms_total": norms + final_norm,
         "mtp_total": mtp_total,
         "encoder_total": spec.encoder_parameters,
         "engram_total": spec.engram_parameters,

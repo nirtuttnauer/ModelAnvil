@@ -13,6 +13,7 @@ shards across data-parallel processes or nodes:
   ranks (all-gather parameters before forward, reduce gradients after backward,
   update the local shard) and saves/loads sharded checkpoints with per-rank
   SHA-256 checksums and a digest-protected metadata file;
+- ``fsdp2`` initializes only local shards and gathers layers or expert groups on demand;
 - ``tensor`` splits attention heads, KV heads and MLP/expert weights across a
   contiguous group of ``tp_size`` ranks (column-parallel Q/K/V/gate/up and
   row-parallel O/down with an all-reduce in forward and the matching all-reduce
@@ -25,10 +26,8 @@ shards across data-parallel processes or nodes:
   every rank applies the same update; the remaining ``world_size // cp_size``
   replicas are data-parallel on their own group;
 - ``pipeline`` splits the decoder layers across a contiguous group of ``pp_size``
-  ranks (GPipe schedule: all micro-batch forwards then all backwards, activations
-  and gradients sent stage to stage, gradients averaged over data-parallel
-  replicas and clipped with a norm reduced across the pipeline group); untied
-  dense models only, embeddings on the first stage and norm/head on the last;
+  ranks (GPipe or non-interleaved 1F1B). Activations and gradients move
+  between stages. The first stage owns the embeddings, the last the norm/head;
 - ``expert`` splits routed experts across a contiguous group of ``ep_size`` ranks
   on MoE models (each rank owns a disjoint expert slice, expert outputs are
   all-reduced, router gradients are summed over the EP group, shared experts are
@@ -37,10 +36,8 @@ shards across data-parallel processes or nodes:
 - resume continues from the checkpoint step and data position; validation loss is
   averaged across data-parallel ranks.
 
-This is real multi-process training (CPU gloo or GPU nccl). It is not a
-high-performance frontier engine: pipeline and expert parallelism are not combined
-with other model-parallel axes, and the sharded mode is a correct flat-shard
-reference rather than a tuned FSDP kernel.
+CPU/Gloo tests exercise distributed correctness. GPU throughput, hardware
+requirements and recovery on a live multi-node cluster remain unqualified.
 """
 from __future__ import annotations
 
@@ -48,6 +45,7 @@ import contextlib
 import hashlib
 import json
 import math
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -56,16 +54,15 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
-from modelanvil.runners.training.frontier.corpus_shards import ShardedCorpus
+from modelanvil.runners.training.frontier.corpus_shards import BYTE_TOKENIZER, ShardedCorpus
+from modelanvil.runners.training.frontier.planner import LOSS_CHUNK_TOKENS
+from modelanvil.runners.training.frontier.runtime_config import _whole, normalize_model_config
 
 RUNTIME_ID = "modelanvil.frontier-distributed-pretrain.v1"
 CHECKPOINT_FORMAT = "modelanvil.frontier-sharded-checkpoint.v1"
-SUPPORTED_STRATEGIES = ("ddp", "fsdp", "tensor", "context", "pipeline", "expert")
-UNSUPPORTED_CONFIG_KEYS = ("mla", "linear_attention", "attention_pattern", "sliding_window",
-                           "local_attention_layers", "attention_sinks", "kv_shared_layers",
-                           "sandwich_norm", "mtp_modules", "encoder_parameters", "engram_parameters",
-                           "output_bias", "mlp_bias")
+SUPPORTED_STRATEGIES = ("ddp", "fsdp", "fsdp2", "tensor", "context", "pipeline", "expert")
 TRAINING_DEFAULTS = {
     "steps": 20, "sequence_length": 32, "micro_batch_size": 2, "gradient_accumulation_steps": 1,
     "strategy": "ddp", "backend": None, "device": "auto", "learning_rate": 0.01,
@@ -73,96 +70,14 @@ TRAINING_DEFAULTS = {
     "checkpoint_every": 0, "checkpoint_dir": None, "resume": None, "seed": 0,
     "log_every": 1, "verify_corpus": True, "output_dir": None, "moe_aux_coef": 0.01,
     "warmup_steps": None, "stop_after": None, "tp_size": 1, "cp_size": 1, "pp_size": 1, "ep_size": 1,
-    "pipeline_schedule": "gpipe",
+    "pipeline_schedule": "gpipe", "precision": "fp32", "activation_checkpointing": False, "checkpoint_retention": 3,
 }
-
-
-def _whole(value: Any, name: str, low: int, high: int) -> int:
-    if type(value) is not int or not low <= value <= high:
-        raise ValueError(f"{name} must be an integer from {low} to {high}.")
-    return value
 
 
 def _number(value: Any, name: str, low: float, high: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
         raise ValueError(f"{name} must be a number from {low} to {high}.")
     return float(value)
-
-
-def normalize_model_config(raw: dict[str, Any]) -> dict[str, Any]:
-    """Read a frontier architecture document (or ModelSpec dict) and refuse patterns this runtime does not implement."""
-    if not isinstance(raw, dict):
-        raise ValueError("model config must be an object.")
-    for key in UNSUPPORTED_CONFIG_KEYS:
-        if raw.get(key):
-            raise ValueError(f"This distributed runtime does not implement the '{key}' pattern yet.")
-    if raw.get("attention") == "mla":
-        raise ValueError("This distributed runtime does not implement MLA attention yet.")
-    data = dict(raw)
-    if "num_hidden_layers" not in data and "layers" in data:
-        data = {
-            "num_hidden_layers": data.get("layers"), "hidden_size": data.get("hidden"),
-            "num_attention_heads": data.get("heads"), "num_key_value_heads": data.get("kv_heads", data.get("heads")),
-            "head_dim": data.get("head_dim"), "intermediate_size": data.get("intermediate"),
-            "vocab_size": data.get("vocab"), "max_position_embeddings": data.get("context"),
-            "tie_word_embeddings": data.get("tied", False),
-            "ffn_activation": "swiglu" if data.get("gated", True) else "gelu",
-            "qk_norm": data.get("qk_norm", False),
-            "moe": ({"num_experts": data.get("experts"), "num_experts_per_token": data.get("active_experts"),
-                     "expert_intermediate_size": data.get("expert_intermediate"),
-                     "shared_expert_intermediate_size": data.get("shared_intermediate", 0),
-                     "first_dense_layers": data.get("first_dense_layers", 0),
-                     "moe_layer_frequency": data.get("moe_layer_frequency", 1)}
-                    if data.get("experts", 1) > 1 else None),
-            "attention_bias": data.get("attention_bias", False),
-        }
-    if data.get("attention_bias"):
-        raise ValueError("attention_bias is not implemented in this distributed runtime.")
-    layers = _whole(data.get("num_hidden_layers"), "num_hidden_layers", 1, 512)
-    hidden = _whole(data.get("hidden_size"), "hidden_size", 16, 65_536)
-    heads = _whole(data.get("num_attention_heads"), "num_attention_heads", 1, 256)
-    kv_heads = _whole(data.get("num_key_value_heads", heads), "num_key_value_heads", 1, heads)
-    head_dim = _whole(data.get("head_dim"), "head_dim", 2, 1024)
-    if head_dim % 2:
-        raise ValueError("head_dim must be even for RoPE.")
-    if heads % kv_heads:
-        raise ValueError("num_key_value_heads must divide num_attention_heads.")
-    vocab = _whole(data.get("vocab_size"), "vocab_size", 16, 2_000_000)
-    context = _whole(data.get("max_position_embeddings", 1024), "max_position_embeddings", 2, 10_000_000)
-    tied = data.get("tie_word_embeddings", False)
-    if type(tied) is not bool:
-        raise ValueError("tie_word_embeddings must be true or false.")
-    if data.get("ffn_activation", "swiglu") != "swiglu":
-        raise ValueError("Only swiglu feed-forward networks are implemented in this distributed runtime.")
-    qk_norm = data.get("qk_norm", False)
-    if type(qk_norm) is not bool:
-        raise ValueError("qk_norm must be true or false.")
-    moe_raw = data.get("moe")
-    moe = None
-    if moe_raw:
-        if not isinstance(moe_raw, dict):
-            raise ValueError("moe must be an object.")
-        experts = _whole(moe_raw.get("num_experts"), "moe.num_experts", 2, 4096)
-        top_k = _whole(moe_raw.get("num_experts_per_token"), "moe.num_experts_per_token", 1, experts)
-        expert_intermediate = _whole(moe_raw.get("expert_intermediate_size"), "moe.expert_intermediate_size", 16, 1 << 20)
-        shared = _whole(moe_raw.get("shared_expert_intermediate_size", 0), "moe.shared_expert_intermediate_size", 0, 1 << 20)
-        first_dense = _whole(moe_raw.get("first_dense_layers", 0), "moe.first_dense_layers", 0, layers)
-        frequency = _whole(moe_raw.get("moe_layer_frequency", 1), "moe.moe_layer_frequency", 1, layers)
-        moe_layer_count = sum(1 for index in range(first_dense, layers) if (index - first_dense) % frequency == 0)
-        if moe_layer_count == 0:
-            raise ValueError("The MoE layout produces no mixture-of-experts layers.")
-        dense_layers = layers - moe_layer_count
-        intermediate = _whole(data.get("intermediate_size", 0 if not dense_layers else -1), "intermediate_size", 0, 1 << 20)
-        if dense_layers and intermediate <= 0:
-            raise ValueError("A model with dense layers needs intermediate_size > 0.")
-        moe = {"experts": experts, "top_k": top_k, "expert_intermediate": expert_intermediate,
-               "shared_intermediate": shared, "first_dense_layers": first_dense, "frequency": frequency,
-               "moe_layers": moe_layer_count, "dense_layers": dense_layers}
-    else:
-        intermediate = _whole(data.get("intermediate_size"), "intermediate_size", 16, 1 << 20)
-    return {"layers": layers, "hidden": hidden, "heads": heads, "kv_heads": kv_heads, "head_dim": head_dim,
-            "intermediate": intermediate, "vocab": vocab, "context": context, "tied": tied,
-            "qk_norm": qk_norm, "moe": moe}
 
 
 def model_config_digest(config: dict[str, Any]) -> str:
@@ -191,7 +106,8 @@ class RMSNorm(nn.Module):
         self.eps = eps
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps) * self.weight
+        scale = torch.rsqrt(x.float().square().mean(-1, keepdim=True) + self.eps)
+        return x * scale.to(x.dtype) * self.weight
 
 
 class _ColumnLinearFn(torch.autograd.Function):
@@ -368,11 +284,9 @@ class Attention(nn.Module):
             repeat = self.local_heads // self.local_kv_heads
             k = k.repeat_interleave(repeat, dim=1)
             v = v.repeat_interleave(repeat, dim=1)
-        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
-        mask = torch.triu(torch.ones(steps, steps, device=x.device, dtype=torch.bool), diagonal=1)
-        scores = scores.masked_fill(mask, float("-inf"))
-        weights = torch.softmax(scores, dim=-1)
-        out = (weights @ v).transpose(1, 2).contiguous().view(batch, steps, self.local_heads * self.head_dim)
+        # Let PyTorch select a fused causal kernel when the device supports one.
+        out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        out = out.transpose(1, 2).contiguous().view(batch, steps, self.local_heads * self.head_dim)
         return self.o_proj(out)
 
 
@@ -412,6 +326,8 @@ class MoE(nn.Module):
     def forward(self, x: torch.Tensor):
         batch, steps, hidden = x.shape
         flat = x.reshape(-1, hidden)
+        if hasattr(self, "expert_groups"):
+            return self._grouped_forward(flat, x.shape)
         if self.ep_size > 1:
             expert_input = _GradSumFn.apply(flat, self.ep_group)
             logits = self.router(expert_input)
@@ -451,6 +367,38 @@ class MoE(nn.Module):
         fraction = counts / max(1, top_indices.numel())
         auxiliary = (fraction * probabilities.mean(dim=0)).sum() * self.experts
         return output.view(batch, steps, hidden), auxiliary
+
+    def _grouped_forward(self, flat, shape):
+        # Route once. Every rank must call every FSDP group in the same order,
+        # including groups with no local tokens. Empty matmuls keep their graph.
+        probabilities = self.router(flat).float().softmax(dim=-1)
+        weights, indices = probabilities.topk(self.top_k, dim=-1)
+        counts = torch.bincount(indices.flatten(), minlength=self.experts)
+        sizes = counts.tolist()
+        slots = indices.flatten().argsort(stable=True)
+        tokens = slots // self.top_k
+        scales = weights.flatten()[slots].to(flat.dtype).unsqueeze(-1)
+        output = torch.zeros_like(flat)
+        offset = start = 0
+        for group in self.expert_groups:
+            lengths = sizes[offset:offset + len(group)]
+            end = start + sum(lengths)
+            rows = tokens[start:end]
+            contribution = group(flat.index_select(0, rows), lengths)
+            output.index_add_(0, rows, contribution * scales[start:end])
+            start, offset = end, offset + len(group)
+        if self.shared is not None:
+            output = output + self.shared(flat)
+        fraction = counts.float() / indices.numel()
+        auxiliary = (fraction * probabilities.mean(dim=0)).sum() * self.experts
+        return output.view(shape), auxiliary
+
+
+class ExpertGroup(nn.ModuleList):
+    """A bounded FSDP gather unit inside a sparse layer."""
+
+    def forward(self, rows, lengths):
+        return torch.cat([expert(chunk) for expert, chunk in zip(self, rows.split(lengths), strict=True)])
 
 
 class DecoderLayer(nn.Module):
@@ -496,7 +444,9 @@ class GPT(nn.Module):
         self.lm_head = nn.Linear(config["hidden"], config["vocab"], bias=False)
         if config["tied"]:
             self.lm_head.weight = self.wte.weight
-        self._initialize_weights(seed)
+        self.activation_checkpointing = False
+        if not self.wte.weight.is_meta:
+            self._initialize_weights(seed)
 
     def _initialize_weights(self, seed: int) -> None:
         """Deterministic logical-shape initialization so tensor-parallel shards equal slices of the same full weights."""
@@ -537,7 +487,10 @@ class GPT(nn.Module):
                 found.append(module.weight)
         return found
 
-    def forward(self, tokens: torch.Tensor):
+    def _loss_sum(self, hidden, targets):
+        return F.cross_entropy(self.lm_head(hidden).float(), targets, reduction="sum")
+
+    def forward(self, tokens: torch.Tensor, targets: torch.Tensor | None = None, *, last_only: bool = False):
         _, steps = tokens.shape
         x = self.wte(tokens)
         if self.cp_size > 1:
@@ -548,11 +501,27 @@ class GPT(nn.Module):
             cos, sin = _rope_cache(steps, self.config["head_dim"], tokens.device, x.dtype)
         auxiliary = x.new_zeros(())
         for layer in self.layers:
-            x, extra = layer(x, cos, sin)
+            if self.activation_checkpointing and self.training:
+                x, extra = checkpoint(layer, x, cos, sin, use_reentrant=False)
+            else:
+                x, extra = layer(x, cos, sin)
             if extra is not None:
                 auxiliary = auxiliary + extra
-        logits = self.lm_head(self.norm(x))
-        return logits, auxiliary
+        hidden = self.norm(x[:, -1:] if last_only else x)
+        if targets is None:
+            return self.lm_head(hidden), auxiliary
+        # Recompute logits in backward so autograd never keeps a full
+        # [micro-batch, sequence, vocabulary] activation across chunks.
+        rows = hidden.flatten(0, 1)
+        labels = targets.flatten()
+        total = rows.new_zeros((), dtype=torch.float32)
+        for start in range(0, labels.numel(), LOSS_CHUNK_TOKENS):
+            part = slice(start, start + LOSS_CHUNK_TOKENS)
+            if self.training and labels.numel() > LOSS_CHUNK_TOKENS:
+                total = total + checkpoint(self._loss_sum, rows[part], labels[part], use_reentrant=False)
+            else:
+                total = total + self._loss_sum(rows[part], labels[part])
+        return total / labels.numel(), auxiliary
 
     def parameter_count(self) -> int:
         if self.tp_size == 1:
@@ -569,6 +538,7 @@ class PipelineStage(nn.Module):
     def __init__(self, config: dict[str, Any], stage: int, num_stages: int, seed: int = 0,
                  tp_size: int = 1, tp_rank: int = 0, tp_group=None) -> None:
         super().__init__()
+        self.activation_checkpointing = False
         layers = config["layers"]
         if not 0 <= stage < num_stages or layers < num_stages:
             raise ValueError("Pipeline parallelism needs at least as many layers as stages.")
@@ -623,7 +593,10 @@ class PipelineStage(nn.Module):
             x = self.wte(x)
         auxiliary = x.new_zeros(())
         for layer in self.layers:
-            x, extra = layer(x, cos, sin)
+            if self.activation_checkpointing and self.training:
+                x, extra = checkpoint(layer, x, cos, sin, use_reentrant=False)
+            else:
+                x, extra = layer(x, cos, sin)
             if extra is not None:
                 auxiliary = auxiliary + extra
         if self.lm_head is not None:
@@ -858,16 +831,18 @@ def _learning_rate(base: float, step: int, total: int, warmup: int) -> float:
     return base * (0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * min(1.0, progress))))
 
 
-def resolve_device(selector: str) -> torch.device:
-    if selector == "cpu":
-        return torch.device("cpu")
-    if selector == "cuda" and torch.cuda.is_available():
-        return torch.device("cuda")
+def resolve_device(selector: str, *, rank: int = 0) -> torch.device:
+    """Bind before NCCL initialization. torchrun global ranks span multiple hosts."""
     if selector == "auto":
-        if torch.cuda.is_available():
-            return torch.device("cuda")
-        return torch.device("cpu")
-    return torch.device(selector)
+        selector = "cuda" if torch.cuda.is_available() else "cpu"
+    device = torch.device(selector)
+    if device.type == "cuda":
+        index = device.index if device.index is not None else int(os.environ.get("LOCAL_RANK", rank))
+        if not 0 <= index < torch.cuda.device_count():
+            raise ValueError(f"CUDA device {index} is unavailable. Check LOCAL_RANK and GPUs per node.")
+        device = torch.device("cuda", index)
+        torch.cuda.set_device(device)
+    return device
 
 
 def train_worker(rank: int, world: int, init_method: str | None, settings: dict[str, Any]) -> dict[str, Any] | None:
@@ -875,7 +850,7 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
     config = dict(TRAINING_DEFAULTS)
     config.update(settings or {})
     backend = config["backend"] or ("nccl" if torch.cuda.is_available() and config["device"] != "cpu" else "gloo")
-    device = resolve_device(config["device"])
+    device = resolve_device(config["device"], rank=rank)
     if backend == "nccl" and device.type != "cuda":
         raise ValueError("The nccl backend needs a CUDA device.")
     init_process_group(backend=backend, init_method=init_method, rank=rank, world=world)
@@ -885,6 +860,10 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
         model_config = normalize_model_config(config["model_config"])
         config_digest = model_config_digest(model_config)
         steps = _whole(config["steps"], "steps", 1, 10_000_000)
+        if config["precision"] not in ("fp32", "bf16"):
+            raise ValueError("precision must be fp32 or bf16.")
+        if type(config["activation_checkpointing"]) is not bool:
+            raise ValueError("activation_checkpointing must be a boolean.")
         sequence = _whole(config["sequence_length"], "sequence_length", 2, model_config["context"])
         micro = _whole(config["micro_batch_size"], "micro_batch_size", 1, 4096)
         accumulation = _whole(config["gradient_accumulation_steps"], "gradient_accumulation_steps", 1, 100_000)
@@ -1030,21 +1009,47 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
         max_grad_norm = _number(config["max_grad_norm"], "max_grad_norm", 0.01, 1e6)
         evaluation_every = _whole(config["eval_every"], "eval_every", 0, 10_000_000)
         evaluation_batches = _whole(config["eval_batches"], "eval_batches", 1, 4096)
-        checkpoint_every = _whole(config["checkpoint_every"], "checkpoint_every", 0, 10_000_000)
+        checkpoint_every = _whole(config["checkpoint_every"], "checkpoint_every", 0, 10 ** 9)
+        retention = _whole(config["checkpoint_retention"], "checkpoint_retention", 1, 20)
         log_every = _whole(config["log_every"], "log_every", 0, 10_000_000)
         auxiliary_coefficient = _number(config["moe_aux_coef"], "moe_aux_coef", 0.0, 1.0)
         warmup = config["warmup_steps"]
         warmup = max(1, min(steps // 10, 20)) if warmup is None else _whole(warmup, "warmup_steps", 0, steps)
         stop_after = config.get("stop_after")
         stop_step = steps if stop_after is None else _whole(stop_after, "stop_after", 1, steps)
-        corpus = ShardedCorpus(config["corpus_manifest"], verify_shards=bool(config["verify_corpus"]))
+        checkpoint_folder = Path(config["checkpoint_dir"] or (Path(config["output_dir"] or ".") / "checkpoint"))
+        if strategy == "fsdp2" and (checkpoint_folder / "metadata.json").exists():
+            if not config["resume"] or Path(config["resume"]).resolve() != checkpoint_folder.resolve():
+                raise ValueError("An existing checkpoint would be overwritten. Resume it or use a fresh checkpoint directory.")
+        corpus = ShardedCorpus(config["corpus_manifest"], verify_shards=bool(config["verify_corpus"]),
+                               rank=rank, world=world)
+        if world > 1:
+            digests = [None] * world
+            dist.all_gather_object(digests, corpus.manifest["manifest_digest"])
+            if len(set(digests)) != 1:
+                raise ValueError("Workers must share the same corpus manifest.")
         if corpus.vocab_size != model_config["vocab"]:
             raise ValueError(f"Model vocabulary ({model_config['vocab']}) does not match corpus vocabulary ({corpus.vocab_size}).")
         if sequence + 1 > corpus.train_tokens or sequence + 1 > corpus.validation_tokens:
             raise ValueError("Sequence length exceeds the corpus split length.")
 
+        tokenizer = None
+        if strategy == "fsdp2" and corpus.manifest.get("tokenizer") != BYTE_TOKENIZER:
+            from modelanvil.runners.training.frontier.tokenizer_fast import load_corpus_tokenizer
+            info = corpus.manifest.get("tokenizer")
+            if not isinstance(info, dict) or not info.get("digest"):
+                raise ValueError("FSDP2 needs a tokenizer with a digest in the corpus manifest.")
+            name = info.get("file")
+            if not isinstance(name, str) or not name or name.startswith(".") or Path(name).name != name or "\\" in name:
+                raise ValueError("The corpus needs its tokenizer artifact beside manifest.json.")
+            tokenizer = load_corpus_tokenizer(corpus.manifest_path.parent / name, expected=info)
+            if tokenizer.vocab_size != corpus.vocab_size:
+                raise ValueError("Corpus and tokenizer vocabulary sizes differ.")
+        if strategy == "fsdp2" and tokenizer is None and corpus.vocab_size != BYTE_TOKENIZER["vocab_size"]:
+            raise ValueError("The byte tokenizer requires a 260-token vocabulary.")
         torch.manual_seed(seed)
-        if torch.cuda.is_available() and device.type == "cuda":
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(device)
             torch.cuda.manual_seed_all(seed)
         sharded = None
         cos_pipeline = sin_pipeline = None
@@ -1054,16 +1059,25 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
         if strategy == "pipeline":
             model = PipelineStage(model_config, stage, pp_size, seed=seed, tp_size=tp_size, tp_rank=tp_rank,
                                   tp_group=tp_group).to(device)
+            model.activation_checkpointing = config["activation_checkpointing"]
             parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
             model_dtype = next(model.parameters()).dtype
             cos_pipeline, sin_pipeline = _rope_cache(sequence, model_config["head_dim"], device, model_dtype)
             for module in model.modules():
                 if isinstance(module, (ColumnParallelLinear, RowParallelLinear)):
                     pipeline_tp_sharded.add(id(module.weight))
+        elif strategy == "fsdp2":
+            from modelanvil.runners.training.frontier.full_shard import build_sharded_model
+
+            model = build_sharded_model(model_config, device, seed=seed, precision=config["precision"],
+                                        activation_checkpointing=config["activation_checkpointing"],
+                                        initialize=not config["resume"])
+            parameters = list(model.parameters())
         else:
             model = GPT(model_config, tp_size=tp_size, tp_rank=tp_rank, tp_group=tp_group,
                         cp_size=cp_size, cp_rank=cp_rank, cp_group=cp_group, ep_size=ep_size, ep_rank=ep_rank,
                         ep_group=ep_group, seed=seed).to(device)
+            model.activation_checkpointing = config["activation_checkpointing"]
             if strategy in ("tensor", "context", "expert") and tp_size > 1:
                 for module in model.modules():
                     if isinstance(module, (ColumnParallelLinear, RowParallelLinear)):
@@ -1082,20 +1096,35 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
         optimizer = torch.optim.AdamW(parameters, lr=learning_rate, weight_decay=weight_decay, betas=(0.9, 0.95))
         global_batch = micro * accumulation * dp_size
         start_step, samples_seen, resumed = 0, 0, False
+        if strategy == "fsdp2":
+            from modelanvil.runners.training.frontier.shard_checkpoint import load_sharded, read_metadata, save_sharded
+
+            recipe = {key: config[key] for key in (
+                "steps", "seed", "precision", "learning_rate", "weight_decay", "max_grad_norm", "moe_aux_coef",
+                "sequence_length", "micro_batch_size", "gradient_accumulation_steps", "warmup_steps",
+            )}
+            recipe["manifest_digest"] = corpus.manifest["manifest_digest"]
+            recipe["sampler"] = "packed-stride-v1"
         if config["resume"]:
             resume_dir = Path(config["resume"])
-            metadata = load_checkpoint(resume_dir, rank=rank, world=world, model=model, sharded=sharded,
-                                       optimizer=optimizer, config_digest=config_digest, strategy=strategy,
-                                       tp_size=tp_size, cp_size=cp_size, pp_size=pp_size, ep_size=ep_size)
+            if strategy == "fsdp2":
+                metadata = read_metadata(resume_dir)
+                load_sharded(resume_dir, model, metadata, optimizer=optimizer, recipe=recipe)
+            else:
+                metadata = load_checkpoint(resume_dir, rank=rank, world=world, model=model, sharded=sharded,
+                                           optimizer=optimizer, config_digest=config_digest, strategy=strategy,
+                                           tp_size=tp_size, cp_size=cp_size, pp_size=pp_size, ep_size=ep_size)
             start_step, samples_seen, resumed = metadata["step"], metadata["samples_seen"], True
         if start_step >= stop_step:
             raise ValueError("The target step (steps or stop_after) must be greater than the checkpoint step.")
         rank0 = rank == 0
+        if rank0 and config["output_dir"]:
+            Path(config["output_dir"]).mkdir(parents=True, exist_ok=True)
 
-        def forward_model(rows: torch.Tensor):
+        def forward_loss(rows: torch.Tensor, targets: torch.Tensor):
             if strategy == "fsdp":
                 sharded.sync()
-            return model(rows)
+            return model(rows, targets)
 
         def autocast_context():
             if device.type == "cuda" and config.get("precision") == "bf16":
@@ -1116,7 +1145,8 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
             rows, targets = [], []
             for item in range(micro):
                 sample_id = step_index * global_batch + dp_rank * micro * accumulation + micro_index * micro + item
-                window = corpus.sample_window("train", sample_id, sequence + 1, seed)
+                window = (corpus.training_window(sample_id, sequence, seed) if strategy == "fsdp2"
+                          else corpus.sample_window("train", sample_id, sequence + 1, seed))
                 row, target = slice_window(window)
                 rows.append(row)
                 targets.append(target)
@@ -1182,24 +1212,29 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
             with torch.no_grad():
                 if split == "validation":
                     starts = corpus.validation_starts(batches, sequence + 1)
-                    for index, start in enumerate(starts):
-                        if partition and index % loss_world != dp_rank:
+                    # Sharded forward involves collectives. Pad the last round
+                    # so even ranks without a validation row participate.
+                    width = loss_world if partition else 1
+                    for base in range(0, len(starts), width):
+                        index = base + (dp_rank if partition else 0)
+                        if index >= len(starts) and strategy not in ("fsdp", "fsdp2"):
                             continue
-                        window = corpus.window("validation", start, sequence + 1)
+                        window = corpus.window("validation", starts[index % len(starts)], sequence + 1)
                         row, target = slice_window(window)
                         rows = torch.tensor([row], dtype=torch.long, device=device)
                         targets = torch.tensor([target], dtype=torch.long, device=device)
                         with autocast_context():
-                            logits, auxiliary = forward_model(rows)
-                            loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]).float(), targets.reshape(-1)) + auxiliary_coefficient * auxiliary.float()
-                        total_loss += float(loss) * rows.shape[0]
-                        total_count += rows.shape[0]
+                            cross_entropy, auxiliary = forward_loss(rows, targets)
+                            loss = cross_entropy + auxiliary_coefficient * auxiliary.float()
+                        if index < len(starts):
+                            total_loss += float(loss) * rows.shape[0]
+                            total_count += rows.shape[0]
                 else:
                     for index in range(batches):
                         rows, targets = batch_for(index, 0)
                         with autocast_context():
-                            logits, auxiliary = forward_model(rows)
-                            loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]).float(), targets.reshape(-1)) + auxiliary_coefficient * auxiliary.float()
+                            cross_entropy, auxiliary = forward_loss(rows, targets)
+                            loss = cross_entropy + auxiliary_coefficient * auxiliary.float()
                         total_loss += float(loss) * rows.shape[0]
                         total_count += rows.shape[0]
             if strategy == "context" and cp_size > 1:
@@ -1431,8 +1466,7 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
                         context = model.no_sync()
                     with context:
                         with autocast_context():
-                            logits, auxiliary = forward_model(rows)
-                            cross_entropy = F.cross_entropy(logits.reshape(-1, logits.shape[-1]).float(), targets.reshape(-1))
+                            cross_entropy, auxiliary = forward_loss(rows, targets)
                             auxiliary_term = auxiliary_coefficient * auxiliary.float()
                             objective = cross_entropy + auxiliary_term
                             # Expert-parallel router gradients are summed across EP ranks; scale the shared
@@ -1537,25 +1571,28 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
                                       "learning_rate": round(optimizer.param_groups[0]["lr"], 8)}
             if evaluation_every and ((step + 1) % evaluation_every == 0 or step + 1 == stop_step):
                 record["validation_loss"] = round(evaluate("validation", evaluation_batches, partition=True), 6)
-            if log_every and ((step + 1) % log_every == 0 or step + 1 == stop_step):
+            if not math.isfinite(mean_loss) or not math.isfinite(gradient_norm):
+                raise FloatingPointError(f"Non-finite training loss or gradient at step {step + 1}.")
+            if rank0 and log_every and ((step + 1) % log_every == 0 or step + 1 == stop_step):
                 history.append(record)
-            if checkpoint_every and ((step + 1) % checkpoint_every == 0 or step + 1 == stop_step):
-                folder = Path(config["checkpoint_dir"] or (Path(config["output_dir"] or ".") / "checkpoint"))
-                checkpoint_metadata = save_checkpoint(folder, strategy=strategy, rank=rank, world=world, model=model,
-                                                      sharded=sharded, optimizer=optimizer, step=step + 1,
-                                                      samples_seen=samples_seen, config_digest=config_digest,
-                                                      model_config=model_config, seed=seed, learning_rate=learning_rate,
-                                                      weight_decay=weight_decay, max_grad_norm=max_grad_norm,
-                                                      tp_size=tp_size, dp_size=dp_size, cp_size=cp_size, pp_size=pp_size,
-                                                      ep_size=ep_size)
-        if checkpoint_metadata is None and checkpoint_every:
-            folder = Path(config["checkpoint_dir"] or (Path(config["output_dir"] or ".") / "checkpoint"))
-            checkpoint_metadata = save_checkpoint(folder, strategy=strategy, rank=rank, world=world, model=model,
-                                                  sharded=sharded, optimizer=optimizer, step=stop_step, samples_seen=samples_seen,
-                                                  config_digest=config_digest, model_config=model_config, seed=seed,
-                                                  learning_rate=learning_rate, weight_decay=weight_decay, max_grad_norm=max_grad_norm,
-                                                  tp_size=tp_size, dp_size=dp_size, cp_size=cp_size, pp_size=pp_size,
-                                                  ep_size=ep_size)
+                if strategy == "fsdp2" and config["output_dir"]:
+                    with (Path(config["output_dir"]) / "history.jsonl").open("a") as stream:
+                        stream.write(json.dumps(record, allow_nan=False) + "\n")
+                    if len(history) > 1000:
+                        del history[:500]
+            due = checkpoint_every and (step + 1) % checkpoint_every == 0
+            if due or (step + 1 == stop_step and (checkpoint_every or strategy == "fsdp2")):
+                if strategy == "fsdp2":
+                    checkpoint_metadata = save_sharded(
+                        checkpoint_folder, model, optimizer, step=step + 1, samples_seen=samples_seen, recipe=recipe,
+                        tokenizer_info=corpus.manifest["tokenizer"], tokenizer=tokenizer, retention=retention)
+                else:
+                    checkpoint_metadata = save_checkpoint(
+                        checkpoint_folder, strategy=strategy, rank=rank, world=world, model=model, sharded=sharded,
+                        optimizer=optimizer, step=step + 1, samples_seen=samples_seen, config_digest=config_digest,
+                        model_config=model_config, seed=seed, learning_rate=learning_rate, weight_decay=weight_decay,
+                        max_grad_norm=max_grad_norm, tp_size=tp_size, dp_size=dp_size, cp_size=cp_size,
+                        pp_size=pp_size, ep_size=ep_size)
         final_validation = evaluate("validation", evaluation_batches, partition=True)
         final_train = last_train_loss
         if strategy == "fsdp":
@@ -1569,7 +1606,7 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
             if strategy == "pipeline":
                 _atomic_torch_save({name: tensor.detach().cpu() for name, tensor in plain.state_dict().items()},
                                    output_dir / f"model-rank-{rank}.pt")
-            elif rank0:
+            elif rank0 and strategy != "fsdp2":
                 _atomic_torch_save({name: tensor.detach().cpu() for name, tensor in plain.state_dict().items()}, output_dir / "model.pt")
         _barrier()
         if strategy == "pipeline":
@@ -1609,6 +1646,19 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
             parameter_count = int(round(float(expert_count) + float(fixed_count) + replicated_count))
         else:
             parameter_count = plain.parameter_count()
+        # Measure the completed segment, including scheduled evaluation and
+        # checkpoint writes. A resumed run should not count previous tokens.
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        measurements = torch.tensor([
+            time.monotonic() - started,
+            torch.cuda.max_memory_allocated(device) if device.type == "cuda" else 0,
+            torch.cuda.max_memory_reserved(device) if device.type == "cuda" else 0,
+        ], device=device, dtype=torch.float64)
+        if world > 1:
+            dist.all_reduce(measurements, op=dist.ReduceOp.MAX)
+        duration, allocated, reserved = measurements.tolist()
+        segment_tokens = (stop_step - start_step) * global_batch * sequence
         summary = {
             "runtime": RUNTIME_ID, "strategy": strategy, "world_size": world, "rank": rank, "device": str(device),
             "tp_size": tp_size, "dp_size": dp_size, "cp_size": cp_size, "pp_size": pp_size, "ep_size": ep_size,
@@ -1619,19 +1669,25 @@ def train_worker(rank: int, world: int, init_method: str | None, settings: dict[
             "global_batch_samples": global_batch, "tokens_per_step": global_batch * sequence,
             "samples_seen": samples_seen, "tokens_processed": samples_seen * sequence,
             "model_config": model_config, "model_config_digest": config_digest,
-            "parameter_count": parameter_count,
+            "parameter_count": parameter_count, "activation_checkpointing": config["activation_checkpointing"],
+            "precision": config["precision"] if device.type == "cuda" else "fp32",
+            "local_parameter_count": (sum(p.to_local().numel() for p in parameters) if strategy == "fsdp2"
+                                      else sum(p.numel() for p in parameters)),
             "initial_train_loss": round(initial_train, 6) if initial_train is not None else None,
             "final_train_loss": round(final_train, 6) if final_train is not None else None,
             "initial_validation_loss": round(initial_validation, 6) if initial_validation is not None else None,
             "final_validation_loss": round(final_validation, 6),
-            "history": history, "duration_seconds": round(time.monotonic() - started, 3),
+            "history": history, "duration_seconds": round(duration, 6),
+            "segment_tokens": segment_tokens, "tokens_per_second": round(segment_tokens / duration, 3),
+            "peak_cuda_allocated_bytes": int(allocated) if device.type == "cuda" else None,
+            "peak_cuda_reserved_bytes": int(reserved) if device.type == "cuda" else None,
             "checkpoint": None if checkpoint_metadata is None else {
-                "dir": str(Path(config["checkpoint_dir"] or (Path(config["output_dir"] or ".") / "checkpoint"))),
+                "dir": str(checkpoint_folder),
                 "step": checkpoint_metadata["step"], "digest": checkpoint_metadata["digest"],
                 "shards": len(checkpoint_metadata["shards"]), "strategy": checkpoint_metadata["strategy"]},
             "corpus": corpus.summary(),
             "execution": {"status": "executed_distributed_" + ("gpu" if device.type == "cuda" else "cpu"),
-                          "scope": "real multi-process from-scratch training on tokenized shards; dense GQA/SwiGLU and MoE with DDP, flat-sharded FSDP, tensor model parallelism (TP x DP), sequence context parallelism (CP x DP, all-gather KV with causal local-chunk attention), GPipe pipeline parallelism (PP x DP, untied dense models) or expert parallelism (EP x DP, sharded routed experts with EP-summed router gradients and TP-sharded shared experts)"},
+                          "scope": "Distributed scratch pretraining on tokenized shards. This run measures only the recorded model, hardware and layout."},
         }
         if output_dir is not None and rank0:
             (output_dir / "metrics.json").write_text(json.dumps(summary, allow_nan=False, indent=2))

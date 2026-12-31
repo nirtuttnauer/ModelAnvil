@@ -14,6 +14,7 @@ from typing import Any
 
 from modelanvil.runners.training.frontier import catalog
 from modelanvil.runners.training.frontier.readiness import blocking_gaps
+from modelanvil.runners.training.frontier.runtime_config import EXPERT_GROUP_SIZE
 from modelanvil.runners.training.frontier.spec import (
     ModelSpec,
     breakdown,
@@ -239,7 +240,20 @@ def memory_for(spec: ModelSpec, counts: dict[str, int], training: dict[str, Any]
         activations = tokens_per_rank * per_token_layer * layers_per_stage
     logits = min(tokens_per_rank, LOSS_CHUNK_TOKENS) * spec.vocab * 4 * 3
     workspace = WORKSPACE_BYTES
-    tensors = weights + grads + optimizer + activations + logits
+    # FSDP2 unshards the root (embeddings, head, final norm), decoder
+    # blocks and bounded expert groups. Allow one adjacent block in flight
+    # and matching gradient buffers. This is a working-set estimate.
+    gather = 0
+    if z == 3 and dp > 1 and tp == pp == cp == 1:
+        root = counts["embedding"] + counts["lm_head"] + spec.hidden
+        dense_ffn = 3 * spec.hidden * spec.intermediate if counts["dense_layers"] else 0
+        moe_ffn = 0
+        if spec.is_moe:
+            width = spec.shared_intermediate + min(EXPERT_GROUP_SIZE, spec.experts) * spec.expert_intermediate
+            moe_ffn = spec.hidden * (3 * width + spec.experts)
+        block = counts["softmax_attention_per_layer"] + 2 * spec.hidden + max(dense_ffn, moe_ffn)
+        gather = 2 * weight_bytes * (root + min(2, spec.layers) * block)
+    tensors = weights + grads + optimizer + activations + logits + gather
     total = tensors * FRAGMENTATION + workspace
     capacity = accelerator["memory_gib"] * GIB
     usable = capacity * USABLE_FRACTION
@@ -250,6 +264,7 @@ def memory_for(spec: ModelSpec, counts: dict[str, int], training: dict[str, Any]
         "optimizer_bytes": int(round(optimizer)),
         "activations_bytes": int(round(activations)),
         "logits_bytes": int(round(logits)),
+        "gather_buffer_bytes": gather,
         "workspace_bytes": WORKSPACE_BYTES,
         "fragmentation_factor": FRAGMENTATION,
         "total_bytes": int(round(total)),
@@ -296,7 +311,7 @@ def _advice(memory: dict[str, Any], training: dict[str, Any], accelerator: dict[
     if training["zero_stage"] < 3:
         tips.append("Use zero_stage 3 (FSDP) so weights, gradients and optimizer state are sharded across data-parallel ranks.")
     if training["precision"] == "bf16" and accelerator.get("fp8_tflops"):
-        tips.append("Use precision 'fp8' to halve weight memory on this accelerator.")
+        tips.append("A planning-only fp8 layout halves weight memory. The scratch trainer requires bf16.")
     if memory["strategy"]["pipeline"] == 1:
         tips.append("Increase cluster.nodes (more data-parallel shards) or set parallel.pipeline to divide layers across stages.")
     else:
@@ -370,7 +385,10 @@ def plan_training(model: Any, training: dict[str, Any] | None = None,
     # Compute and time.
     sequence = normalized["sequence_length"]
     per_token = flops_per_token(spec, sequence)
-    global_batch_tokens = normalized["micro_batch_size"] * normalized["gradient_accumulation_steps"] * sequence * dp
+    # Expert ranks route the same input tokens. Only distinct samples
+    # contribute to the token budget, even with a replicated router.
+    sample_replicas = dp // strategy["expert"]
+    global_batch_tokens = normalized["micro_batch_size"] * normalized["gradient_accumulation_steps"] * sequence * sample_replicas
     steps = math.ceil(normalized["tokens"] / global_batch_tokens)
     processed_tokens = steps * global_batch_tokens
     model_flops = per_token * processed_tokens
@@ -422,7 +440,17 @@ def plan_training(model: Any, training: dict[str, Any] | None = None,
         + routed_params * OPTIMIZER_BYTES_PER_PARAM / optimizer_expert_denom
     )
 
+    # Per-rank collective payload, distinct from network link utilization.
+    # For FSDP2 (reshard after forward), even unrouted experts participate in
+    # two bf16 all-gathers and one fp32 reduce-scatter per micro-batch.
+    collective_bytes = None
     warnings: list[str] = []
+    if z == 3 and tp == pp == ep == strategy["context"] == 1 and normalized["precision"] == "bf16":
+        payload = counts["total"] * (2 * weight_bytes + GRAD_BYTES_PER_PARAM)
+        collective_bytes = math.ceil(payload * normalized["gradient_accumulation_steps"] * (world - 1) / world)
+        if world > 1:
+            warnings.append(f"FSDP2 transfers about {collective_bytes / GIB:,.1f} GiB per GPU per step in collectives. "
+                            "Time and cost use the requested compute utilization. Benchmark the interconnect before scaling.")
     rack_nodes = shaped.get("rack_nodes")
     if rack_nodes and shaped["nodes"] % rack_nodes:
         if rack_nodes == 18:
@@ -444,8 +472,8 @@ def plan_training(model: Any, training: dict[str, Any] | None = None,
     warnings.append("All numbers are planning estimates, not measurements. Speed, memory and cost must be verified on the rented hardware.")
 
     advice = [] if chosen["fits"] else _advice(chosen, normalized, accelerator)
-    if chosen["fits"] and strategy["tensor"] == 1 and strategy["pipeline"] == 1:
-        advice.append("Pure FSDP/ZeRO layout fits. Add tensor or pipeline parallelism only if measured per-step throughput needs it.")
+    if chosen["fits"] and collective_bytes is not None:
+        advice.append("The FSDP2 layout fits the memory estimate. Check measured peak memory, tokens per second and checkpoint writes on a trial run.")
 
     plan = {
         "schema_version": SCHEMA_VERSION,
@@ -468,6 +496,8 @@ def plan_training(model: Any, training: dict[str, Any] | None = None,
             "parameters_active_billion": round(counts["active"] / 1e9, 3),
             "flops_per_token": per_token,
             "global_batch_tokens": global_batch_tokens,
+            "sample_replicas": sample_replicas,
+            "fsdp2_collective_bytes_per_rank_per_step": collective_bytes,
             "steps": steps,
             "tokens": normalized["tokens"],
             "tokens_processed": processed_tokens,
@@ -511,6 +541,7 @@ def plan_training(model: Any, training: dict[str, Any] | None = None,
             "write_seconds": round(write_seconds, 2),
             "retention": normalized["checkpoint_retention"],
             "storage_gib": round(kept * checkpoint_bytes / GIB, 2),
+            "peak_storage_gib": round(min(count, kept + 1) * checkpoint_bytes / GIB, 2),
             "overhead_seconds": round(overhead_seconds, 2),
             "overhead_fraction": round(overhead_seconds / wall_seconds, 4),
             "max_lost_work_seconds": round(every_steps * step_seconds + write_seconds, 2),

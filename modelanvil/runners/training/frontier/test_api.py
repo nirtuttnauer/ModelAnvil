@@ -68,6 +68,8 @@ class FrontierApiTests(TestCase):
         body = response.json()
         self.assertTrue(body["plan"]["feasible"])
         self.assertIn("k8s-jobset.yaml", body["bundle"]["files"])
+        self.assertEqual(body["bundle"]["scratch"], {"entrypoint": "pretrain.sh", "reasons": []})
+        self.assertIn("--strategy fsdp2", body["bundle"]["files"]["pretrain.sh"])
         self.assertEqual(body["bundle"]["execution"]["status"], "template_only")
         no_bundle = self.engineer.post("/api/v1/training-runs/frontier-plan/", {**PILOT, "include_bundle": False}, format="json")
         self.assertEqual(no_bundle.status_code, 200)
@@ -154,6 +156,7 @@ class FrontierApiTests(TestCase):
         files = preview.json()["bundle"]["files"]
         self.assertIn("custom-runner.sh", files)
         self.assertIn("sbatch --nodes=1 --gpus-per-node=8", files["custom-runner.sh"])
+        self.assertIn("# Registered by engineer", files["custom-runner.sh"])
         self.assertIn("export NCCL_DEBUG='WARN'", files["custom-runner.sh"])
         saved = self.engineer.post("/api/v1/training-runs/frontier-plans/", {**PILOT, "name": "Owned run", "runner_id": runner_id,
                                   "cluster": {"accelerator": "h100-sxm-80", "nodes": 1, "gpus_per_node": 8}}, format="json")
@@ -329,6 +332,7 @@ class FrontierApiTests(TestCase):
         script = response.json()["bundle"]["files"]["custom-runner.sh"]
         self.assertIn('MY_CLUSTER_TOKEN:?Set MY_CLUSTER_TOKEN', script)
         self.assertNotIn(secret, script)
+        self.assertIn("# Registered by engineer", script)
         self.assertIn("export NCCL_DEBUG='WARN'", script)
         saved = self.engineer.post("/api/v1/training-runs/frontier-plans/", {**base, "name": "Secret plan", "custom_runner": inline}, format="json")
         self.assertEqual(saved.status_code, 201, saved.content)

@@ -88,6 +88,7 @@ export interface FrontierPlan {
 export interface FrontierBundle {
   schema_version: string; job_name: string; runtime: string;
   execution: { status: string; executable: boolean; reason: string };
+  scratch?: { entrypoint: string | null; reasons: string[] };
   files: Record<string, string>; notes: string[];
 }
 
@@ -203,9 +204,9 @@ export function parseParameterTarget(text: string): number | null {
   return Number.isFinite(value) ? Math.round(value) : null;
 }
 
-/** Pick the largest piece of text to show per bundle file, in a stable order. */
+/** Show the runnable recipe first when this exact layout supports it. */
 export function bundleFileOrder(files: Record<string, string>): string[] {
-  const preferred = ['README.md', 'frontier-plan.json', 'slurm.sbatch', 'k8s-jobset.yaml', 'custom-runner.sh', 'runpod-pod.json', 'colab.ipynb', 'torchrun.sh', 'model-config.json', 'render-blueprint.yaml'];
+  const preferred = ['pretrain.sh', 'README.md', 'frontier-plan.json', 'slurm.sbatch', 'k8s-jobset.yaml', 'custom-runner.sh', 'runpod-pod.json', 'colab.ipynb', 'torchrun.sh', 'model-config.json', 'render-blueprint.yaml'];
   const keys = Object.keys(files);
   return [...preferred.filter(key => keys.includes(key)), ...keys.filter(key => !preferred.includes(key)).sort()];
 }

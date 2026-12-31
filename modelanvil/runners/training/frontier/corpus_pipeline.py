@@ -7,10 +7,10 @@ documents deterministically to train or validation, and streams the token ids di
 into checksummed ``uint16``/``uint32`` shards and a digest-protected manifest compatible
 with :mod:`corpus_shards`.
 
-Streaming means memory is bounded by one source line, one document, the dedup state and
-one shard; token shards are never materialized as one array. Dedup state (exact hashes
-and MinHash-LSH signatures) grows with the number of unique documents, so this is a
-single-process bounded pipeline, not a trillion-token distributed external-memory job.
+Exact hashes and MinHash-LSH signatures are kept in a temporary SQLite index,
+so the process does not retain a Python object per document. The index requires
+scratch disk proportional to the number of unique documents. This is a single
+writer and the manifest still has one entry per shard.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import hashlib
 import json
 import math
 import re
+import sqlite3
 import unicodedata
 from pathlib import Path
 from typing import Any, Iterator
@@ -133,9 +134,27 @@ class MinHashDeduplicator:
         rng = np.random.default_rng([seed, 0xD00D])
         self._a = (rng.integers(1, 2 ** 62, size=permutations, dtype=np.uint64) * np.uint64(2) + np.uint64(1)).astype(np.uint64)
         self._b = rng.integers(0, 2 ** 62, size=permutations, dtype=np.uint64)
-        self._buckets: list[dict[tuple[int, ...], list[int]]] = [{} for _ in range(permutations // band_size)]
-        self._signatures: list[np.ndarray] = []
-        self._word_counts: list[int] = []
+        # An empty database name creates a private, automatically removed
+        # file. The page cache may spill to disk even inside a transaction.
+        self.index = sqlite3.connect("")
+        self.index.executescript("""
+            PRAGMA cache_size = -32768;
+            CREATE TABLE exact (digest BLOB PRIMARY KEY) WITHOUT ROWID;
+            CREATE TABLE signatures (id INTEGER PRIMARY KEY, words INTEGER, signature BLOB);
+            CREATE TABLE bands (key BLOB, id INTEGER, PRIMARY KEY (key, id)) WITHOUT ROWID;
+        """)
+
+    def close(self) -> None:
+        self.index.close()
+
+    def keep(self, normalized: str, *, near: bool) -> str | None:
+        digest = hashlib.sha256(normalized.encode("utf-8")).digest()
+        if self.index.execute("SELECT 1 FROM exact WHERE digest = ?", (digest,)).fetchone():
+            return "exact_duplicates"
+        if near and self.duplicate_of(normalized):
+            return "near_duplicates"
+        self.index.execute("INSERT INTO exact VALUES (?)", (digest,))
+        return None
 
     def _shingles(self, normalized: str) -> list[str]:
         words = normalized.lower().split()
@@ -158,25 +177,22 @@ class MinHashDeduplicator:
     def duplicate_of(self, normalized: str) -> bool:
         """Return True when a kept document is estimated at or above the Jaccard threshold."""
         signature, words = self.signature(normalized)
-        bands = self.permutations // self.band_size
-        candidates: set[int] = set()
-        for band in range(bands):
-            key = tuple(int(value) for value in signature[band * self.band_size:(band + 1) * self.band_size])
-            for index in self._buckets[band].get(key, ()):
-                candidates.add(index)
-        for index in candidates:
-            other_words = self._word_counts[index]
-            if other_words and min(words, other_words) / max(words, other_words) < self.threshold:
-                continue
-            similarity = float(np.count_nonzero(self._signatures[index] == signature)) / self.permutations
-            if similarity >= self.threshold:
-                return True
-        index = len(self._signatures)
-        self._signatures.append(signature)
-        self._word_counts.append(words)
-        for band in range(bands):
-            key = tuple(int(value) for value in signature[band * self.band_size:(band + 1) * self.band_size])
-            self._buckets[band].setdefault(key, []).append(index)
+        keys = [offset.to_bytes(4, "big") + signature[offset:offset + self.band_size].tobytes()
+                for offset in range(0, self.permutations, self.band_size)]
+        # Stream matches from the covering index. A common shingle band
+        # must not turn into an unbounded in-memory candidate set.
+        for key in keys:
+            candidates = self.index.execute(
+                "SELECT words, signature FROM bands JOIN signatures USING(id) WHERE key = ?", (key,))
+            for other_words, other in candidates:
+                if other_words and min(words, other_words) / max(words, other_words) < self.threshold:
+                    continue
+                similarity = np.count_nonzero(np.frombuffer(other, dtype=np.uint64) == signature) / self.permutations
+                if similarity >= self.threshold:
+                    return True
+        identity = self.index.execute("INSERT INTO signatures(words, signature) VALUES (?, ?)",
+                                      (words, signature.tobytes())).lastrowid
+        self.index.executemany("INSERT INTO bands VALUES (?, ?)", ((key, identity) for key in keys))
         return False
 
 
@@ -213,8 +229,8 @@ class _StreamingShards:
         self.dtype, self.numpy_dtype, self.token_bytes = _dtype_for(vocab_size)
         self.shard_tokens = shard_tokens
         self.output.mkdir(parents=True, exist_ok=True)
-        for old in self.output.glob("*.bin"):
-            old.unlink()
+        # Only replace a shard we generate. An output directory can also
+        # contain unrelated binary data, including the source corpus.
         self.shards: list[dict[str, Any]] = []
         self.pending: dict[str, bytearray] = {split: bytearray() for split in SPLITS}
         self.tokens: dict[str, int] = {split: 0 for split in SPLITS}
@@ -251,14 +267,18 @@ def _resolve_tokenizer(tokenizer: Any, tokenizer_file: str | None) -> tuple[Any,
         summary = dict(BYTE_TOKENIZER)
         return None, summary, BYTE_TOKENIZER["vocab_size"], BYTE_TOKENIZER["eos_id"]
     from modelanvil.runners.training.frontier.tokenizer_bpe import BPETokenizer, tokenizer_summary
-    if not isinstance(tokenizer, BPETokenizer):
-        raise ValueError("tokenizer must be 'byte' or a trained BPETokenizer instance.")
-    summary = tokenizer_summary(tokenizer)
+    from modelanvil.runners.training.frontier.tokenizer_fast import FastBPE
+    if isinstance(tokenizer, FastBPE):
+        summary = tokenizer.summary()
+    elif isinstance(tokenizer, BPETokenizer):
+        summary = tokenizer_summary(tokenizer)
+    else:
+        raise ValueError("tokenizer must be 'byte' or a trained BPE tokenizer.")
     if tokenizer_file is not None:
         if not isinstance(tokenizer_file, str) or "/" in tokenizer_file or "\\" in tokenizer_file or tokenizer_file.startswith("."):
             raise ValueError("tokenizer_file must be a plain filename.")
         summary["file"] = tokenizer_file
-    return tokenizer, summary, tokenizer.vocab_size, tokenizer.artifact["special_tokens"]["eos_token"]
+    return tokenizer, summary, tokenizer.vocab_size, BYTE_TOKENIZER["eos_id"]
 
 
 def prepare_corpus_mixture(sources: list[dict[str, Any]], output_dir: str | Path, *, name: str = "corpus",
@@ -294,7 +314,6 @@ def prepare_corpus_mixture(sources: list[dict[str, Any]], output_dir: str | Path
         names.add(source_name)
         validated.append({"name": source_name, "weight": weight, "path": path})
     tokenizer_object, tokenizer_info, vocab_size, separator_id = _resolve_tokenizer(tokenizer, tokenizer_file)
-    deduplicator = MinHashDeduplicator(threshold, seed=seed) if threshold > 0 else None
     validation_stride = max(2, int(round(1.0 / validation_fraction)))
     output = Path(output_dir)
     shards = _StreamingShards(output, vocab_size, shard_tokens)
@@ -304,7 +323,6 @@ def prepare_corpus_mixture(sources: list[dict[str, Any]], output_dir: str | Path
               "quality_rejected": 0, "exact_duplicates": 0, "near_duplicates": 0, "chars": 0, "tokens": 0}
              for source in validated]
     quality_rejections: dict[str, int] = {}
-    exact_seen: set[str] = set()
     total_seen = kept_documents = 0
     split_documents = {split: 0 for split in SPLITS}
     weights = [source["weight"] for source in validated]
@@ -322,6 +340,7 @@ def prepare_corpus_mixture(sources: list[dict[str, Any]], output_dir: str | Path
             current[index] -= total if index == chosen else 0.0
         return chosen
 
+    deduplicator = MinHashDeduplicator(threshold or 1.0, seed=seed)
     try:
         while True:
             index = next_scheduled_index()
@@ -343,14 +362,10 @@ def prepare_corpus_mixture(sources: list[dict[str, Any]], output_dir: str | Path
                     stats[index]["quality_rejected"] += 1
                     quality_rejections[reason] = quality_rejections.get(reason, 0) + 1
                     continue
-                digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-                if digest in exact_seen:
-                    stats[index]["exact_duplicates"] += 1
+                duplicate = deduplicator.keep(normalized, near=threshold > 0)
+                if duplicate:
+                    stats[index][duplicate] += 1
                     continue
-                if deduplicator is not None and deduplicator.duplicate_of(normalized):
-                    stats[index]["near_duplicates"] += 1
-                    continue
-                exact_seen.add(digest)
                 accepted = normalized
                 token_ids = byte_token_ids(text) if tokenizer_object is None else tokenizer_object.encode(text)
                 token_ids.append(separator_id)
@@ -362,6 +377,7 @@ def prepare_corpus_mixture(sources: list[dict[str, Any]], output_dir: str | Path
                 split_documents[split] += 1
                 shards.append(split, token_ids)
     finally:
+        deduplicator.close()
         for iterator in stream_iterators:
             iterator.close()
     shards.finish()
@@ -383,9 +399,11 @@ def prepare_corpus_mixture(sources: list[dict[str, Any]], output_dir: str | Path
             "kept_documents": kept_documents, "split_documents": split_documents,
             "quality_rejections": quality_rejections, "sources": stats,
             "weights": {source["name"]: source["weight"] for source in validated},
-            "streaming": "single-process streamed shards; dedup state grows with unique documents",
+            "streaming": "single-process streamed shards with a temporary SQLite deduplication index",
         },
     }
+    if tokenizer_object is not None and tokenizer_file:
+        tokenizer_object.save(output / tokenizer_file)
     manifest["manifest_digest"] = manifest_digest(manifest)
     temporary = output / "manifest.json.tmp"
     temporary.write_text(json.dumps(manifest, indent=2, sort_keys=True))

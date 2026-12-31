@@ -15,5 +15,6 @@ test('parameter targets parse SLM to frontier sizes with optional units', () => 
 
 test('bundle files put the readable and runtime-specific files first', () => {
   const files = { 'torchrun.sh': '', 'k8s-jobset.yaml': '', 'README.md': '', 'frontier-plan.json': '', 'custom-runner.sh': '', 'notes.txt': '' };
+  assert.equal(bundleFileOrder({ ...files, 'pretrain.sh': 'bash script' })[0], 'pretrain.sh');
   assert.deepEqual(bundleFileOrder(files), ['README.md', 'frontier-plan.json', 'k8s-jobset.yaml', 'custom-runner.sh', 'torchrun.sh', 'notes.txt']);
 });

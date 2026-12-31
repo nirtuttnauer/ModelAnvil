@@ -376,10 +376,10 @@ def _runner_snapshot(runner: dict) -> dict:
     return {"runner_id": str(runner["runner_id"]) if runner.get("runner_id") else None,
             "name": runner["name"], "kind": runner["kind"], "command_template": runner["command_template"],
             "environment": runner.get("environment") or {}, "secret_env": runner.get("secret_env") or [],
-            "notes": runner.get("notes", "")}
+            "notes": runner.get("notes", ""), "created_by": runner.get("created_by", "")}
 
 
-def _resolve_request(data, *, project_id):
+def _resolve_request(data, *, project_id, author=""):
     """Validate a plan request and compute it. Returns (plan, request_record, custom_runner)."""
     if not isinstance(data, dict):
         raise serializers.ValidationError("Send a JSON object.")
@@ -410,7 +410,7 @@ def _resolve_request(data, *, project_id):
             raise serializers.ValidationError({"runner_id": "Custom runner is unavailable in this project."})
         runner = _runner_snapshot({"runner_id": row.runner_id, "name": row.name, "kind": row.kind,
                                    "command_template": row.command_template, "environment": row.environment,
-                                   "secret_env": row.secret_env, "notes": row.notes})
+                                   "secret_env": row.secret_env, "notes": row.notes, "created_by": row.created_by})
     elif data.get("custom_runner") is not None:
         raw = data["custom_runner"]
         if not isinstance(raw, dict) or set(raw) - {"name", "kind", "command_template", "environment", "secret_env", "notes"}:
@@ -448,6 +448,8 @@ def _resolve_request(data, *, project_id):
     if flavor_id is not None:
         record["flavor"] = flavor_id
     if runner is not None:
+        if not runner.get("runner_id"):
+            runner["created_by"] = author
         record["custom_runner"] = runner
         if data.get("runner_id"):
             record["runner_id"] = str(data["runner_id"])
@@ -461,7 +463,7 @@ def preview(request) -> Response:
     if type(include_bundle) is not bool:
         raise serializers.ValidationError({"include_bundle": "Send true or false."})
     job_name = request.data.get("job_name", "frontier-run")
-    plan, _, runner = _resolve_request(request.data, project_id=get_active_project())
+    plan, _, runner = _resolve_request(request.data, project_id=get_active_project(), author=_person(request))
     body = {"plan": plan}
     if include_bundle:
         try:
@@ -511,7 +513,7 @@ def create_plan(request) -> Response:
     unknown = set(request.data) - PLAN_POST_KEYS
     if unknown:
         raise serializers.ValidationError(f"Unknown fields: {', '.join(sorted(unknown))}.")
-    plan, record, _ = _resolve_request(request.data, project_id=project_id)
+    plan, record, _ = _resolve_request(request.data, project_id=project_id, author=_person(request))
     row = FrontierPlan.all_objects.create(
         tenant_id=tenant_id, project_id=project_id, name=name.strip(), request=record, result=plan,
         plan_digest=_digest(plan), feasible=plan["feasible"], model_name=plan["model"]["name"],

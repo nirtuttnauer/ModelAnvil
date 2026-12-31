@@ -10,7 +10,7 @@ as_of = "2026-12-30"
 
 [flavors.nebius-pilot-h100]
 label = "Nebius pilot: 1 node x 8 H100"
-description = "One node and the dense 1.7B pilot tier. Cheapest way to prove the recipe end to end once the trainer exists."
+description = "One node and the dense 1.7B pilot tier. Test the training recipe and measure GPU memory before scaling up."
 runtime = "nebius"
 accelerator = "h100-sxm-80"
 nodes = 1

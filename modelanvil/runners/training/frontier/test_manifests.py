@@ -331,8 +331,8 @@ class BundleTests(SimpleTestCase):
                 self.assertIn('"${FRONTIER_TRAIN_CMD}" = "REPLACE_ME"', text)
                 self.assertIn('"${MASTER_ADDR}" = "REPLACE_ME"', text)
         k8s = nebius["k8s-jobset.yaml"]
-        self.assertIn("=~ ^[0-9]+$", k8s)
-        self.assertIn("Set NODE_RANK", k8s)
+        self.assertIn("--rdzv_id=frontier-run", k8s)
+        self.assertNotIn("hostname | sed", k8s)
         for runtime_id, filename in (("slurm", "slurm.sbatch"), ("skypilot", "skypilot.yaml"),
                                      ("azure-ml", "azure-ml-job.yaml"), ("dstack", "dstack-task.yaml")):
             with self.subTest(runtime=runtime_id):

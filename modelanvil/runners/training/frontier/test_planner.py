@@ -40,6 +40,10 @@ class PlannerTests(SimpleTestCase):
         plan = plan_training("frontier", {}, cluster(accelerator="h200-sxm-141", nodes=128, runtime="nebius"))
         self.assertTrue(plan["feasible"])
         self.assertGreater(plan["model"]["breakdown"]["total"], 10 ** 12)
+        self.assertGreater(plan["memory"]["gather_buffer_bytes"], 0)
+        self.assertEqual(plan["compute"]["fsdp2_collective_bytes_per_rank_per_step"],
+                         plan["model"]["breakdown"]["total"] * 8 * 1023 // 1024)
+        self.assertGreater(plan["checkpoints"]["peak_storage_gib"], plan["checkpoints"]["storage_gib"])
         self.assertEqual(plan["cluster"]["total_gpus"], 1024)
         self.assertEqual(plan["compute"]["tokens"], 15_000_000_000_000)
         self.assertGreater(plan["compute"]["wall_days"], 100)
@@ -87,6 +91,8 @@ class PlannerTests(SimpleTestCase):
                                               "zero_stage": 1}, cluster(nodes=4, gpus_per_node=8))
         self.assertEqual(moe["parallel"]["expert"], 8)
         self.assertEqual(moe["parallel"]["data"] % 8, 0)
+        self.assertEqual(moe["compute"]["sample_replicas"], moe["parallel"]["data"] // 8)
+        self.assertEqual(moe["compute"]["global_batch_tokens"], 8192 * moe["compute"]["sample_replicas"])
         cp = plan_training("pilot", {"tokens": 1_000_000_000, "parallel": {"context": 4}, "sequence_length": 8192},
                            cluster(nodes=1, gpus_per_node=8))
         self.assertEqual(cp["parallel"]["context"], 4)

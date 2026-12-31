@@ -2,8 +2,10 @@
 
 **A planning reference for the ModelAnvil frontier layer**
 
-**Research date:** 30 December 2026  
-**Scope:** shipped open-weight and production language-model architectures from the compact-model tier to the frontier, with emphasis on what the frontier planner in `modelanvil/runners/training/frontier/` and `docs/engineering/frontier-program.md` must count or refuse.  
+**Research date:** 30 December 2026
+
+**Scope:** shipped open-weight and production language-model architectures from the compact-model tier to the frontier, with emphasis on what the frontier planner in `modelanvil/runners/training/frontier/` and `docs/engineering/frontier-program.md` must count or refuse.
+
 **Companion code baseline:** `modelanvil/runners/training/frontier/spec.py` as of this date: `layers`, `hidden`, `heads`, `kv_heads`, `head_dim`, `intermediate`, `experts`, `active_experts`, `expert_intermediate`, `shared_intermediate`, `vocab`, `context`, `tied`, `gated`, `attention_bias`; FLOPs = `6*active + 12*layers*q_width*sequence_length`; KV cache = `2*layers*kv_width*element_bytes` per token.
 
 ---

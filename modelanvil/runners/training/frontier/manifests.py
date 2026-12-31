@@ -2,8 +2,8 @@
 
 The bundle is honest about its state. It contains a verified plan, the model
 architecture document, and job files for the chosen runtime. Every job file is a
-template: the distributed pretraining trainer does not exist yet, so each file
-requires the operator to supply the image and the training command
+template. Supported plans also include an independent FSDP2 training script.
+The provider templates require an image and a training command
 (``FRONTIER_TRAIN_CMD``). No network call is made and nothing is submitted.
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from modelanvil.runners.training.frontier.custom_runner import render_runner_command, runner_environment_lines
+from modelanvil.runners.training.frontier.scratch_script import scratch_script
 
 SCHEMA_VERSION = "modelanvil.frontier-bundle.v1"
 _JOB_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -66,7 +67,7 @@ def _json(value: Any) -> str:
 
 
 def _blocked_line() -> str:
-    return (f"# {_TEMPLATE_MARK}: ModelAnvil has not built the distributed pretraining trainer yet.\n"
+    return (f"# {_TEMPLATE_MARK}: Provider job template. Review the storage and launch settings first.\n"
             "# Set FRONTIER_TRAIN_CMD (and the image if the runtime needs one) to your own command.\n")
 
 
@@ -174,11 +175,22 @@ def _indent(text: str, spaces: int) -> str:
     return "\n".join(pad + line if line else "" for line in text.splitlines())
 
 
-def k8s_jobset(plan: dict[str, Any], job: str) -> str:
+def k8s_jobset(plan: dict[str, Any], job: str, *, data_claim: str | None = None) -> str:
     cluster = plan.get("cluster") or {}
     nodes = int(cluster.get("nodes") or 0)
     gpus = int(cluster.get("gpus_per_node") or 0)
     accelerator = (cluster.get("accelerator") or {}).get("id", "gpu")
+    mount = volume = ""
+    if data_claim is not None:
+        if not isinstance(data_claim, str) or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", data_claim):
+            raise ValueError("data_claim must be a lowercase Kubernetes claim name.")
+        mount = """
+                    - name: shared
+                      mountPath: /data"""
+        volume = f"""
+                - name: shared
+                  persistentVolumeClaim:
+                    claimName: {json.dumps(data_claim)}"""
     plan_json = _json(plan)
     config_json = _json((plan.get("model") or {}).get("architecture_config") or {})
     return f"""# {_TEMPLATE_MARK}: JobSet for {nodes} node(s) x {gpus} GPU(s) ({accelerator}).
@@ -231,11 +243,8 @@ spec:
                       : "${{MASTER_ADDR:?Set MASTER_ADDR to the rank-0 pod hostname}}"
                       if [ "${{MASTER_ADDR}}" = "REPLACE_ME" ]; then echo "Set MASTER_ADDR first"; exit 1; fi
                       export MASTER_PORT="${{MASTER_PORT:-29500}}"
-                      # JobSet pod hostnames can end in a generated suffix; verify the pattern or supply NODE_RANK explicitly.
-                      export NODE_RANK="$(hostname | sed -E 's/.*-([0-9]+)$/\\1/')"
-                      if ! [[ "$NODE_RANK" =~ ^[0-9]+$ ]]; then echo "Set NODE_RANK (JobSet replica index) or verify the JobSet hostname pattern"; exit 1; fi
-                      torchrun --nnodes={nodes} --nproc_per_node={gpus} --node_rank="$NODE_RANK" \\
-                        --rdzv_backend=c10d --rdzv_endpoint="$MASTER_ADDR:$MASTER_PORT" \\
+                      torchrun --nnodes={nodes} --nproc_per_node={gpus} \\
+                        --rdzv_backend=c10d --rdzv_id={job} --rdzv_endpoint="$MASTER_ADDR:$MASTER_PORT" \\
                         $FRONTIER_TRAIN_CMD --config /bundle/frontier-plan.json
                   env:
                     - name: FRONTIER_TRAIN_CMD
@@ -252,11 +261,11 @@ spec:
                   volumeMounts:
                     - name: bundle
                       mountPath: /bundle
-                      readOnly: true
+                      readOnly: true{mount}
               volumes:
                 - name: bundle
                   configMap:
-                    name: {job}-bundle
+                    name: {job}-bundle{volume}
 """
 
 
@@ -317,8 +326,11 @@ def custom_runner_script(plan: dict[str, Any], job: str, runner: dict[str, Any])
     command = render_runner_command(runner, plan, bundle_dir="$(cd \"$(dirname \"$0\")\" && pwd)", job_name=job)
     env_lines = runner_environment_lines(runner.get("environment") or {}, runner.get("secret_env") or [])
     extra = "\n".join(env_lines) + "\n" if env_lines else ""
+    author = " ".join((runner.get("created_by") or "unknown").splitlines())
+    name = " ".join(runner.get("name", "runner").splitlines())
     return f"""#!/usr/bin/env bash
-{_blocked_line()}# Custom runner: {runner.get('name', 'runner')} ({runner.get('kind', 'command')})
+{_blocked_line()}# Custom runner: {name} ({runner.get('kind', 'command')})
+# Registered by {author}
 # Review the command below before running it on your cluster; ModelAnvil never executes it for you.
 set -euo pipefail
 {_env_block(plan, job)}
@@ -747,7 +759,7 @@ def bundle_readme(plan: dict[str, Any], job: str) -> str:
     lines = [
         f"# {job}: frontier launch bundle",
         "",
-        f"**{_TEMPLATE_MARK}.** {plan['execution']['reason'] if 'reason' in plan.get('execution', {}) else 'The distributed pretraining trainer is not built yet; set FRONTIER_TRAIN_CMD to your own training entrypoint.'}",
+        f"**{_TEMPLATE_MARK}.** {plan['execution']['reason'] if 'reason' in plan.get('execution', {}) else 'Provider templates require your image, storage, and FRONTIER_TRAIN_CMD.'}",
         "",
         f"- Model: {model.get('name', 'unknown')} ({breakdown.get('total', 0) / 1e9:.3f}B total, {breakdown.get('active', 0) / 1e9:.3f}B active)",
         f"- Runtime: {runtime.get('name', runtime.get('id', 'unknown'))}",
@@ -795,6 +807,17 @@ def launch_bundle(plan: dict[str, Any], *, job_name: str = "frontier-run",
         "render-blueprint.yaml": render_blueprint(),
         "README.md": bundle_readme(plan, job_name),
     }
+    script, reasons = scratch_script(plan)
+    if script:
+        files["pretrain.sh"] = script
+        files["README.md"] += (
+            "\n## Train from random weights\n\n"
+            "Run `bash pretrain.sh inspect` in a ModelAnvil checkout with requirements.gpu.txt installed. "
+            "For a separate tiny CPU run on synthetic stories use `bash pretrain.sh demo output/tiny-demo`. "
+            "The script includes the architecture and instructions for tokenizer and corpus preparation, "
+            "training, recovery and generation. Start with a short run using `--stop-after`. "
+            "The cluster memory and timing estimates require hardware validation.\n"
+        )
     if plan.get("parallel"):
         files["torchrun.sh"] = torchrun_script(plan, job_name)
     if kind == "slurm":
@@ -846,8 +869,9 @@ def launch_bundle(plan: dict[str, Any], *, job_name: str = "frontier-run",
         "execution": {
             "status": "template_only",
             "executable": False,
-            "reason": "The distributed pretraining trainer is not built yet; these files are cluster job templates that wait for FRONTIER_TRAIN_CMD.",
+            "reason": "Provider jobs are templates. Supply an image, shared storage and a training command before deployment.",
         },
+        "scratch": {"entrypoint": "pretrain.sh" if script else None, "reasons": reasons},
         "files": files,
         "notes": notes,
     }

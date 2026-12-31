@@ -24,10 +24,17 @@ class SubmissionTests(SimpleTestCase):
         self.assertIn("--sequence-length 4096", command)
         self.assertIn("--micro-batch-size 1", command)
         self.assertIn("--gradient-accumulation-steps 1", command)
-        self.assertIn("--strategy fsdp", command)
+        self.assertTrue(command.startswith("scripts/frontier_distributed_pretrain.py "))
+        self.assertIn("--strategy fsdp2", command)
+        self.assertIn("--activation-checkpointing", command)
+        self.assertIn("--world-size 16", command)
         self.assertIn("--precision bf16", command)
         self.assertIn(f"--checkpoint-every {plan['checkpoints']['every_steps']}", command)
         self.assertTrue(trainer_supports_plan(plan)[0])
+        self.assertNotIn("--activation-checkpointing", trainer_command(pilot_plan(activation_checkpointing=False)))
+        for options in ({"learning_rate": float("nan")}, {"learning_rate": 0}, {"checkpoint_every": -1}):
+            with self.assertRaises(ValueError):
+                trainer_command(plan, **options)
         ddp = trainer_command(pilot_plan(zero_stage=0))
         self.assertIn("--strategy ddp", ddp)
         tensor = pilot_plan(zero_stage=0, parallel={"tensor": 2})
@@ -168,6 +175,22 @@ class SubmissionTests(SimpleTestCase):
         frontier = plan_training("frontier", {"tokens": 1_000_000}, {"accelerator": "h200-sxm-141", "nodes": 128, "gpus_per_node": 8, "runtime": "nebius"})
         self.assertTrue(trainer_supports_plan(frontier)[0])
 
+    def test_optional_shared_claim_mounts_at_the_corpus_and_checkpoint_root(self):
+        plan = pilot_plan()
+        rendered = render_k8s_submission(plan, image="test:1", master_addr=MASTER, data_claim="cluster-data")
+        manifest = rendered["files"]["k8s-jobset.yaml"]
+        self.assertEqual(manifest.count("name: shared"), 2)
+        self.assertIn("mountPath: /data", manifest)
+        self.assertIn('claimName: "cluster-data"', manifest)
+        self.assertNotIn("python scripts/frontier_distributed_pretrain.py", manifest)
+        self.assertNotIn("hostname | sed", manifest)
+        for value in ("/data/../elsewhere", "/other/data", "/data-alt"):
+            with self.assertRaisesRegex(ValueError, "under /data"):
+                render_k8s_submission(plan, image="test:1", master_addr=MASTER, data_claim="shared", output_dir=value)
+        for value in ("../data", "bad name", "", "ok\nextra: true"):
+            with self.assertRaisesRegex(ValueError, "data_claim"):
+                render_k8s_submission(plan, image="test:1", master_addr=MASTER, data_claim=value)
+
     def test_rendered_k8s_jobset_runs_the_real_trainer_and_still_requires_explicit_submit(self):
         plan = pilot_plan()
         rendered = render_k8s_submission(plan, image="registry.example/modelanvil-trainer:0.1", master_addr=MASTER,
@@ -187,7 +210,7 @@ class SubmissionTests(SimpleTestCase):
         self.assertIn("--corpus-manifest /data/corpus/manifest.json", manifest)
         self.assertIn("--learning-rate 0.0005", manifest)
         self.assertIn("--checkpoint-every 25", manifest)
-        self.assertIn("--strategy fsdp", manifest)
+        self.assertIn("--strategy fsdp2", manifest)
         self.assertIn("replicas: 2", manifest)
         self.assertIn("nvidia.com/gpu: \"8\"", manifest)
         self.assertEqual(rendered["submit"]["argv"], ["kubectl", "apply", "-f", "-"])

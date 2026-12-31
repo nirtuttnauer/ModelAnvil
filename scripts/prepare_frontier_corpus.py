@@ -38,7 +38,7 @@ def _parse_source(value: str) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     from modelanvil.runners.training.frontier.corpus_pipeline import DEFAULT_QUALITY, prepare_corpus_mixture
-    from modelanvil.runners.training.frontier.tokenizer_bpe import load_tokenizer
+    from modelanvil.runners.training.frontier.tokenizer_fast import load_corpus_tokenizer
 
     parser = argparse.ArgumentParser(description="Prepare a streamed weighted corpus mixture.")
     parser.add_argument("--source", action="append", type=_parse_source, required=True,
@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.tokenizer_file.is_file():
             parser.error(f"Tokenizer file not found: {args.tokenizer_file}")
         try:
-            tokenizer = load_tokenizer(args.tokenizer_file)
+            tokenizer = load_corpus_tokenizer(args.tokenizer_file)
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
@@ -76,8 +76,6 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if tokenizer is not None:
-        tokenizer.save(args.output_dir / "tokenizer.json")
     summary = {key: manifest[key] for key in (
         "name", "vocab_size", "dtype", "total_tokens", "train_tokens", "validation_tokens",
         "train_shards", "validation_shards", "manifest_digest")}
