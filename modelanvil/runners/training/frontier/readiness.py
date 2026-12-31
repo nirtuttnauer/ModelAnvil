@@ -23,7 +23,7 @@ STAGES: tuple[dict[str, Any], ...] = (
         "name": "Rented and own-cluster launch bundle export",
         "state": "implemented",
         "blocks_execution": False,
-        "note": "Supported FSDP2 plans include pretrain.sh to inspect, prepare data, train, resume and generate on your machines. Provider jobs remain templates. No infrastructure is provisioned during export.",
+        "note": "Supported FSDP2 plans include pretrain.sh to inspect, prepare data, train, instruction-tune, preference-align, resume and generate on your machines. Provider jobs remain templates. No infrastructure is provisioned during export.",
         "evidence": ["modelanvil/runners/training/frontier/scratch_script.py",
                      "modelanvil/runners/training/frontier/manifests.py", "modelanvil/runners/training/frontier/catalog.py"],
     },
@@ -112,8 +112,13 @@ STAGES: tuple[dict[str, Any], ...] = (
         "name": "Frontier post-training (SFT, preference optimization, RL)",
         "state": "partial",
         "blocks_execution": True,
-        "note": "Bounded CPU and Apple alignment recipes exist for small models (full SFT, DPO, reward models, RLOO, GRPO). No recipe is qualified at frontier scale.",
-        "evidence": ["modelanvil/runners/training/hf_runtime.py"],
+        "note": "Scratch FSDP2 checkpoints can be instruction-tuned on assistant demonstrations and aligned with DPO on preference pairs, with held-out evaluation, greedy answer checks, checkpoint recovery and chat generation. Bounded CPU and Apple alignment recipes remain available for small models. Small CPU runs are tested; no frontier-scale GPU run, reward-model RLHF, verifier RL or safety evaluation is qualified.",
+        "evidence": ["modelanvil/runners/training/frontier/post_training.py",
+                     "modelanvil/runners/training/frontier/post_data.py",
+                     "modelanvil/runners/training/frontier/decoding.py",
+                     "modelanvil/runners/training/frontier/test_post_training.py",
+                     "scripts/posttrain_frontier.py",
+                     "modelanvil/runners/training/hf_runtime.py"],
     },
     {
         "id": "frontier_evaluation",
@@ -161,7 +166,7 @@ def readiness() -> dict[str, Any]:
         "frontier_execution_ready": not blockers,
         "blocking_gaps": blockers,
         "stages": rows,
-        "note": "Small CPU runs cover tokenizer training through text generation. The largest model has passed a shape check only. Test memory, recovery and throughput on your hardware before scaling up.",
+        "note": "Small CPU runs cover tokenizer training through instruction tuning, preference alignment and text generation. The largest model has passed a shape check only. Test memory, recovery and throughput on your hardware before scaling up.",
     }
 
 

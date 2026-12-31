@@ -32,7 +32,9 @@ class WorkflowTests(SimpleTestCase):
         self.assertEqual(bundle["scratch"]["entrypoint"], "pretrain.sh")
         script = bundle["files"]["pretrain.sh"]
         for fragment in ("scripts/demo_frontier_scratch.py", "--strategy fsdp2", "--world-size 1024", "--vocab-size 131072", "--activation-checkpointing",
-                         "--steps 1788140", "--nnodes=128", "--nproc-per-node=8", "--checkpoint-retention 3"):
+                         "--steps 1788140", "--nnodes=128", "--nproc-per-node=8", "--checkpoint-retention 3",
+                         "scripts/posttrain_frontier.py", "--sft-epochs 2", "--dpo-epochs 1",
+                         "--sft-learning-rate 2e-05", "--dpo-learning-rate 1e-06", "--beta 0.1", "--batch-size 1"):
             self.assertIn(fragment, script)
         self.assertFalse(plan["execution"]["frontier_execution_ready"])
         for model, training in [("frontier", {}), ("pilot", {"precision": "fp8"}), ("pilot", {"zero_stage": 2}),
@@ -52,9 +54,15 @@ class WorkflowTests(SimpleTestCase):
             self.assertIn("--world-size 2", script)
             self.assertIn("--steps 500", script)
             self.assertIn("--vocab-size 384", script)
+            for fragment in ("scripts/posttrain_frontier.py", "--sft-epochs 8", "--dpo-epochs 1",
+                             "--sft-learning-rate 0.003", "--dpo-learning-rate 5e-05", "--batch-size 8"):
+                self.assertIn(fragment, script)
             sample = set((root / "sample.txt").read_text().splitlines())
             documents = {json.loads(line)["text"] for line in (root / "documents.jsonl").read_text().splitlines()}
             self.assertTrue(sample and documents and sample.isdisjoint(documents))
+            counts = {name: len((root / "instructions" / f"{name}.jsonl").read_text().splitlines())
+                      for name in ("sft", "preferences", "evaluation")}
+            self.assertEqual(counts, {"sft": 120, "preferences": 72, "evaluation": 48})
             with self.assertRaises(FileExistsError):
                 prepare_demo(root)
             self.assertEqual(path.read_text(), script)
@@ -218,7 +226,11 @@ class ShardedModelTests(SimpleTestCase):
                     self.assertIn(error, result.stderr)
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr[-4000:])
-                    return json.loads(result.stdout.splitlines()[-1]) if args[0] == "generate" else None
+                    if args[0] in ("generate", "posttrain"):
+                        lines = result.stdout.splitlines()
+                        start = next(i for i, line in enumerate(lines) if line.startswith("{"))
+                        return json.loads("\n".join(lines[start:]))
+                    return None
 
             run("prepare", sample, docs, corpus)
             manifest = corpus / "manifest.json"
@@ -256,3 +268,31 @@ class ShardedModelTests(SimpleTestCase):
             self.assertLessEqual(len(generated["token_ids"]), 4)
             (resumed / "weights-0.safetensors").write_bytes(b"broken")
             run("generate", split / "checkpoint", "fox", error="checksum mismatch")
+
+            instructions = root / "instructions"
+            instructions.mkdir()
+            sft = [{"prompt": f"what did the {color} {animal} find?", "response": "a little house.",
+                    "category": "reading", "source_group_id": animal}
+                   for color, animal in (("blue", "fox"), ("red", "squirrel")) for _ in range(2)]
+            preferences = [{"prompt": f"what did the {color} {animal} find?", "chosen": "a little house.",
+                            "rejected": "a wooden box.", "category": "reading", "source_group_id": animal}
+                           for color, animal in (("blue", "fox"), ("red", "squirrel"))]
+            evaluation = [{"prompt": f"what did the {color} {animal} find?", "chosen": "a little house.",
+                           "rejected": "a wooden box.", "category": "reading", "source_group_id": animal}
+                          for color, animal in (("blue", "wolf"), ("red", "hedgehog"))]
+            for name, rows in (("sft", sft), ("preferences", preferences), ("evaluation", evaluation)):
+                (instructions / f"{name}.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            post = root / "post"
+            report = run("posttrain", full / "checkpoint", instructions, post, "--sft-epochs", "1",
+                         "--dpo-epochs", "1", "--batch-size", "2", "--sft-learning-rate", "0.003",
+                         "--dpo-learning-rate", "0.0001", "--eval-generate-tokens", "4")
+            self.assertTrue(report["complete"])
+            self.assertEqual(report["stages"]["sft"]["step"], 1)
+            self.assertEqual(report["stages"]["dpo"]["step"], 1)
+            self.assertEqual(report["stages"]["dpo"]["evaluation"]["overall"]["pairs"], 2)
+            chat = run("generate", post / "dpo" / "checkpoint", "what did the blue wolf find?",
+                       "--max-new-tokens", "4")
+            self.assertEqual(chat["mode"], "chat")
+            self.assertEqual(chat["stage"], "dpo")
+            self.assertEqual(chat["checkpoint_digest"], report["stages"]["dpo"]["digest"])
+            self.assertIn(chat["finish_reason"], ("eos", "length"))

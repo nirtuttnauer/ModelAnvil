@@ -1,19 +1,22 @@
 """Preference, reward model, RLHF, and verifier RL alignment module (WP-11 / TECH-018-019)."""
 from .preferences import PreferencePair, PreferenceDataset, build_preference_dataset_from_records
-from .dpo import DPOEngine
-from .reward_model import RewardModelEngine
-from .rlhf import RLHFOrchestrator
-from .verifier import VerifierEngine
-from .release_gate import evaluate_alignment_release_gate, AlignmentReleaseGateResult
 
-__all__ = [
-    "PreferencePair",
-    "PreferenceDataset",
-    "build_preference_dataset_from_records",
-    "DPOEngine",
-    "RewardModelEngine",
-    "RLHFOrchestrator",
-    "VerifierEngine",
-    "evaluate_alignment_release_gate",
-    "AlignmentReleaseGateResult",
-]
+# The standalone PyTorch workers use the pure preference helpers without
+# loading Django's model registry. Keep the original public engine imports.
+_ENGINES = {
+    "DPOEngine": "dpo", "RewardModelEngine": "reward_model", "RLHFOrchestrator": "rlhf",
+    "VerifierEngine": "verifier", "evaluate_alignment_release_gate": "release_gate",
+    "AlignmentReleaseGateResult": "release_gate",
+}
+
+
+def __getattr__(name):
+    from importlib import import_module
+    if name not in _ENGINES:
+        raise AttributeError(name)
+    value = getattr(import_module(f".{_ENGINES[name]}", __name__), name)
+    globals()[name] = value
+    return value
+
+
+__all__ = ["PreferencePair", "PreferenceDataset", "build_preference_dataset_from_records", *_ENGINES]

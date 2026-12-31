@@ -37,7 +37,7 @@ OPTIMIZER_BYTES_PER_PARAM = 12  # FP32 master weight + two AdamW moments
 GRAD_BYTES_PER_PARAM = 4  # FP32 gradient copy
 
 TRAINING_KEYS = {
-    "tokens", "unique_tokens", "sequence_length", "micro_batch_size", "gradient_accumulation_steps",
+    "post_training", "tokens", "unique_tokens", "sequence_length", "micro_batch_size", "gradient_accumulation_steps",
     "precision", "zero_stage", "activation_checkpointing", "parallel", "mfu", "checkpoint_every_steps",
     "checkpoint_retention", "checkpoint_write_gbps", "checkpoint_every_minutes", "tokens_per_active_param",
 }
@@ -62,6 +62,26 @@ def _bool(value: Any, name: str) -> bool:
     if type(value) is not bool:
         raise ValueError(f"{name} must be true or false.")
     return value
+
+
+POST_DEFAULTS = {
+    "sft_epochs": 2, "dpo_epochs": 1, "sft_learning_rate": 2e-5, "dpo_learning_rate": 1e-6,
+    "beta": 0.1, "batch_size": 1,
+}
+
+
+def normalize_post_training(raw: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(raw, dict) or set(raw) - POST_DEFAULTS.keys():
+        raise ValueError(f"post_training must be an object with only {', '.join(POST_DEFAULTS)}.")
+    values = {**POST_DEFAULTS, **raw}
+    return {
+        "sft_epochs": _int(values["sft_epochs"], "sft_epochs", 1, 1000),
+        "dpo_epochs": _int(values["dpo_epochs"], "dpo_epochs", 1, 1000),
+        "sft_learning_rate": _number(values["sft_learning_rate"], "sft_learning_rate", 1e-10, 1),
+        "dpo_learning_rate": _number(values["dpo_learning_rate"], "dpo_learning_rate", 1e-10, 1),
+        "beta": _number(values["beta"], "beta", 1e-6, 100),
+        "batch_size": _int(values["batch_size"], "batch_size", 1, 4096),
+    }
 
 
 def normalize_training(raw: dict[str, Any], spec: ModelSpec) -> dict[str, Any]:
@@ -105,6 +125,7 @@ def normalize_training(raw: dict[str, Any], spec: ModelSpec) -> dict[str, Any]:
             raise ValueError(f"Unknown parallel fields: {', '.join(sorted(unknown))}.")
         parallel = {key: _int(value, f"parallel.{key}", 1, 1024) for key, value in parallel.items()}
     return {
+        "post_training": normalize_post_training(raw.get("post_training", {})),
         "tokens": tokens, "unique_tokens": unique, "sequence_length": sequence, "micro_batch_size": micro,
         "gradient_accumulation_steps": accum, "precision": precision, "zero_stage": zero,
         "activation_checkpointing": checkpointing, "parallel": parallel, "mfu": mfu,

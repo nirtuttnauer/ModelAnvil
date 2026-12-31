@@ -813,9 +813,10 @@ def launch_bundle(plan: dict[str, Any], *, job_name: str = "frontier-run",
         files["README.md"] += (
             "\n## Train from random weights\n\n"
             "Run `bash pretrain.sh inspect` in a ModelAnvil checkout with requirements.gpu.txt installed. "
-            "For a separate tiny CPU run on synthetic stories use `bash pretrain.sh demo output/tiny-demo`. "
+            "For a separate tiny CPU run on synthetic stories, instruction tuning and preference alignment use "
+            "`bash pretrain.sh demo output/tiny-demo`. "
             "The script includes the architecture and instructions for tokenizer and corpus preparation, "
-            "training, recovery and generation. Start with a short run using `--stop-after`. "
+            "training, instruction tuning, DPO alignment, recovery and generation. Start with a short run using `--stop-after`. "
             "The cluster memory and timing estimates require hardware validation.\n"
         )
     if plan.get("parallel"):

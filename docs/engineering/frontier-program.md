@@ -19,6 +19,8 @@ scratch** tab (`web/src/components/training/FrontierTraining.tsx`, backed by
 media presets, architecture patterns, capacity, saved plans, bundles and custom runners.
 The From-scratch model picker includes the media presets, and the tokens input is
 disabled for media presets because media plans take samples and use the preset default.
+Supported scratch plans also export tokenizer and corpus preparation, FSDP2
+pretraining, SFT instruction tuning, DPO preference alignment and chat generation.
 
 Background research is in [LLM architectures as of December 2026](llm-architecture-research-2026-12.md)
 and [GPU vendors and training runtimes for LLM pretraining (December 2026)](gpu-vendor-research-2026-12.md).
@@ -33,10 +35,10 @@ file is available from a saved plan. Unsupported layouts return a null
 `bundle.scratch.entrypoint` and explanations in `bundle.scratch.reasons`.
 
 Download the script. It embeds the architecture, world size, token budget in
-steps, batch settings, activation checkpointing and checkpoint schedule. These
-commands use `pretrain.sh` as the local filename. Run the script from the root
-of a ModelAnvil checkout with a Python environment containing
-`requirements.gpu.txt` and a PyTorch build for your hardware.
+steps, batch settings, activation checkpointing, checkpoint schedule and
+post-training defaults. These commands use `pretrain.sh` as the local filename.
+Run the script from the root of a ModelAnvil checkout with a Python environment
+containing `requirements.gpu.txt` and a PyTorch build for your hardware.
 
 ```sh
 # Check module shapes on one machine without loading any training data or allocating weights.
@@ -53,20 +55,28 @@ bash pretrain.sh prepare tokenizer-sample.txt documents.jsonl /shared/corpus
 bash pretrain.sh train /shared/corpus/manifest.json /shared/trial --stop-after 1
 bash pretrain.sh train /shared/corpus/manifest.json /shared/trial --resume /shared/trial/checkpoint
 bash pretrain.sh generate /shared/trial/checkpoint "The blue fox" --max-new-tokens 32
+
+# Instruction tuning (SFT) then preference alignment (DPO) on a completed run.
+bash pretrain.sh posttrain /shared/trial/checkpoint /shared/instructions /shared/post
+bash pretrain.sh posttrain /shared/trial/checkpoint /shared/instructions /shared/post --resume
+bash pretrain.sh generate /shared/post/dpo/checkpoint "What did the orange fox find?" --max-new-tokens 32
 ```
 
-Use the same shared filesystem and worker count for training, restart and
-generation. Training and generation default to CUDA, one worker per configured
-GPU. For a **small** CPU test set `FRONTIER_DEVICE=cpu`. Choose a plan with more
-than one step for the restart example. A one-step trial still allocates the
-entire distributed model and optimizer. Start hardware testing on a reduced
-model before using the full target. The script does not rent machines.
+Use the same shared filesystem and worker count for training, restart,
+post-training and generation. Training and generation default to CUDA, one
+worker per configured GPU. For a **small** CPU test set `FRONTIER_DEVICE=cpu`.
+Choose a plan with more than one step for the restart example. A one-step trial
+still allocates the entire distributed model and optimizer. Start hardware
+testing on a reduced model before using the full target. The script does not
+rent machines.
 
 The `demo` command runs a two-worker CPU test from raw synthetic stories
-to a generated completion. Use a new directory. The sample and tokenizer,
-corpus, checkpoints, `run/metrics.json` and `generation.json` stay there.
-The small model learns a repeated sentence structure. This demonstrates the
-training workflow and tells us little about general language ability.
+through pretraining, instruction tuning, DPO preference alignment and a chat
+reply. Use a new directory. The sample and tokenizer, corpus, instruction data,
+checkpoints, `run/metrics.json`, `generation.json`, `posttraining.json` and
+`chat.json` stay there. The small model learns a repeated sentence structure
+and a narrow question-answer pattern. This demonstrates the training and
+post-training workflow and tells us little about general language ability.
 You can also run `python scripts/demo_frontier_scratch.py output/tiny-demo`
 directly from the checkout.
 
@@ -132,10 +142,41 @@ With the CPU override, the GPU estimates do not describe the actual run.
   original step target, seed, batch, optimizer settings, model, worker count and
   corpus. Offline resharding for the older flat `fsdp` format does not apply
   to `fsdp2`. Each format has its own loader.
+- `posttrain` loads a completed FSDP2 pretraining checkpoint and runs two
+  stages on the same workers. The data directory holds exactly one `sft.jsonl`,
+  one `preferences.jsonl` (or a `modelanvil.preference-pairs.v1` `.json`
+  export) and one `evaluation.jsonl` (or `.json`). Rows accept `prompt` or
+  `instruction` with `response` or `output`, or a `messages` list; preference
+  and evaluation rows add `chosen` and `rejected`. Optional `system`,
+  `category` and `source_group_id` fields are supported. Every role begins with
+  BOS and ends with EOS, tokenization never merges across role boundaries, and
+  only assistant answer tokens (including EOS) are supervised. Evaluation rows
+  whose prompt or source group overlaps training are rejected, and overlong
+  rows fail instead of being truncated.
+  SFT trains on assistant demonstrations. DPO then scores preference pairs with
+  the frozen SFT weights before any DPO update, caches the two reference
+  log-probabilities per pair on the owning rank, and minimizes the DPO
+  objective. Both stages use AdamW, gradient clipping, a deterministic
+  rank-stride epoch order and checksummed FSDP2 model/optimizer checkpoints.
+  `--stop-after` counts absolute steps across SFT then DPO, `--until sft` stops
+  after instruction tuning, and `--resume` continues from the last committed
+  stage checkpoint. `--sft-epochs`, `--dpo-epochs`, both learning rates,
+  `--beta` and `--batch-size` default from the plan and can be overridden on
+  the command line. A plan request can set those defaults in
+  `training.post_training`.
+  Rank 0 writes `report.json` with held-out preference accuracy, log-probability
+  margin and chosen NLL per token by category for the pretrain, SFT and DPO
+  checkpoints. `--eval-generate-tokens` also scores greedy answers for exact
+  match and truncation. `regressions_vs_sft` lists categories where DPO lowers
+  preference accuracy or exact match, or raises chosen NLL. The report is not a
+  safety or capability evaluation.
 - `generate` loads just the trained weights and the checkpoint tokenizer. It
   produces a greedy continuation on the same layout, recomputing the prefix for
-  each token. This tests the pretrained model. Instruction tuning, alignment,
-  safety evaluation and production serving are separate work.
+  each token. Checkpoints with a chat template use chat formatting
+  automatically: `--raw` forces plain continuation, `--chat` forces chat
+  formatting, and `--system` plus `--history-file` add a system message or prior
+  turns. Output includes `mode`, `stage` and `finish_reason` (`eos` or
+  `length`). This is a workflow check, not production serving.
 
 ### Interpreting a large plan
 
@@ -182,6 +223,13 @@ training stack. These pieces are not built yet or remain partial:
 - elastic multi-node recovery and async checkpointing are not built (same-layout
   sharded resume is verified bit-exact on CPU, and offline DDP/FSDP/TP/PP checkpoint
   resharding across world/layout sizes is implemented and tested);
+- post-training is partial: SFT and DPO run on sharded FSDP2 scratch checkpoints
+  with masked assistant-only loss, held-out preference metrics, greedy answer
+  checks, chat generation and bit-exact resume, demonstrated on small CPU models.
+  Full-scale GPU post-training, reward-model RLHF, verifier RL, reject sampling,
+  RLHF safety gates and production serving are not built. DPO can trade off held-out
+  likelihood or exact match; the report records those regressions rather than hiding
+  them;
 - frontier-scale evaluation, safety and red-teaming;
 - generative-media training is partial: bounded CPU/NumPy rectified-flow pilots train
   tiny MLP velocity fields from scratch on 4-16 px PPM images, 64-512 sample mono 16-bit
@@ -479,6 +527,15 @@ resuming after a step-2 checkpoint matched full-run losses; tied 4-expert MoE
 `4.632426` vs `4.63394` validation); non-divisible cp*tp world size was refused.
 `test_corpus_shards.py` (7 tests) runs without torch;
 `test_distributed_runtime.py` (23 tests) runs when PyTorch is installed.
+Post-training evidence: on the 123,712-parameter two-process CPU demo (2 layers, 8
+experts), SFT over 120 synthetic demonstrations raised held-out preference accuracy
+from 0.667 to 1.0 and exact-match greedy answers from 0/48 to 48/48; one DPO epoch
+over 72 preference pairs increased mean log-probability margin from 37.98 to 40.20
+with exact match 48/48, and the report flagged the small chosen-NLL increase.
+Interrupted SFT and DPO runs resumed to identical weights and AdamW state, and chat
+generation answered a held-out question from the DPO checkpoint. `test_post_training.py`
+(7 tests) covers chat formatting, leakage and schema checks, settings validation and
+a two-process CPU SFT/DPO run; the runtime test is skipped without PyTorch.
 
 ### Bounded BPE tokenizer training and tokenized corpora
 
@@ -1978,7 +2035,7 @@ runtime uses. Files:
 
 | File | When | What it is |
 | --- | --- | --- |
-| `pretrain.sh` | supported, feasible FSDP2 recipes | Run inspect, prepare, train and generate from a checkout |
+| `pretrain.sh` | supported, feasible FSDP2 recipes | Run inspect, prepare, train, post-train (SFT then DPO) and generate from a checkout |
 | `frontier-plan.json` | always | The complete computed plan |
 | `model-config.json` | always | The neutral architecture document (`training_config`) |
 | `render-blueprint.yaml` | always | Optional Render blueprint for hosting the control plane (server and database), not GPUs |
@@ -2283,7 +2340,7 @@ From `modelanvil/runners/training/frontier/readiness.py`:
 | Stage id | Name | State | Blocks execution? | What is missing |
 | --- | --- | --- | --- | --- |
 | `scaling_planning` | Architecture arithmetic and cluster scaling planner | implemented | no | Dense, MoE, MLA, sliding-window, linear hybrid, interleaved MoE, norms, sinks and MTP counts plus sizing, capacity and distributed planning exist; arithmetic is approximate and not a substitute for a measured run |
-| `launch_bundles` | Rented and own-cluster launch bundle export | implemented | no | Supported FSDP2 plans include pretrain.sh to inspect, prepare data, train, resume and generate on your machines. Provider jobs remain templates. No infrastructure is provisioned during export. |
+| `launch_bundles` | Rented and own-cluster launch bundle export | implemented | no | Supported FSDP2 plans include pretrain.sh to inspect, prepare data, train, instruction-tune, preference-align, resume and generate on your machines. Provider jobs remain templates. No infrastructure is provisioned during export. |
 | `custom_runners` | Custom runner registry for an owned cluster | implemented | no | Stores a command template (project or tenant-wide) and fills it from a plan; does not execute it; secret variables are names only |
 | `scratch_pilot_pretraining` | From-scratch pretraining pilot (bounded CPU reference) | implemented | no | Real random init, tokenized text windows, AdamW training, bit-exact checkpoint resume and verified export for at most 4 layers / 32 hidden / 64 context / 1,000 steps; single process only |
 | `architecture_registry` | From-scratch model instantiation for planned frontier architectures | partial | yes | Distributed runtime instantiates dense GQA/MQA/MHA and MoE (routed + shared, first-dense/interleaved) with random init; MLA, linear hybrids, sliding window, per-layer inventories, MTP/encoder/Engram buckets and media transformers are not instantiated yet |
@@ -2291,7 +2348,7 @@ From `modelanvil/runners/training/frontier/readiness.py`:
 | `corpus_pipeline` | Trillion-token corpus pipeline | partial | yes | Weighted JSONL sources, quality filters, a temporary SQLite exact and MinHash index, streamed shards, distributed checksums and bounded memory mapping are available. Preparation is single-process. Trillion-token throughput, distributed ingestion, prefetching and benchmark decontamination remain unverified. |
 | `distributed_pretraining` | Multi-node distributed pretraining trainer | partial | yes | The PyTorch trainer starts from random weights. FSDP2 initializes rank-local shards, gathers decoder blocks and groups of experts, recomputes activations and chunks the output loss. DDP, flat FSDP, tensor, pipeline, context and expert parallel reference paths remain available. Small CPU runs are tested. GPU clusters, combinations of FSDP2 with other axes and frontier throughput remain unverified. |
 | `pretraining_recovery` | Multi-node distributed checkpointing and recovery | partial | yes | FSDP2 writes checksummed Safetensors weights and AdamW shards, tokenizer and atomic generation metadata. Recovery and greedy generation use the original worker count. CPU recovery matches uninterrupted training. Offline conversion covers the older flat FSDP, DDP, tensor and standalone pipeline checkpoints. Online elastic recovery and asynchronous saves remain open. |
-| `post_training` | Frontier post-training (SFT, preference optimization, RL) | partial | yes | Bounded CPU/Apple alignment recipes exist for small models; none qualified at frontier scale |
+| `post_training` | Frontier post-training (SFT, preference optimization, RL) | partial | yes | Scratch FSDP2 checkpoints support SFT on assistant demonstrations and DPO on preference pairs with held-out evaluation, greedy answer checks, recovery and chat generation. Bounded CPU/Apple alignment recipes remain for small models. Small CPU runs are tested; frontier-scale GPU runs, reward-model RLHF, verifier RL and safety evaluation are not qualified |
 | `frontier_evaluation` | Frontier-scale evaluation, safety and red-teaming | partial | yes | Small task-model comparison reports exist; no broad foundation-model suite |
 | `generative_media_training` | Generative media training (image, video and music models) | partial | yes | Bounded CPU/NumPy rectified-flow image (4-16 px P6 PPM), audio/music waveform (64-512 sample mono 16-bit WAV, 4-48 kHz) and video (2-8 frames, 4-8 px PPM frame stacks) pilots with MLP velocity fields, exact gradients, AdamW, digest checkpoints with bit-exact resume, Euler PPM/WAV/frame samples, CLI and API, plus image/video/music planning envelopes; no VAE/latent space, DiT/conv/transformer backbone, temporal motion modeling, text/editing or audio conditioning, codec/latent music model, real datasets/evaluators, real video codecs/long video, or GPU-scale media training |
 | `cluster_provisioning` | Live cluster provisioning from this server | partial | no | Compute connectors rent single-node workers through connectors; frontier plans export jobs to apply yourself |
@@ -2311,12 +2368,14 @@ DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test model
 DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $PY manage.py test modelanvil.api.test_api_reference modelanvil.api.test_openapi modelanvil.api.test_openapi_envelope
 ```
 
-With the PyTorch environment active, also run the distributed and workflow tests.
-The workflow test builds the 80-layer graph on the meta device and exercises a
-two-process script, including recovery, generation and corrupted checkpoint refusal.
+With the PyTorch environment active, also run the distributed, post-training and
+workflow tests. The workflow test builds the 80-layer graph on the meta device and
+exercises a two-process script, including recovery, post-training, generation and
+corrupted checkpoint refusal.
 
 ```sh
 python manage.py test modelanvil.runners.training.frontier.test_distributed_runtime \
+  modelanvil.runners.training.frontier.test_post_training \
   modelanvil.runners.training.frontier.test_scratch_workflow
 ```
 

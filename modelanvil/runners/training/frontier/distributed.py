@@ -487,10 +487,11 @@ class GPT(nn.Module):
                 found.append(module.weight)
         return found
 
-    def _loss_sum(self, hidden, targets):
-        return F.cross_entropy(self.lm_head(hidden).float(), targets, reduction="sum")
+    def _token_losses(self, hidden, targets):
+        return F.cross_entropy(self.lm_head(hidden).float(), targets, reduction="none", ignore_index=-100)
 
-    def forward(self, tokens: torch.Tensor, targets: torch.Tensor | None = None, *, last_only: bool = False):
+    def forward(self, tokens: torch.Tensor, targets: torch.Tensor | None = None, *, last_only: bool = False,
+                sequence_logps: bool = False, last_positions: torch.Tensor | None = None):
         _, steps = tokens.shape
         x = self.wte(tokens)
         if self.cp_size > 1:
@@ -507,6 +508,9 @@ class GPT(nn.Module):
                 x, extra = layer(x, cos, sin)
             if extra is not None:
                 auxiliary = auxiliary + extra
+        if last_positions is not None:
+            # Right-padded prompts in a held-out batch end at different columns.
+            x = x[torch.arange(x.shape[0], device=x.device), last_positions].unsqueeze(1)
         hidden = self.norm(x[:, -1:] if last_only else x)
         if targets is None:
             return self.lm_head(hidden), auxiliary
@@ -514,14 +518,19 @@ class GPT(nn.Module):
         # [micro-batch, sequence, vocabulary] activation across chunks.
         rows = hidden.flatten(0, 1)
         labels = targets.flatten()
-        total = rows.new_zeros((), dtype=torch.float32)
+        losses = []
         for start in range(0, labels.numel(), LOSS_CHUNK_TOKENS):
             part = slice(start, start + LOSS_CHUNK_TOKENS)
             if self.training and labels.numel() > LOSS_CHUNK_TOKENS:
-                total = total + checkpoint(self._loss_sum, rows[part], labels[part], use_reentrant=False)
+                chunk = checkpoint(self._token_losses, rows[part], labels[part], use_reentrant=False)
             else:
-                total = total + self._loss_sum(rows[part], labels[part])
-        return total / labels.numel(), auxiliary
+                chunk = self._token_losses(rows[part], labels[part])
+            losses.append(chunk)
+        # The large vocabulary projection stays chunked for paired responses
+        # too. Only one scalar per target survives until the final reduction.
+        if sequence_logps:
+            return -torch.cat(losses).view_as(targets).sum(dim=1), auxiliary
+        return sum(chunk.sum() for chunk in losses) / labels.numel(), auxiliary
 
     def parameter_count(self) -> int:
         if self.tp_size == 1:
