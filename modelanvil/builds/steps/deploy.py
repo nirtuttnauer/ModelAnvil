@@ -49,22 +49,18 @@ def _serving(build, name):
     return served is not None and str(served.model_version.model_version_id) == build.result['trained_model']
 
 
-def use_anyway(build, *, actor):
+def use_anyway(build, *, caller):
     """Serve a finished build that was held back, because a person chose to. The outcome stays on record."""
-    from modelanvil.runners import deployments
-    from modelanvil.runners.capabilities import model_capabilities
+    from modelanvil.runners.go_live import go_live
     from modelanvil.runners.models import ModelVersion
     outcome = (verdicts.evaluation_of(build) or {}).get('outcome')
     version = ModelVersion.all_objects.select_related('model').filter(
         tenant_id=build.tenant_id, model_version_id=build.result.get('trained_model')).first()
     if version is None:
         raise ValueError('The trained model is no longer in this project.')
-    chat = model_capabilities(version)['chat']
-    if not chat['eligible']:
-        raise ValueError(f'This model cannot answer chat requests yet: {chat["reason"]}')
     name = homes.serving_name(build.model)
-    item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=name, version=version, actor=actor,
-                                 unproven=outcome if outcome != BETTER else '', **asking.request_settings(build.test_cases))
+    item, _ = go_live(caller, project=build.project, name=name, version=version, build=build, record={'outcome': outcome},
+                      **asking.request_settings(build.test_cases))
     build.result = {**build.result, 'deployment': name, 'used_anyway': outcome}
     progress.mark(build, 'deploy', 'done', f'Serving as "{name}" because a person chose to. Blind test: {verdicts.OUTCOME_WORDS[outcome].lower()}.')
     build.save(update_fields=['result', 'steps', 'updated_at'])

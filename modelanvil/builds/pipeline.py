@@ -567,6 +567,7 @@ def advance(build_pk, *, heavy=True):
         if step == build.step:
             build.status = 'running'
         keys.extend_key(build)
+        needs.wait_for_drive(build, step)
         # The teacher and the scored models answer many questions in a row, so they stay loaded for the step.
         # Whatever a step asks for, only the connected model the person chose can be reached from here.
         with only_target(teachers.allowed_target(build), sent.recorder(build)), keep_loaded() if kind.heavy else nullcontext():
@@ -588,6 +589,10 @@ def advance(build_pk, *, heavy=True):
             paused = True
             build.refresh_from_db()
             progress.pause(build, step, f'Waiting for disk space: the disk is full. {needs.FREE_UP} The build then carries on by itself.')
+        elif not stopped and needs.files_away():
+            paused = True
+            build.refresh_from_db()
+            progress.pause(build, step, 'Waiting for the drive with your model files. The build then carries on by itself.')
         elif not stopped:
             # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
             if isinstance(exc, (StepError, ToolError)):

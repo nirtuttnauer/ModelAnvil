@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import timedelta
 from pathlib import Path
 from django.utils import timezone
 from django.db import transaction
@@ -241,6 +242,20 @@ class TrainingRunViewSet(TenantScopedViewSet):
         except (ValueError, TypeError, KeyError) as exc:
             raise serializers.ValidationError({'comparison': str(exc)}) from exc
         return Response(EvaluationRunSerializer(evaluation, context={'request': request}).data, status=201 if created else 200)
+
+    @action(detail=True, methods=['get'], url_path='inside')
+    def inside(self, request, run_id=None):
+        """What the run measured inside the model so far. ``since``, the last answer's cursor, leaves out what was sent."""
+        run = self.get_object()
+        rows = run.insights.order_by('updated_at')
+        cursor = request.query_params.get('since') or None
+        if cursor:
+            # Two workers can save out of order, so the last moments are sent twice and the reader keeps one of each.
+            rows = rows.filter(updated_at__gte=serializers.DateTimeField().run_validation(cursor) - timedelta(seconds=2))
+        rows = list(rows)
+        return Response({'run_id': str(run.run_id), 'status': run.status, 'current_step': run.current_step, 'total_steps': run.total_steps,
+                         'cursor': rows[-1].updated_at if rows else cursor,
+                         'rows': [{'kind': r.kind, 'step': r.step, **r.payload} for r in rows]})
 
     @action(detail=False, methods=['get'], url_path='runtime-contract')
     def runtime_contract(self, request):

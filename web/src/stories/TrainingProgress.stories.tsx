@@ -3,6 +3,8 @@ import { http, HttpResponse } from 'msw';
 import { expect, userEvent, within, waitFor } from 'storybook/test';
 import screens from './Screens.stories';
 import { mlResponses } from './ml-fixtures';
+// What a real training of a very small model measured (6 layers, 300 steps on a processor), with fewer of its layer rows.
+import insideRun from './inside-run.json';
 
 const runId = '30000000-0000-4000-8000-000000000004';
 const meta = {
@@ -15,11 +17,12 @@ const meta = {
     const state = context.parameters.progressState;
     const started = Date.now() - 60000;
     context.msw.use(
+      ...(state === 'inside' ? [http.get('/api/v1/training-runs/:id/inside/', () => HttpResponse.json(insideRun))] : []),
       http.get('/api/v1/dataset-revisions/', () => HttpResponse.json({ results: mlResponses['/api/v1/dataset-revisions/'], next: null })),
       http.get('/api/v1/training-runs/', () => {
         reads++;
         if (state === 'interrupted' && reads === 2) return HttpResponse.json({ detail: 'Demo connection interrupted' }, { status: 503 });
-        const step = state === 'live' ? Math.min(80, 20 + 10 * (reads - 1)) : ['completed', 'small-loss', 'smarter'].includes(state) ? 80 : state === 'queued' ? 0 : 20;
+        const step = state === 'live' ? Math.min(80, 20 + 10 * (reads - 1)) : ['completed', 'small-loss', 'smarter', 'inside'].includes(state) ? 80 : state === 'queued' ? 0 : 20;
         const pending = state === 'queued', stopped = state === 'failed' || state === 'cancelled';
         const status = step === 80 ? 'completed' : pending ? 'pending' : stopped ? state : 'running';
         const metrics = state === 'missing' ? [] : Array.from({ length: Math.floor(step / 10) }, (_, i) => ({
@@ -81,6 +84,17 @@ export const Smarter: Story = { parameters: { progressState: 'smarter' }, play: 
   const canvas = within(canvasElement);
   await waitFor(async () => expect(await canvas.findByText('Your model learned your examples')).toBeVisible());
   await expect(canvas.getByText('38% lower loss')).toBeVisible();
+  canvasElement.dataset.demoVerified = 'passed';
+} };
+/** What the run measured inside the model: the landscape with the gradient, the way down it, and the layers. */
+export const InsideTheModel: Story = { parameters: { progressState: 'inside' }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await waitFor(async () => expect(await canvas.findByText('It is learning something that holds for new examples too.')).toBeVisible());
+  await expect(canvas.getByRole('img', { name: /^Landscape of the error around the model/ })).toBeVisible();
+  await userEvent.click(canvas.getByRole('button', { name: 'From above' }));
+  await expect(canvas.getByRole('button', { name: 'From the side' })).toBeVisible();
+  await userEvent.click(canvas.getByRole('button', { name: 'Movement' }));
+  await expect(canvas.getByText(/^How far the step moved each layer/)).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
 } };
 export const Failed: Story = { parameters: { progressState: 'failed' }, play: check('Run stopped') };

@@ -8,6 +8,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -371,6 +372,44 @@ class StarterModelTests(TestCase):
             call_command('run_managed_training', stdout=StringIO())
         self.assertEqual(calls, ['waited', 'waited', 'downloaded', 'waited'])
         self.assertEqual(LocalTrainingHost.objects.get().status, 'offline')
+
+    def test_a_heartbeat_at_the_moment_the_service_is_ready_does_not_say_starting(self):
+        from modelanvil.runners.management.commands import run_managed_training as service
+        beats, saving, seen = [], [], []
+
+        class Lock:
+            def __enter__(self): saving.append(True)
+
+            def __exit__(self, *_):
+                saving.clear()
+                if beats and beats[0] == 'due':
+                    beat()
+
+        def beat():
+            """The heartbeat gets its turn, once. It has to wait while the lock is held."""
+            beats[:] = ['due' if saving else 'done']
+            if not saving:
+                threads.Event.return_value.is_set.side_effect = [False, True]
+                threads.Thread.call_args.kwargs['target']()
+
+        def right_after_ready(execute, sql, params, many, context):
+            result = execute(sql, params, many, context)
+            if not beats and sql.startswith('UPDATE') and 'ready' in (params or ()):
+                beat()
+            return result
+
+        def stop(_seconds):
+            seen.append(LocalTrainingHost.objects.get().status)
+            raise KeyboardInterrupt
+        with tempfile.TemporaryDirectory() as root, override_settings(MODELANVIL={**settings.MODELANVIL, 'artifact_root': root}), \
+             patch.object(service, 'threading') as threads, patch.object(service.signal, 'signal'), patch.object(service, 'close_old_connections'), \
+             patch.object(hf_runtime, 'require_packages'), patch.object(hf_runtime, 'observed_device', return_value={'device': {'id': 'mps:0'}}), \
+             patch.object(service, 'total_memory_bytes', return_value=16 * 1024**3), patch.object(service, 'starter_model_missing', return_value=False), \
+             patch.object(service, 'verified_model_directory'), patch.object(service.time, 'sleep', side_effect=stop), \
+             connection.execute_wrapper(right_after_ready):
+            threads.Lock = Lock
+            call_command('run_managed_training', stdout=StringIO())
+        self.assertEqual((beats, seen), (['done'], ['ready']))
 
 
 class ManagedAdmissionTests(TestCase):

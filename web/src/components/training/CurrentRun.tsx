@@ -4,6 +4,7 @@ import { ModelExport } from '../models/ModelExport';
 import { TrainingRunProgress } from './TrainingRunProgress';
 import { RunDetailsPanel } from './RunDetailsPanel';
 import { GpuTelemetry } from './GpuTelemetry';
+import { InsideTraining } from './InsideTraining';
 import { evaluationHash } from '../../api/improvement';
 import { trainingLossSeries } from '../../api/training-progress';
 import type { ModelVersion, Tokenizer, TrainingRun } from '../../api/training';
@@ -49,6 +50,7 @@ export function CurrentRun({ run, label, refreshedAt, progressError, onRefresh, 
     </Notice>}
     {run.status === 'completed' && <ModelExport key={`export-${run.run_id}`} runId={run.run_id} options={run.export_options || []} token={token} evidence={run.execution_evidence} checkpointStep={summary?.selected_step ?? run.total_steps} synthetic={run.runtime?.execution_mode === 'simulation'} />}
     {run.status === 'completed' && !/^modelanvil\.(smolvlm-|speecht5-)/.test(runtimePin) && <Disclosure summary={t('train.current.decide')} variant="card" open={decisionOpen} onToggle={event => setDecisionOpen(event.currentTarget.open)}>{decisionOpen && <GuidedDecision key={`${token}:${run.run_id}`} token={token} runId={run.run_id} />}</Disclosure>}
+    <InsideTraining key={`inside-${run.run_id}`} token={token} runId={run.run_id} live={['pending', 'running'].includes(run.status)} />
     <Section title={t('train.current.lossTitle')} level={2} description={`${label} · ${run.execution_evidence?.level || t('train.current.unknownEvidence')} · ${t('train.current.recorded')}`}>
       {series.length ? <LineChart key={run.run_id} series={series} xLabel={t('train.current.step')} yLabel={t('train.current.loss')} /> : <ChartEmpty message={run.status === 'pending' ? t('train.current.queued') : t('train.current.noLoss')} />}
     </Section>

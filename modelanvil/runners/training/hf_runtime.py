@@ -28,6 +28,7 @@ from modelanvil.runners import disk_space
 from modelanvil.runners.training.runtime import digest, read_artifact, _locked_live_run, _finalize_worker_job
 from modelanvil.runners.training import early_stopping as stopping
 from modelanvil.runners.training import distillation as distillation_rules
+from modelanvil.runners.training.inside import Inside
 from modelanvil.runners.training.distillation import validate_spec as validate_distillation
 
 RUNTIME_ID = 'modelanvil.smollm2-gpu-sft.v1'
@@ -121,7 +122,7 @@ def runner_manifest():
 
 def build_digest():
     root = Path(__file__).parent
-    paths = [root / name for name in ['hf_runtime.py', 'runtime.py', 'executor.py', 'registry.py', 'admission.py', 'launch.py']]
+    paths = [root / name for name in ['hf_runtime.py', 'inside.py', 'runtime.py', 'executor.py', 'registry.py', 'admission.py', 'launch.py']]
     paths.extend(root.parents[1] / name for name in ('accelerators.py', 'device_admission.py', 'data/training_import.py', 'data/continued_corpus.py', 'jobs/models.py', 'runners/training/preflight_report.py'))
     return hashlib.sha256(b''.join(p.read_bytes() for p in paths)).hexdigest()
 
@@ -704,7 +705,7 @@ def training_sample_index(step, count, pins):
     return order[offset]
 
 
-def _run_update_step(model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step):
+def _run_update_step(model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step, inside):
     import torch
 
     ids = torch.tensor([sample['token_ids']], device=device, dtype=torch.long)
@@ -733,8 +734,10 @@ def _run_update_step(model, optimizer, trainable, sample, device, backend, teach
     if any(p.grad is not None for p in model.parameters() if not p.requires_grad):
         raise ValueError('Frozen base parameters unexpectedly acquired gradients.')
     grad_norm = torch.linalg.vector_norm(torch.stack([torch.linalg.vector_norm(p.grad.detach()) for p in trainable])).item()
+    inside.gradients(step)
     torch.nn.utils.clip_grad_norm_(trainable, 1.0)
     optimizer.step()
+    inside.moved(step, optimizer)
     with torch.no_grad():
         post_loss = model(input_ids=ids, labels=labels).loss.item()
     if not torch.isfinite(torch.tensor(post_loss)).item():
@@ -854,7 +857,7 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
     from modelanvil.runners.models import TrainingRun
 
     pins = run.hardware_config['pins']
-    model = optimizer = teacher = None
+    model = optimizer = teacher = inside = None
     trainable = []
     distill = pins.get('distillation')
     teacher_stage = contextlib.ExitStack()
@@ -891,6 +894,7 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                 if latest and latest.metrics.get('validation_loss_before_training') is not None
                 else validation_before
             )
+            inside = Inside(run, model, inputs['samples'], inputs['validation_samples'], device, alive=context.heartbeat)
             window = {'training_pairs': 0, 'cpu_seconds': 0.0, 'engine_wall_seconds': 0.0, 'updates': 0}
             backend = pins['accelerator']['device']['backend']
             for step in range(run.current_step + 1, run.total_steps + 1):
@@ -900,8 +904,9 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                     _check_corpus(run)
                 sample = inputs['samples'][training_sample_index(step, len(inputs['samples']), pins)]
                 metrics = _run_update_step(
-                    model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step,
+                    model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step, inside,
                 )
+                inside.after(step)
                 for key in ('training_pairs', 'cpu_seconds', 'engine_wall_seconds'):
                     window[key] += metrics[key]
                 window['updates'] += 1
@@ -947,7 +952,7 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
             optimizer.state.clear()
             optimizer.param_groups.clear()
         trainable.clear()
-        model = optimizer = teacher = None
+        model = optimizer = teacher = inside = None
         teacher_stage.close()
 
 

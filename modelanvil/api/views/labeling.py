@@ -148,7 +148,7 @@ def asking(request: Request, room: LabelRoom) -> suggesting.Ask:
     """Ask the room's model through the app's own chat, as this person: their role, the project's limits and its privacy rules apply."""
     from modelanvil.agent_access.dispatch import Dispatcher
     from modelanvil.agent_access.tools import Context, ToolError, _chat
-    from modelanvil.builds import asking as build_asking, teachers
+    from modelanvil.builds import asking as asks, teachers
     from modelanvil.runners.external_inference import only_target
 
     helper, tenant, project = room.helper, get_active_tenant(), get_active_project()
@@ -177,17 +177,17 @@ def asking(request: Request, room: LabelRoom) -> suggesting.Ask:
         try:
             with only_target(target):
                 if "device" not in place:
-                    place["device"] = None if far else build_asking.gpu_for(ctx, helper["model"])
+                    place["device"] = None if far else asks.gpu_for(ctx, helper["model"])
                 try:
                     reply = _chat(ctx, helper["model"], messages, max_tokens, 0, device=place["device"])
                 except ToolError as exc:
-                    if not place["device"] or build_asking.is_busy(exc) or not build_asking.GPU_REFUSED.search(f"{exc.message} {exc.details or ''}"):
+                    if not place["device"] or asks.is_busy(exc) or not asks.GPU_REFUSED.search(f"{exc.message} {exc.details or ''}"):
                         raise
                     place["device"] = None  # the graphics card can't run it, the processor can
                     reply = _chat(ctx, helper["model"], messages, max_tokens, 0)
                 return reply["reply"] or ""
         except ToolError as exc:
-            if build_asking.is_busy(exc):
+            if asks.is_busy(exc):
                 raise Busy from None
             if re.search(r"context|too long|too many tokens", f"{exc.message} {exc.details or ''}", re.IGNORECASE):
                 raise suggesting.TooLong from None

@@ -19,6 +19,7 @@ import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
+import { files } from './areas/files.ts';
 import { key } from './areas/key.ts';
 import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
@@ -37,6 +38,7 @@ import { picks } from './areas/picks.ts';
 import { register } from './areas/register.ts';
 import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
+import { inside } from './areas/inside.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
 export const de: Messages = {
@@ -390,6 +392,7 @@ export const de: Messages = {
   'fun.empty.logs': 'Alles ruhig in den Protokollen',
   'fun.empty.trainingRun': 'Noch nichts auf dem Amboss',
   ...column(training, 3),
+  ...column(inside, 3),
   ...column(workbench, 3),
   ...column(observe, 3),
   ...column(plugins, 3),
@@ -409,6 +412,7 @@ export const de: Messages = {
   ...column(report, 3),
   ...column(describe, 3), ...column(own, 3), ...column(improve, 3),
   ...column(backup, 3),
+  ...column(files, 3),
   ...column(key, 3),
   ...column(build, 3), ...column(built, 3), ...column(timeline, 3), ...column(use, 3),
   ...column(passport, 3),

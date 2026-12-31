@@ -291,6 +291,7 @@ TECHNICAL = {
     'runners.ToolApprovalRule': 'principal_id binding',
     'runners.TrafficCapture': 'model_ids',
     'runners.TrainingCheckpoint': 'state_digest weights_manifest',
+    'runners.TrainingInsight': 'payload',
     'runners.TrainingRun': 'dataset_manifest_digest',
 }
 

@@ -517,10 +517,11 @@ def main(argv: list[str] | None = None) -> None:
         run_service(args.service, args.device, args.pool_id, args.worker_name)
         return
 
-    from modelanvil import desktop_restore
+    from modelanvil import desktop_restore, file_location
 
     # A restored workspace takes its place now, before anything reads the secret key or opens the database.
     desktop_restore.apply(data_dir)
+    file_location.apply(data_dir)
     try:
         serve(data_dir, args.port, args.threads)
     except (Exception, SystemExit) as error:
@@ -538,7 +539,7 @@ def _setup(data_dir: Path) -> None:
 
 
 def serve(data_dir: Path, requested_port: int | None, threads: int) -> None:
-    from modelanvil import desktop_restore, desktop_runtime
+    from modelanvil import desktop_restore, desktop_runtime, file_location
 
     configure_environment(data_dir)
     _setup(data_dir)
@@ -571,6 +572,7 @@ def serve(data_dir: Path, requested_port: int | None, threads: int) -> None:
     server = create_server(application, host='127.0.0.1', port=port, threads=threads,
                            send_bytes=1, ident='ModelAnvil', clear_untrusted_proxy_headers=True)
     desktop_restore.started(data_dir)
+    file_location.remove_old_later(data_dir)
     from modelanvil.identity import browser_keys
 
     ticket = browser_keys.new_ticket(token)
