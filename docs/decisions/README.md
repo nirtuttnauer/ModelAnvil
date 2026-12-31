@@ -36,3 +36,5 @@ Each record should contain:
 - [005 One home for each model](005-one-home-for-each-model.md) — a parent record groups a model's builds, numbers its versions, and links its test and main deployment.
 
 - [006 One object for each build step](006-one-object-for-each-build-step.md) — every step of a model build behind one small interface, moved out of one large file without changing what builds do.
+
+- [007 Frontier foundation-model program](007-frontier-foundation-program.md) — planning, flavors, custom runners, bundles and capacity advice inside the existing training and compute apps, with secrets in `.env` and execution gated until the trainer exists.

@@ -22,6 +22,13 @@ from modelanvil.core.installation_secrets import django_secret, load_secret_file
 load_secret_files(os.environ, ('DJANGO_SECRET_KEY', 'MODELANVIL_SECRETS_KEY', 'MODELANVIL_OLD_SECRETS_KEYS', 'MODELANVIL_PASSPORT_SIGNING_KEY', 'DATABASE_PASSWORD', 'MODELANVIL_S3_SECRET_KEY', 'RABBITMQ_URL'))
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# A gitignored .env at the repository root holds local secrets (control plane and GPU
+# runtimes). Real environment variables win; tests skip it so a developer's .env cannot
+# change the test database or add credentials.
+from modelanvil.core.env_file import load_env_file  # noqa: E402
+
+if sys.argv[1:2] != ["test"]:
+    load_env_file(Path(os.environ.get("MODELANVIL_ENV_FILE") or BASE_DIR / ".env"))
 # Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
 # checkout; the desktop app points it at the per-user data folder because its bundled code is read-only.
 MODELANVIL_HOME = Path(os.environ.get("MODELANVIL_HOME") or BASE_DIR)

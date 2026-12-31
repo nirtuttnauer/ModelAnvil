@@ -22,6 +22,8 @@ It is for a person or a small team with a narrow job, such as sorting support me
 
 No examples yet? Describe the job in a sentence, and a teacher model writes the examples, some of which become a blind test. A build puts a model to work without asking only when you chose that before the start, and only when it clearly beats its base model on that test. This path arrives with version 0.3; until then, [run it from source](docs/engineering/developer-guide.md).
 
+[Train from scratch, tune instructions and align preferences](docs/engineering/frontier-program.md#train-a-language-model-from-scratch) (experimental).
+
 ### A real result
 
 <picture>
@@ -29,7 +31,7 @@ No examples yet? Describe the job in a sentence, and a teacher model writes the 
   <img src="docs/images/scorecard-top-light.png" alt="Scorecard: too few cases to tell. Trained model 8 of 9 right, base model 5 of 9." width="912">
 </picture>
 
-An early run, as the app shows it. The trained model got 8 of 9 blind cases right and its base model 5 of 9. Nine cases are too few to tell, and the app says so. A teacher model wrote this test. See the [whole scorecard](docs/images/scorecard-light.png) and [every case](docs/images/scorecard.json).
+The trained model got 8 of 9 blind cases right and its base model 5 of 9. Nine cases are too few to tell, and the app says so. A teacher model wrote this test. See the [whole scorecard](docs/images/scorecard-light.png) and [every case](docs/images/scorecard.json).
 
 ## Will it work on my computer?
 

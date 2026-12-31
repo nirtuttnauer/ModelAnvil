@@ -54,3 +54,7 @@ Name the reference GPU and two-node topology; select and pin training, inference
 - [Runpod and custom plugin setup](runpod-and-custom-plugins.md) documents opt-in provider control and trusted task execution; live provider/GPU qualification remains separate.
 
 The [continued-pretraining corpus contract](continued-pretraining.md) documents the bounded CPU mixture builder, inherited protected splits, exact recovery envelope, independent loss proxies and remaining streaming/hardware/customer gates.
+
+- [Frontier foundation-model program](frontier-program.md) covers from-scratch planning from small language models to a frontier envelope, plus generative image, video and music planning envelopes: model arithmetic, sizing, cluster plans, flavors, secrets, custom runners, capacity advice and launch bundles.
+- [LLM architectures as of December 2026](llm-architecture-research-2026-12.md) is the research reference behind the frontier architecture patterns and parameter/FLOP assumptions.
+- [GPU vendors and training runtimes for LLM pretraining (December 2026)](gpu-vendor-research-2026-12.md) is the research reference behind the accelerator catalog, runtime notes, prices and launch-template coverage.

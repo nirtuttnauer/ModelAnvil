@@ -6,7 +6,7 @@ import { useCanReview, useReviewOnly } from '../access/Access';
 import { LiveAvatar, LiveContext } from '../shell/live-context';
 import { people } from '../../api/live';
 import {
-  LABELING_EVENT, comment, decide, loadItem, loadItems, loadRoom, nextItem, ready, roomInHash, sendAnswer, startingAnswer, stepTogether, undecide,
+  LABELING_EVENT, answerWords, comment, decide, loadItem, loadItems, loadRoom, nextItem, ready, roomInHash, sendAnswer, startingAnswer, stepTogether, undecide,
   type Added, type Answer, type Item, type Room, type Round,
 } from '../../api/labeling';
 import { ApiRequestError, errorMessage } from '../../api/client';
@@ -128,6 +128,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
     void run(async () => {
       const fresh = await sendAnswer(token, from.item_id, value, size.current);
       setDraft(value);
+      if (from.is_check || fresh.is_check) { setItem(fresh); setSaid(t('label.answerSaved')); await refreshRoom(); return; }
       if (now.current.joined) { setItem(fresh); await here(); return; }
       if (!queue.current) { setItem(fresh); setSaid(t('label.answerSaved')); await refreshRoom(); return; }
       past.current.push(from.item_id);
@@ -198,7 +199,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
 
   // While the team talks, what everyone said comes first and the buttons to change an answer come after it.
   const talking = joined && round?.phase === 'talk';
-  const teamSaid = item && !hidden && item.answers.length > 0 && (seen ? <Card padded className="label-others"><h3>{t(isSettled ? 'label.teamAnswer' : 'label.whatTeamSaid')}</h3>
+  const teamSaid = item && !hidden && !item.is_check && item.answers.length > 0 && (seen ? <Card padded className="label-others"><h3>{t(isSettled ? 'label.teamAnswer' : 'label.whatTeamSaid')}</h3>
           {isSettled && item.final && <p className="label-final"><Check size={16} aria-hidden="true" /><AnswerText answer={item.final} room={room} item={item} />{item.settled_by && <small>{t('label.decidedBy', { name: item.settled_by })}</small>}</p>}
           {(item.answers.length > 1 || !item.mine) && <ul>{(isSettled ? item.answers : peers).map(one => <li key={one.person}><LiveAvatar peer={{ user: one.person, name: one.name }} size="sm" /><div><strong>{one.name}</strong>
             {one.value && <AnswerText answer={one.value} room={room} item={item} />}
@@ -247,7 +248,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
         <p className="label-question" dir="auto">{room.question}</p>
         <Stage key={item.item_id} item={item} labels={room.labels} label={label} marking={marking} marks={(theirs ?? draft).marks ?? (marking && item.final?.marks && !item.mine ? item.final.marks : [])} selected={theirs ? -1 : selected}
           readOnly={!mayLabel || !!theirs} pick={pick} onMarks={marks => setDraft({ marks })} onSelect={setSelected} onSize={value => { size.current = value; }} />
-        <p className="label-foot"><span>{t('label.itemNumber', { number: item.number })}{item.kind !== 'text' && item.name ? ` · ${item.name}` : ''}</span><Badge tone={item.state === 'talk' ? 'caution' : isSettled ? 'success' : 'neutral'}>{t(`label.state.${item.state}`)}</Badge></p>
+        <p className="label-foot"><span>{t('label.itemNumber', { number: item.number })}{item.kind !== 'text' && item.name ? ` · ${item.name}` : ''}</span>{item.is_check && <Badge tone="info">{t('label.check')}</Badge>}<Badge tone={item.state === 'talk' ? 'caution' : isSettled ? 'success' : 'neutral'}>{t(`label.state.${item.state}`)}</Badge></p>
       </div>
       <div className="label-side">
         {joined && round && <Card padded className="label-round"><h3>{t(round.phase === 'answer' ? 'label.everyoneAnswers' : isSettled ? 'label.youAgree' : 'label.timeToTalk')}</h3>
@@ -256,8 +257,12 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
             : <Button type="button" size={isSettled ? undefined : 'sm'} variant={isSettled ? 'primary' : 'secondary'} disabled={busy} onClick={() => void step('next')}>{t(isSettled ? 'label.nextItem' : 'label.leaveItem')}</Button>}</div></Card>}
         {talking && teamSaid}
         {mayLabel && <Card padded className="label-answer" aria-label={t('label.yourAnswer')}>
+          {item.is_check && !item.mine && <p className="label-hint">{t('label.checkHint')}</p>}
           {!item.mine && <SuggestedAnswer item={item} room={room} disabled={busy} onAccept={room.tool === 'choose' && !room.several ? submit : null} />}
           <AnswerPanel room={room} item={item} draft={draft} label={label} selected={selected} disabled={busy && room.tool === 'write'} onPick={choose} onDraft={setDraft} onSelect={setSelected} onSubmit={() => submit(draft)} />
+          {item.is_check && item.mine && item.check_result && <Notice tone={item.check_result.correct ? 'success' : 'error'} role="status" aria-live="polite">
+            {item.check_result.correct ? t('label.checkCorrect') : t('label.checkWrong', { answer: answerWords(item.check_result.expected) })}
+          </Notice>}
           <div className="label-actions">
             {(room.tool !== 'choose' || room.several) && <Button type="button" variant={canGoOn ? 'secondary' : 'primary'} disabled={busy || !ready(draft)} onClick={() => submit(draft)}><Check size={16} aria-hidden="true" />{t(marking && !draft.marks?.length ? 'label.nothingHere' : 'label.done')}</Button>}
             <Button type="button" variant="quiet" aria-pressed={!!draft.unsure} disabled={busy} onClick={() => { setDraft({ unsure: true }); submit({ unsure: true }); }}><CircleHelp size={16} aria-hidden="true" />{t('label.unsure')}</Button>

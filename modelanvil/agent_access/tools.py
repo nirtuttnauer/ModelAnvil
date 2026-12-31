@@ -554,6 +554,219 @@ def cancel_training_run(ctx, args):
 
 
 # ---------------------------------------------------------------------------
+# Frontier model creation: size, plan and save models from an SLM to a frontier MoE
+# ---------------------------------------------------------------------------
+def _reject_unknown(args: dict, allowed: tuple[str, ...]) -> None:
+    unknown = sorted(set(args) - set(allowed))
+    if unknown:
+        raise ToolError(f"Unknown arguments: {', '.join(unknown)}.")
+
+
+@tool("size_language_model", "Size a language model", TRAINING,
+      "Size a dense or mixture-of-experts decoder-only language model to a parameter target, from a small SLM (~135M) "
+      "to a frontier MoE (~1T). Returns the closest valid architecture (layers, hidden size, heads, expert counts, widths), "
+      "actual parameter counts, relative error and recommended tokens. Changes nothing: this is a planning architecture, not a trained model.",
+      {"target_parameters": {"type": "integer", "minimum": 10_000_000, "maximum": 5_000_000_000_000,
+                             "description": "Total parameter target, for example 135000000 or 7000000000."},
+       "kind": {"type": "string", "enum": ["dense", "moe"], "default": "dense", "description": "Use moe for a mixture-of-experts model."},
+       "vocab": {"type": "integer", "minimum": 256, "maximum": 2_000_000, "description": "Vocabulary size. Defaults by model size."},
+       "context": {"type": "integer", "minimum": 512, "maximum": 10_000_000, "description": "Maximum context length in tokens."},
+       "tied": {"type": "boolean", "description": "Tie input embeddings and the LM head."},
+       "gated": {"type": "boolean", "description": "Use a gated MLP (default true)."},
+       "head_dim": {"type": "integer", "enum": [64, 128, 256], "description": "Attention head dimension."},
+       "experts": {"type": "integer", "minimum": 2, "maximum": 4096, "description": "Routed experts for kind moe."},
+       "active_experts": {"type": "integer", "minimum": 1, "maximum": 4096,
+                          "description": "Experts used per token for kind moe. Give active_experts or active_fraction."},
+       "active_fraction": {"type": "number", "minimum": 0.005, "maximum": 1,
+                           "description": "Fraction of experts active per token for kind moe."}},
+      required=("target_parameters",), read_only=True, idempotent=True)
+def size_language_model(ctx, args):
+    _reject_unknown(args, ("target_parameters", "kind", "vocab", "context", "tied", "gated", "head_dim",
+                           "experts", "active_experts", "active_fraction"))
+    if "target_parameters" not in args:
+        raise ToolError("Give target_parameters, the total parameter count to size to.")
+    body = {key: args[key] for key in ("target_parameters", "kind", "vocab", "context", "tied", "gated", "head_dim",
+                                       "experts", "active_experts", "active_fraction") if key in args}
+    return compact(ctx.ok("POST", "/training-runs/frontier-size-model/", "Sizing the model", body=body))
+
+
+PLAN_SUMMARY_KEYS = ("feasible", "execution", "model", "media", "parallel", "memory", "compute", "checkpoints", "warnings", "advice")
+PLAN_INPUTS = ("flavor", "model", "training", "cluster", "runner_id")
+FRONTIER_PLAN_PROPERTIES = {
+    "flavor": {"type": "string", "minLength": 1, "description": "Named profile from frontier.toml, for example nebius-pilot-h100."},
+    "model": {"type": ["object", "string"],
+              "description": "Language-model tier id (pilot, lab, frontier-lite, frontier, mla-moe, hybrid-linear, interleaved-moe), a sized model's spec, an object with tier, preset or target_parameters, or a generative-media preset id (image-frontier, video-frontier, music-frontier) or media spec with family image/video/music."},
+    "cluster": {"type": "object", "description": "Cluster fields: accelerator (required), nodes, gpus_per_node, runtime, hourly_rate_per_gpu, optional rack_nodes."},
+    "training": {"type": "object", "description": "Language-model overrides: tokens, unique_tokens, sequence_length, precision, zero_stage, mfu, parallel and related planner fields. Media plans take samples instead of tokens and optional precision, zero_stage, micro_batch_size, gradient_accumulation_steps, mfu, parallel tensor/context and checkpoint fields."},
+    "runner_id": {**UUID, "description": "Optional saved custom runner id; its kind selects the runtime."},
+}
+
+
+def _plan_inputs(args: dict) -> dict:
+    body = {key: args[key] for key in PLAN_INPUTS if args.get(key) is not None}
+    if body.get("runner_id") is not None:
+        body["runner_id"] = uid(body["runner_id"], "runner_id")
+    if not body.get("flavor") and (not body.get("model") or not body.get("cluster")):
+        raise ToolError("Give a flavor, or both model and cluster.")
+    return body
+
+
+def _plan_summary(plan: Any) -> Any:
+    """The actionable parts of a plan, without the full sized spec when it is too large."""
+    if not isinstance(plan, dict):
+        return compact(plan)
+    summary = {}
+    for key in PLAN_SUMMARY_KEYS:
+        if key not in plan:
+            continue
+        value = plan[key]
+        if key == "model" and isinstance(value, dict):
+            summary[key] = compact(value)
+        else:
+            summary[key] = compact({key: value})[key]
+    return summary
+
+
+def _bundle_summary(bundle: Any, include_files: bool) -> Any:
+    if not isinstance(bundle, dict):
+        return compact(bundle)
+    summary = {key: bundle.get(key) for key in ("schema_version", "job_name", "runtime", "execution", "notes") if key in bundle}
+    files = bundle.get("files")
+    if isinstance(files, dict):
+        summary["files"] = files if include_files else sorted(files)
+    elif files is not None:
+        summary["files"] = compact(files)
+    return summary
+
+
+@tool("plan_from_scratch_model", "Plan a model from scratch", TRAINING,
+      "Preview a distributed training plan and launch bundle template for a from-scratch model: dense/MoE language models "
+      "(any size from an SLM to a frontier envelope, including MLA, linear-attention hybrids, interleaved MoE and sliding-window layers) "
+      "or generative-media models (image, video, music presets). "
+      "Give a flavor from frontier.toml, or model (a tier id, media preset id, sized model or spec object) and cluster; training overrides are optional. "
+      "Changes nothing and starts no job. Returns a summary of the plan (feasible, execution, model, parallel, memory, compute, "
+      "checkpoints, warnings, advice) and the bundle's file names and execution status. Pass include_files true for the full file contents. "
+      "Use save_from_scratch_plan to keep the plan.",
+      {**FRONTIER_PLAN_PROPERTIES,
+       "job_name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                    "description": "Lowercase job slug for bundle files. Default frontier-run."},
+       "include_files": {"type": "boolean", "default": False,
+                         "description": "Include the full launch bundle file contents instead of only the file names."}},
+      read_only=True, idempotent=True)
+def plan_from_scratch_model(ctx, args):
+    _reject_unknown(args, (*PLAN_INPUTS, "job_name", "include_files"))
+    body = _plan_inputs(args)
+    if args.get("job_name"):
+        body["job_name"] = args["job_name"]
+    body["include_bundle"] = True
+    data = ctx.ok("POST", "/training-runs/frontier-plan/", "Planning the model", body=body)
+    if not isinstance(data, dict):
+        return compact(data)
+    include_files = bool(args.get("include_files", False))
+    view = {}
+    if "plan" in data:
+        view["plan"] = _plan_summary(data["plan"])
+    if "bundle" in data:
+        view["bundle"] = _bundle_summary(data["bundle"], include_files)
+    return view if view else compact(data)
+
+
+def _suggestion_view(suggestion: Any) -> Any:
+    if not isinstance(suggestion, dict):
+        return compact(suggestion)
+    view = {key: suggestion.get(key) for key in
+            ("kind", "target_parameters", "actual_parameters", "active_parameters", "limited_by") if key in suggestion}
+    for key in ("model", "summary", "plan_request"):
+        value = suggestion.get(key)
+        view[key] = compact(value) if isinstance(value, dict) else value
+    return view
+
+
+@tool("suggest_largest_models", "Suggest the largest trainable models", TRAINING,
+      "Suggest the largest dense and MoE models each cluster or flavor can train, with each plan's parallel layout, memory, "
+      "compute, cost and checkpoint summary, what limits it (limited_by: memory, wall_time, cost or ceiling), an overall "
+      "recommendation and the execution blockers. Give clusters, flavors or both. Changes nothing; numbers are planning estimates.",
+      {"clusters": {"type": "array", "maxItems": 12, "items": {
+          "type": "object", "description": "Cluster fields: accelerator (required), nodes, gpus_per_node, runtime, hourly_rate_per_gpu, optional label."}},
+       "flavors": {"type": "array", "maxItems": 12, "items": {"type": "string", "minLength": 1},
+                   "description": "Flavor ids from frontier.toml."},
+       "constraints": {"type": "object",
+                       "description": "Optional limits: max_wall_days, max_cost_usd, precision, tokens_per_active_param, sequence_length, zero_stage, mfu, activation_checkpointing, context, vocab, active_fraction."}},
+      read_only=True, idempotent=True)
+def suggest_largest_models(ctx, args):
+    _reject_unknown(args, ("clusters", "flavors", "constraints"))
+    if not args.get("clusters") and not args.get("flavors"):
+        raise ToolError("Give at least one cluster or flavor.")
+    body = {key: args[key] for key in ("clusters", "flavors", "constraints") if key in args}
+    data = ctx.ok("POST", "/training-runs/frontier-capacity/", "Checking cluster capacity", body=body)
+    if not isinstance(data, dict):
+        return compact(data)
+    clusters = []
+    for row in data.get("clusters") or []:
+        if not isinstance(row, dict):
+            continue
+        view = {key: row.get(key) for key in
+                ("index", "label", "runtime", "accelerator", "nodes", "gpus_per_node", "world_size", "hourly_rate_per_gpu", "limited_by")
+                if key in row}
+        for key in ("largest_dense", "largest_moe", "memory_only_max_dense"):
+            if key in row and row[key] is not None:
+                view[key] = _suggestion_view(row[key])
+        clusters.append(view)
+    execution = data.get("execution") if isinstance(data.get("execution"), dict) else {}
+    recommendation = data.get("recommendation")
+    return {"schema_version": data.get("schema_version"),
+            "constraints": compact(data.get("constraints") or {}),
+            "clusters": clusters,
+            "recommendation": compact(recommendation) if isinstance(recommendation, dict) else recommendation,
+            "execution": compact(execution),
+            "blockers": execution.get("blocking_gaps") or [],
+            "notes": data.get("notes") or []}
+
+
+@tool("list_from_scratch_plans", "List from-scratch plans", TRAINING,
+      "List saved from-scratch frontier model plans in the project, newest first, with plan id, name, feasibility, model, accelerator, runtime and created time.",
+      LIMIT, read_only=True, idempotent=True)
+def list_from_scratch_plans(ctx, args):
+    _reject_unknown(args, ("limit",))
+    items = rows(ctx.ok("GET", "/training-runs/frontier-plans/", "Listing from-scratch plans"))
+    limit = int(args.get("limit") or 20)
+    return {"plans": [compact(item) for item in items[:limit]], "returned": min(limit, len(items)), "more_available": len(items) > limit}
+
+
+def _saved_plan_view(data: Any) -> Any:
+    if not isinstance(data, dict):
+        return compact(data)
+    keys = ("plan_id", "name", "plan_digest", "feasible", "model_name", "accelerator", "runtime", "created_by", "created_at")
+    view = {key: data.get(key) for key in keys if key in data}
+    if "request" in data:
+        request = data["request"]
+        view["request"] = compact(request) if isinstance(request, dict) else request
+    if "plan" in data:
+        view["plan"] = _plan_summary(data["plan"])
+    return view
+
+
+@tool("save_from_scratch_plan", "Save a from-scratch plan", TRAINING,
+      "Compute and save a from-scratch frontier model plan under a name, without starting training. Give a flavor from frontier.toml, "
+      "or model and cluster, with optional training overrides. Returns the saved plan with its plan_id, digest and summary.",
+      {**FRONTIER_PLAN_PROPERTIES,
+       "name": {"type": "string", "minLength": 1, "maxLength": 140, "description": "Name for the saved plan."},
+       "job_name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                    "description": "Accepted for parity with plan_from_scratch_model; saved plans generate bundles later with any job name."},
+       "include_files": {"type": "boolean", "default": False,
+                         "description": "Accepted for parity with plan_from_scratch_model; saving returns the plan only."}},
+      required=("name",))
+def save_from_scratch_plan(ctx, args):
+    _reject_unknown(args, (*PLAN_INPUTS, "name", "job_name", "include_files"))
+    name = args.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ToolError("Name the plan with 1-140 characters.")
+    body = _plan_inputs(args)
+    body["name"] = name
+    return _saved_plan_view(ctx.ok("POST", "/training-runs/frontier-plans/", "Saving the plan", body=body))
+
+
+# ---------------------------------------------------------------------------
 # Evaluation and comparison
 # ---------------------------------------------------------------------------
 @tool("list_evaluations", "List evaluations", READ, "List evaluation runs with status and headline metrics.",

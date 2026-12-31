@@ -181,4 +181,37 @@
   /* Search above the training, evaluation and alignment history tables. */
   .run-history-filter { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-8) var(--space-12); margin-bottom: var(--space-8); }
   .run-history-filter > :first-child { flex: 0 1 320px; }
+  /* From-scratch model creation on the Training page. */
+  .frontier-workspace { display: grid; gap: var(--space-16); }
+  .frontier-workspace h3 { display: flex; align-items: center; gap: var(--space-8); margin: 0 0 var(--space-8); font-size: var(--type-16); }
+  .frontier-muted { margin: var(--space-4) 0 0; color: var(--text-muted); font-size: var(--type-13); }
+  .frontier-builder, .frontier-plan, .frontier-capacity, .frontier-saved, .frontier-runners, .frontier-readiness { display: grid; gap: var(--space-12); }
+  .frontier-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-16); align-items: start; }
+  .frontier-field { display: grid; gap: var(--space-8); align-content: start; min-width: 0; }
+  .frontier-label { font-weight: var(--weight-strong); font-size: var(--type-13); color: var(--text-secondary); }
+  .frontier-row { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: end; }
+  .frontier-row > * { flex: 1 1 120px; min-width: 0; }
+  .frontier-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; }
+  .frontier-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-8) var(--space-16); margin: 0; }
+  .frontier-facts > div { display: grid; gap: 2px; padding: var(--space-8) var(--space-10); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .frontier-facts dt { font-size: var(--type-12); color: var(--text-muted); }
+  .frontier-facts dd { margin: 0; font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .frontier-plan-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .frontier-list { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--space-4); font-size: var(--type-13); }
+  .frontier-saved-list { list-style: none; padding: 0; }
+  .frontier-saved-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-8) 0; border-bottom: 1px solid var(--border); }
+  .frontier-saved-list li:last-child { border-bottom: 0; }
+  .frontier-bundle { display: grid; gap: var(--space-8); }
+  .frontier-bundle-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-8); }
+  .frontier-bundle-bar > :first-child { flex: 1 1 220px; }
+  .frontier-code { margin: 0; padding: var(--space-12); max-block-size: 320px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); font-family: var(--font-mono); font-size: var(--type-12); white-space: pre; tab-size: 2; }
+  .frontier-stages { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+  .frontier-stage { padding: 2px var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--type-12); color: var(--text-secondary); background: var(--surface-subtle); }
+  .frontier-stage-not_built { border-style: dashed; color: var(--text-muted); }
+  .frontier-stage-partial { border-color: var(--caution, var(--border)); }
+  .frontier-table-wrap { overflow-x: auto; }
+  .frontier-table { inline-size: 100%; border-collapse: collapse; font-size: var(--type-13); }
+  .frontier-table th, .frontier-table td { padding: var(--space-8); text-align: start; vertical-align: top; border-bottom: 1px solid var(--border); }
+  .frontier-table th { color: var(--text-muted); font-size: var(--type-12); font-weight: var(--weight-strong); }
+  @media (max-width: 768px) { .frontier-grid { grid-template-columns: minmax(0, 1fr); } }
 }

@@ -11,15 +11,17 @@ export type Mark = { label: string; start?: number; end?: number; part?: number;
 export type Answer = { labels?: string[]; marks?: Mark[]; text?: string; unsure?: true };
 export type RoundPerson = { id: string; name: string; answered: boolean };
 export type Round = { item: string; phase: 'answer' | 'talk'; leader: string; done: number; people: RoundPerson[] };
-export type Progress = { items: number; settled: number; talk: number };
+export type Progress = { items: number; settled: number; talk: number; checks?: number };
 export type Room = {
   room_id: string; name: string; question: string; tool: Tool; labels: string[]; several: boolean; guide: string; answers_needed: number;
   decisions: { text: string; item: number; by: string }[]; helper?: string; together: Round | null; progress: Progress; trainable: '' | 'answers' | 'kinds' | 'none'; created_by: string;
 };
-export type ItemRow = { item_id: string; number: number; kind: Kind; name: string; text: string; state: ItemState; media: string | null; people: number };
+export type ItemRow = { item_id: string; number: number; kind: Kind; name: string; text: string; state: ItemState; media: string | null; people: number; is_check?: boolean };
 export type Item = {
   item_id: string; room_id: string; number: number; kind: Kind; name: string; text: string; media: string | null; state: ItemState;
   final: Answer | null; settled_by: string; mine: Answer | null;
+  /** A check item has a known expected answer; the result appears once this person answers. */
+  is_check?: boolean; check_result?: { correct: boolean; expected: Answer } | null;
   /** What a model would answer. Absent while this person should answer first. */
   suggestion?: { value: Answer; sure: boolean; by: string } | null;
   answers: { person: string; name: string; value: Answer | null }[];
@@ -27,8 +29,10 @@ export type Item = {
 };
 export type Added = { added: number; repeated: number; refused: { name: string; why: string }[]; columns: string[]; column: string };
 export type Report = {
-  people: { name: string; answers: number; compared: number; matched: number }[]; compared: number; matched: number;
+  people: { name: string; answers: number; compared: number; matched: number; checks_answered?: number; checks_correct?: number }[];
+  compared: number; matched: number;
   mixed_up: { labels: string[]; times: number }[]; labels: { label: string; items: number }[];
+  checks?: { total: number; answered: number; correct: number };
   /** How a model's suggestions did: where nobody had seen them before answering, and where people had. */
   model?: { unseen: { right: number; of: number }; seen: { kept: number; of: number }; differ: { suggested: string; answer: string; times: number }[] };
 };
@@ -99,6 +103,9 @@ export async function addFiles(token: string, id: string, files: File[], onProgr
   return total;
 }
 export const addTexts = (token: string, id: string, texts: string[]) => apiRequest<Added>(room(id, 'items/'), token, post({ texts }));
+/** Add text items with known expected answers (an engineer's job). */
+export const addChecks = (token: string, id: string, checks: { text: string; value: Answer }[]) =>
+  apiRequest<Added>(room(id, 'checks/'), token, post({ checks }));
 
 export async function saveLabels(token: string, value: Room, as: 'jsonl' | 'csv' | 'coco'): Promise<void> {
   const headers = authHeaders(token), project = getActiveProjectId();
@@ -130,6 +137,13 @@ export function startingAnswer(value: Pick<Room, 'tool' | 'several'>, item: Item
 }
 /** Nothing to mark is an answer. Nothing chosen or written is not. */
 export function ready(answer: Answer): boolean { return !!answer.unsure || !!answer.marks || !!answer.labels?.length || !!answer.text?.trim(); }
+/** An answer as plain words, for a message that names it. */
+export function answerWords(answer: Answer): string {
+  if (answer.unsure) return '';
+  if (answer.text !== undefined) return answer.text;
+  if (answer.labels) return answer.labels.join(', ');
+  return answer.marks?.map(mark => mark.label).join(', ') ?? '';
+}
 
 /** Text split at the edges of its marks. Positions count characters as the server does, so an emoji is one. */
 export function pieces(text: string, marks: Mark[]): { start: number; text: string; marks: Mark[] }[] {

@@ -83,3 +83,32 @@ class PhonePairing(TenantContextModel):
     name = models.CharField(max_length=80, blank=True)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
+
+
+class FrontierRunner(TenantContextModel):
+    """A command template for a cluster the owner operates (Slurm, Kubernetes, SSH, torchrun or any command).
+
+    ``environment`` holds non-secret literals only. Secret values are never stored here: ``secret_env`` lists
+    variable names whose values come from the server's gitignored ``.env`` or process environment.
+    """
+
+    runner_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey("identity.Project", on_delete=models.PROTECT, null=True, blank=True, related_name="frontier_runners")
+    name = models.CharField(max_length=120)
+    kind = models.CharField(max_length=16, choices=[(kind, kind) for kind in ("slurm", "kubernetes", "ssh", "torchrun", "command")])
+    command_template = models.TextField()
+    environment = models.JSONField(default=dict, blank=True)
+    secret_env = models.JSONField(default=list, blank=True)
+    notes = models.TextField(blank=True, default="")
+    created_by = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        ordering = ["name", "created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=("tenant_id", "project", "name"), name="frontier_runner_name_uniq"),
+            models.UniqueConstraint(fields=("tenant_id", "name"), condition=models.Q(project__isnull=True),
+                                    name="frontier_runner_tenant_name_uniq"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Frontier runner {self.name}"

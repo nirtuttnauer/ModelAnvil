@@ -65,6 +65,26 @@ the project's privacy choices apply, and a connected model gets text only while 
 
 ## Checks
 
+An engineer can add **check items** with a known expected answer: `POST /api/v1/labeling-rooms/<room_id>/checks/` with
+`{"checks": [{"text": "...", "value": {...}}, ...]}` (1 to 50 per call). They are ordinary text items with
+`LabelItem.check_answer` set. The expected value is cleaned by `answers.clean` against the room's tool and labels, and
+"can't tell" is refused. Duplicate texts are skipped like other additions.
+
+- **Served first, once each.** `rooms.next_item` serves unanswered checks before normal items and still respects `after`
+  and `skipped`. A check stays open for everyone else, and each person sees it once.
+- **Never settled.** Answering a check stores the person's answer like any other answer, but the check stays `open`: it
+  never reaches `talk`, `agreed` or `decided`, and `together` and model suggestions leave checks alone.
+- **Hidden until answered.** Item views carry `is_check`, and only after this person answers do they include
+  `check_result` (`correct` from `answers.same(mine, expected)` and `expected`). The expected answer is not sent before
+  the person answers and is never in lists, reports or exports.
+- **Out of the team totals.** Progress, agreement in `report`, settled exports and training examples exclude checks.
+  `report` adds per-person `checks_answered` and `checks_correct` using the latest answer, plus room-level
+  `checks: {"total", "answered", "correct"}`.
+- **In the page.** A check shows a "Check" badge and its hint. After answering, the result appears in a status notice
+  with the expected answer when wrong, and the item stays put until the person moves on with Next or the arrow key.
+
+## Tests
+
 ```bash
 python manage.py test modelanvil.labeling
 cd web && npm run test:e2e -- label.spec.ts label-suggest.spec.ts

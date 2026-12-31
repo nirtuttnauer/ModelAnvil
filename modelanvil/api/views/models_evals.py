@@ -59,6 +59,16 @@ class TokenizerVersionViewSet(TenantScopedViewSet):
     serializer_class = TokenizerVersionSerializer
     lookup_field = "tokenizer_id"
 
+    @action(detail=False, methods=["post"], url_path="train-bpe")
+    def train_bpe(self, request):
+        from modelanvil.api.views._training.frontier import publish_bpe_tokenizer
+        return publish_bpe_tokenizer(request)
+
+    @action(detail=True, methods=["get"], url_path="artifact")
+    def artifact(self, request, tokenizer_id=None):
+        from modelanvil.api.views._training.frontier import tokenizer_artifact_payload
+        return tokenizer_artifact_payload(self.get_object())
+
 
 class ModelSerializer(serializers.ModelSerializer):
     # Made by a model build, so its own page (built-models) shows it with its versions, scores and live state.

@@ -50,6 +50,7 @@ router.register("research-sessions", research.ResearchViewSet, basename="researc
 router.register("application-feedback", application_feedback.ApplicationFeedbackViewSet, basename="application-feedback")
 router.register("compute-plugins", compute_views.PluginViewSet, basename="compute-plugin")
 router.register("compute-allocations", compute_views.AllocationViewSet, basename="compute-allocation")
+router.register("custom-runners", compute_views.FrontierRunnerViewSet, basename="custom-runner")
 # Identity & Tenancy
 router.register("tenants", identity_views.TenantViewSet, basename="tenant")
 router.register("users", identity_views.UserViewSet, basename="user")

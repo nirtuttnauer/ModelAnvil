@@ -19,8 +19,8 @@ STEPS = ("start", "here", "leave", "show", "next", "stop")
 
 
 def _pick(room: LabelRoom, after: int = 0, left: list[str] | tuple = ()) -> LabelItem | None:
-    """First what the team disagrees on, then what nobody settled yet. ``left`` were passed over in this round."""
-    waiting = LabelItem.all_objects.filter(room=room).exclude(state__in=rooms.SETTLED).exclude(item_id__in=left)
+    """First what the team disagrees on, then what nobody settled yet. ``left`` were passed over in this round. Checks stay personal."""
+    waiting = LabelItem.all_objects.filter(room=room, check_answer__isnull=True).exclude(state__in=rooms.SETTLED).exclude(item_id__in=left)
     for rows in (waiting.filter(state=LabelItem.State.TALK), waiting):
         if found := rows.filter(number__gt=after).order_by("number").first() or rows.order_by("number").first():
             return found

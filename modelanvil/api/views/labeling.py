@@ -1,6 +1,7 @@
 """Labeling rooms API: a team labels text, images, SVG drawings, video and audio together."""
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any
 
@@ -84,7 +85,8 @@ class RoomSerializer(serializers.ModelSerializer):
 def brief(item: LabelItem) -> dict[str, Any]:
     return {"item_id": item.item_id, "number": item.number, "kind": item.kind, "name": item.name, "state": item.state,
             "text": item.text[:140] if item.kind == LabelItem.Kind.TEXT else "",
-            "media": _address(item) if item.kind not in (LabelItem.Kind.TEXT, LabelItem.Kind.AUDIO) else None, "people": getattr(item, "given", None)}
+            "media": _address(item) if item.kind not in (LabelItem.Kind.TEXT, LabelItem.Kind.AUDIO) else None, "people": getattr(item, "given", None),
+            "is_check": item.check_answer is not None}
 
 
 def _address(item: LabelItem) -> str | None:
@@ -98,16 +100,48 @@ def shown(item: LabelItem, me: rooms.Person, role: str = "") -> dict[str, Any]:
     suggested = suggesting.visible(item.room, item, mine is not None)
     if suggested and mine is None and role != Role.VIEWER:
         suggesting.glimpsed([item], me)
+    result = None
+    if item.check_answer is not None and mine is not None:
+        result = {"correct": answers.same(mine.value, item.check_answer), "expected": item.check_answer}
     return {
         "item_id": item.item_id, "room_id": item.room.room_id, "number": item.number, "kind": item.kind, "name": item.name, "text": item.text,
         "media": _address(item), "state": item.state, "final": item.final if open_answers else None, "settled_by": item.settled_by,
-        "mine": mine.value if mine else None,
+        "mine": mine.value if mine else None, "is_check": item.check_answer is not None, "check_result": result,
         "suggestion": {"value": item.suggestion["value"], "sure": item.doubt == suggesting.SURE, "by": item.suggestion["by"]} if suggested else None,
         # Always who answered; what they answered only once you gave your own.
         "answers": [{"person": one.person, "name": one.person_name, "value": one.value if open_answers else None} for one in given],
         "comments": [{"comment_id": one.comment_id, "person": one.person, "name": one.person_name, "text": one.text, "created_at": one.created_at}
                      for one in item.comments(manager="all_objects").order_by("pk")] if open_answers else [],
     }
+
+
+MAX_CHECKS = 50
+
+
+def cleaned_checks(room: LabelRoom, raw: Any) -> list[tuple[str, dict[str, Any]]]:
+    """Validate check items and their expected answers for a room, in the words a person reads when one is refused."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_CHECKS:
+        raise ValidationError({"checks": f"Send 1 to {MAX_CHECKS} checks."})
+    found = []
+    for check in raw:
+        if not isinstance(check, dict) or set(check) - {"text", "value", "kind"} or check.get("kind", "text") != "text":
+            raise ValidationError({"checks": "Each check needs text and an expected answer, for a text item."})
+        text = check.get("text")
+        if not isinstance(text, str):
+            raise ValidationError({"checks": "Each check needs text."})
+        text = text.replace("\0", "").strip()
+        if not text:
+            raise ValidationError({"checks": "Each check needs text."})
+        if len(text) > bringing_in.MAX_TEXT:
+            raise ValidationError({"checks": "One of the texts is longer than 20,000 characters. Split it first."})
+        try:
+            value = answers.clean(room, LabelItem(room=room, kind=LabelItem.Kind.TEXT, text=text), check.get("value"))
+        except answers.BadAnswer as exc:
+            raise ValidationError({"checks": str(exc)}) from None
+        if value.get("unsure"):
+            raise ValidationError({"checks": "A check needs a known answer, not \"can't tell\"."})
+        found.append((text, value))
+    return found
 
 
 def asking(request: Request, room: LabelRoom) -> suggesting.Ask:
@@ -222,6 +256,26 @@ class RoomViewSet(TenantScopedViewSet):
             except bringing_in.NotBroughtIn as exc:
                 raise ValidationError({"texts": str(exc)}) from None
         record_audit("labeling.add", "label_room", room.room_id, input_snapshot={"added": result.added})
+        return Response(vars(result), status=201 if result.added else 200)
+
+    @action(detail=True, methods=["post"])
+    def checks(self, request: Request, room_id: str | None = None) -> Response:
+        """Add text items with a known expected answer. Each person answers a check once, and it never settles."""
+        room = self.get_object()
+        checks = cleaned_checks(room, request.data.get("checks"))
+        result = bringing_in.Result()
+        try:
+            with transaction.atomic():
+                fresh = bringing_in.add_texts(room, [text for text, _ in checks], result)
+                expected = {}
+                for text, value in checks:
+                    expected.setdefault(hashlib.sha256(text.encode()).hexdigest(), value)
+                for item in fresh:
+                    item.check_answer = expected[item.digest]
+                    item.save(update_fields=["check_answer", "updated_at"])
+        except bringing_in.NotBroughtIn as exc:
+            raise ValidationError({"checks": str(exc)}) from None
+        record_audit("labeling.add_checks", "label_room", room.room_id, input_snapshot={"added": result.added})
         return Response(vars(result), status=201 if result.added else 200)
 
     @action(detail=True, methods=["post"])

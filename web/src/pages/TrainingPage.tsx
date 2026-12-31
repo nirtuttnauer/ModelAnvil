@@ -18,6 +18,7 @@ import { SweepPlanner } from '../components/training/SweepPlanner';
 import { SweepResults } from '../components/training/SweepResults';
 import { TrainingAdvice } from '../components/training/TrainingAdvice';
 import { ScaleTrainingSettings } from '../components/training/ScaleTrainingSettings';
+import { FrontierTraining } from '../components/training/FrontierTraining';
 import { SCALE_MAX_STEPS, isScaleModel, parseScaleSettings } from '../api/scale-training';
 import { adviceHardware } from '../api/training-advice';
 import { ModelExport } from '../components/models/ModelExport';
@@ -327,7 +328,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     window.history.replaceState(null, '', `#training?${query}`);
     setRouteHash(window.location.hash);
   }, [routeHash, loading, runs]);
-  const tabs: Array<{ value: TrainingTab; label: string }> = [{ value: 'configure', label: t('train.tab.configure') }, { value: 'current-run', label: t('train.tab.currentRun') }, { value: 'history', label: t('train.tab.history') }, { value: 'sweeps', label: t('train.tab.sweeps') }];
+  const tabs: Array<{ value: TrainingTab; label: string }> = [{ value: 'configure', label: t('train.tab.configure') }, { value: 'from-scratch', label: t('train.tab.fromScratch') }, { value: 'current-run', label: t('train.tab.currentRun') }, { value: 'history', label: t('train.tab.history') }, { value: 'sweeps', label: t('train.tab.sweeps') }];
   const locked = busy || setupBusy || pilotBusy;
   const historicalRuns = [...runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const runLabel = (id: string) => trainingRunLabel(runs, id);
@@ -397,6 +398,10 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       </div>
       {preflight && <PreflightChecklist report={preflight} busy={locked || preflightBusy} form="training-launch" compact={!advanced} onRefresh={() => void runPreflight()} />}
       <div className="training-plugin-panels"><PluginPanels token={token} placement="training" /></div>
+    </div>
+
+    <div id="training-panel-from-scratch" role="tabpanel" aria-labelledby="training-tab-from-scratch" hidden={tab !== 'from-scratch'}>
+      {tab === 'from-scratch' && <FrontierTraining token={token} />}
     </div>
 
     <div ref={tabPanel} tabIndex={-1} id="training-panel-current-run" role="tabpanel" aria-labelledby="training-tab-current-run" hidden={tab !== 'current-run'}>
